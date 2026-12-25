@@ -137,12 +137,19 @@ fragiles : modifier l'en-tête d'un gabarit oblige à mettre à jour le code.
 
 Colonnes requises dans `cols_map_requises` (~ligne 315), optionnelles dans
 `cols_map_optionnelles_toutes`. Lecture avec/sans nettoyage via
-`lecture_map(fichier, nettoyage)` ; un fichier vide ou invalide invalide tout
+`lecture_map(fichier, nettoyage)` (wrapper public) ; en interne, lecture
+brute `lire_map()` séparée du nettoyage `nettoyer_map()` (chantier C4) — les
+reactives `lectures_map()` parsent chaque fichier **une fois** et alimentent
+à la fois `depenses_map_brutes` (nettoyé) et `depenses_map_non_nettoyees`
+(brut, diagnostics sidebar) ; un fichier vide ou invalide invalide tout
 l'import.
 
 ### Dépenses SIFAC (`input$sifac_fichier`, optionnel, multiple)
 
-Colonnes requises dans `cols_sifac_requises` (~ligne 700).
+Colonnes requises dans `cols_sifac_requises` (~ligne 700). Même découpage que
+MAP (chantier C4) : `lecture_sifac()` (wrapper) = `lire_sifac()` +
+`verifier_sifac()` ; reactives partagées `lectures_sifac()` (lecture unique
+par fichier, mémoire de session).
 
 ### Ventilation budgétaire (`input$ventilation_fichier`, optionnel)
 

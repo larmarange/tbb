@@ -147,11 +147,11 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 |---|---------|--------------|----------|-------|
 | C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | Pagination/filtre, affectation par lot, debounce des notes, découplage notes/graphique (B.4) |
 | C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | `split()` une fois, construction par liste + `paste`, pré-calcul des consumptions par id ; détails à la demande (modale) |
-| C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | Vectoriser via jointure / `group_by` |
-| C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | Parsing unique partagé entre les deux usages |
+| C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
+| C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
 | C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | Vraie pagination ou traitement serveur ; envisager `reactable` (décision D4) |
 | C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ggplot statique là où l'interactivité n'apporte rien (décision D5) |
-| C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | `bindCache` clé = contenu des fichiers |
+| C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | ❌ écarté tel quel : `bindCache` persisterait au-delà de la session (règle absolue) ; besoin couvert par C4 (cache de session), voir suivi C7 |
 | C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | Indicateurs « busy » (bslib ou shinycssloaders) |
 
 ## Chantier D — UX/UI
@@ -597,3 +597,62 @@ mesurable.
 
 Vérifications : 45 chunks parsés, suite testthat **140 tests au vert**,
 équivalence ventilation simulée (2 scénarios).
+
+### Chantier C — en cours (performance)
+
+#### C3 Parsing MAP (vectorisation) — ✅ traité le 25/12/2026
+
+`lecture_map()` : le `rowwise()` qui rescanne toute la table par ligne via
+`map_trouver_mission_depuis_commande()` / `map_verif_existance_commande()`
+(O(n²)) est remplacé par deux tables de correspondance construites une seule
+fois (`vapply` sur les numéros de commande distincts à résoudre), appliquées
+vectoriellement dans `mutate()`. **Exactitude garantie par construction** :
+mêmes fonctions appelées une fois par numéro distinct, mêmes conditions (la
+propagation des NA dans `ifelse` est inchangée). Les deux helpers restent
+tels quels (caractérisés par `tests/testthat/test-description.R`).
+
+Les autres `rowwise()` de `calcul_depenses_map()` sont conservés : ils
+portent sur des tables **agrégées** (une ligne par mission/commande après
+`summarise`) et appellent des fonctions scalaires — pas de rescan, hors
+hotspot.
+
+Équivalence vérifiée : ancien code (git HEAD) vs nouveau sur les 3 fichiers
+MAP réels + fusion dotation (identiques), et cas limites synthétiques (NA
+dans `Blocage : Texte`, commande inexistante, résolutions multiples —
+identiques). Gain mesuré : `lecture_map()` 0,273 s → 0,205 s sur 687 lignes
+(le coût restant étant dominé par `readxl`, cf. C4).
+
+#### C4 Double parsing MAP/SIFAC — ✅ traité le 25/12/2026
+
+`lecture_map` scindé en `lire_map` (lecture Excel protégée) + `nettoyer_map`
+(colonnes requises, ligne de totaux, dates, colonnes optionnelles, extrait
+missions, bloc C3) ; `lecture_sifac` scindé en `lire_sifac` +
+`verifier_sifac`. Les deux restent des **wrappers à signature inchangée**
+(tests et AGENTS.md inchangés sur ce point).
+
+Nouveaux reactives partagés `lectures_map()` / `lectures_sifac()` : liste
+brune un élément par fichier (NULL si illisible), en mémoire de session —
+**aucune persistance** (règle absolue). `depenses_map_brutes` dérive via
+`nettoyer_map`, `depenses_map_non_nettoyees` via `Filter(Negate(is.null))` ;
+idem SIFAC. Chaque fichier Excel n'est plus parsé que **une fois** quand les
+deux usages sont sollicités (cas courant : diagnostics sidebar + chaîne de
+calcul).
+
+Équivalence vérifiée par simulation des anciennes vs nouvelles logiques
+reactives, 5 scénarios MAP (fichier valide, 2 fichiers dotation, valide +
+corrompu, valide + sans colonnes, 2 corrompus) + SIFAC (y compris fichier
+corrompu) : tous identiques, sémantique NULL préservée (diagnostics A17).
+À noter : la fusion PRINCESSE + dotation échoue **de la même façon dans les
+deux versions** (`Exercice` character vs double dans `bind_rows`) — limite
+préexistante, non concernée par C4. Gain mesuré : import 4 fichiers
+0,705 s → 0,484 s (×1,46).
+
+#### C7 Caching — ❌ écarté tel quel (règle absolue), couvert par C4
+
+`bindCache` sérialise les valeurs **au-delà de la session** (mémoire du
+processus Shiny) : conservation de données importées sur le serveur →
+contraire à la règle absolue (AGENTS.md). Le besoin réel (ne pas repars­er un
+fichier déjà lu dans la session) est couvert par C4 : les reactives
+partagées `lectures_map()` / `lectures_sifac()` jouent le rôle de cache
+**limité à la session**. Un cache de session par contenu de fichier
+(hash) reste possible en C si un hotspot persiste, sans `bindCache`.

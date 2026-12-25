@@ -559,21 +559,25 @@ NA_to_tiret <- function(x) {
   x
 }
 
-lecture_map <- function(fichier, nettoyage = TRUE) {
+# C4 : lecture Excel séparée du nettoyage — la lecture brute est partagée
+# entre les deux usages (reactives depenses_map_brutes et
+# depenses_map_non_nettoyees) afin de parser chaque fichier une seule fois.
+# lecture_map reste le point d'entrée public (signature inchangée).
+lire_map <- function(fichier) {
   if (is.null(fichier))
     return(NULL)
   
   # A7 : lecture protégée — un fichier corrompu ou non Excel renvoie NULL
   # (fichier invalide) au lieu d'une erreur qui fait planter l'application.
-  map <- tryCatch(
+  tryCatch(
     readxl::read_excel(fichier),
     error = function(e) NULL
   )
-  
+}
+
+nettoyer_map <- function(map) {
   if (is.null(map))
     return(NULL)
-  
-  if (!nettoyage) return(map)
   
   if (!all(cols_map_requises %in% names(map)))
     return(NULL)
@@ -647,21 +651,45 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
     )
   
   # si blocage de fonds, le numéro de commande peut être récupéré dans Blocage : Texte
+  # C3 : vectorisation — le rowwise() rescanne toute la table par ligne
+  # (O(n²)) ; à la place, chaque helper n'est appelé qu'une fois par numéro
+  # de commande distinct à résoudre (table de correspondance construite une
+  # seule fois), puis la correspondance est appliquée vectoriellement.
+  # Exactitude garantie par construction : mêmes fonctions, mêmes valeurs
+  # d'entrée (y compris la propagation des NA dans les conditions).
+  cond_blocage <- map$`Blocage de fond` > 0 & map$`Blocage : Texte` != "-"
+  cond_mission <- map$`Dépl. : N° déplacement` == "-" &
+    map$`Cde achat : Num pièce` == "-" & cond_blocage
+  cond_commande <- map$`Cde achat : Num pièce` == "-" & cond_blocage
+  
+  cmdes_a_resoudre <- unique(map$`Blocage : Texte`[cond_mission | cond_commande])
+  cmdes_a_resoudre <- cmdes_a_resoudre[!is.na(cmdes_a_resoudre) &
+                                         cmdes_a_resoudre != "-"]
+  
+  missions_par_cmde <- setNames(
+    vapply(cmdes_a_resoudre, map_trouver_mission_depuis_commande,
+           character(1), data = map),
+    cmdes_a_resoudre
+  )
+  commandes_existantes <- setNames(
+    vapply(cmdes_a_resoudre, map_verif_existance_commande,
+           character(1), data = map),
+    cmdes_a_resoudre
+  )
+  
   map <- map |> 
-    rowwise() |> 
     mutate(
       `Dépl. : N° déplacement` = ifelse(
-        `Dépl. : N° déplacement` == "-" & `Cde achat : Num pièce` == "-" & `Blocage de fond` > 0 & `Blocage : Texte` != "-",
-        map_trouver_mission_depuis_commande(map, `Blocage : Texte`),
+        cond_mission,
+        unname(missions_par_cmde[`Blocage : Texte`]),
         `Dépl. : N° déplacement`
       ),
       `Cde achat : Num pièce` = ifelse(
-        `Cde achat : Num pièce` == "-" & `Blocage de fond` > 0 & `Blocage : Texte` != "-",
-        map_verif_existance_commande(map, `Blocage : Texte`),
+        cond_commande,
+        unname(commandes_existantes[`Blocage : Texte`]),
         `Cde achat : Num pièce`
       )
     ) |> 
-    ungroup() |> 
     mutate(
       dplt = `Dépl. : N° déplacement`,
       cmde = `Cde achat : Num pièce`,
@@ -685,6 +713,16 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
     mutate(across(where(is.character), NA_to_tiret))
   
   map
+}
+
+lecture_map <- function(fichier, nettoyage = TRUE) {
+  map <- lire_map(fichier)
+  if (is.null(map))
+    return(NULL)
+  
+  if (!nettoyage) return(map)
+  
+  nettoyer_map(map)
 }
 
 description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
@@ -871,12 +909,25 @@ calcul_depenses_map <- function(map) {
     select(nature, annee, id, description, reserve, engage, paye, bloque, notes)
 }
 
-depenses_map_brutes <- reactive({
+# C4 : lecture Excel unique par fichier (liste brute — un élément par
+# fichier, NULL si illisible), partagée entre les deux usages : dépenses
+# nettoyées (chaîne de calcul) et données brutes (diagnostics de la
+# sidebar). Aucune persistance : la liste vit dans la mémoire de la
+# session Shiny.
+lectures_map <- reactive({
   f <- input$map_fichier
   if (is.null(f)) return(NULL)
   
-  res <- f$datapath |> 
-    map(lecture_map)
+  f$datapath |> 
+    map(lire_map)
+})
+
+depenses_map_brutes <- reactive({
+  res <- lectures_map()
+  if (is.null(res)) return(NULL)
+  
+  res <- res |> 
+    map(nettoyer_map)
   
   if (any(unlist(map(res, is.null))) || any(unlist(map(res, nrow)) == 0)) return(NULL)
   
@@ -884,11 +935,8 @@ depenses_map_brutes <- reactive({
 })
 
 depenses_map_non_nettoyees <- reactive({
-  f <- input$map_fichier
-  if (is.null(f)) return(NULL)
-  
-  res <- f$datapath |> 
-    map(~ lecture_map(.x, nettoyage = FALSE))
+  res <- lectures_map()
+  if (is.null(res)) return(NULL)
   
   # A7/A9 : ignorer les fichiers illisibles (NULL) plutôt que de laisser
   # bind_rows() échouer
@@ -917,15 +965,19 @@ cols_sifac_requises <- c(
 )
 
 
-lecture_sifac <- function(fichier, nettoyage = TRUE) {
+# C4 : lecture Excel séparée de la vérification des colonnes — voir lire_map
+lire_sifac <- function(fichier) {
   if (is.null(fichier))
     return(NULL)
-  depenses_sifac <- tryCatch(
+  tryCatch(
     readxl::read_excel(fichier),
     error = function(e) {NULL}
   )
-  
-  if (!nettoyage) return(depenses_sifac)
+}
+
+verifier_sifac <- function(depenses_sifac) {
+  if (is.null(depenses_sifac))
+    return(NULL)
   
   if (!all(cols_sifac_requises %in% names(depenses_sifac)))
     return(NULL)
@@ -933,12 +985,32 @@ lecture_sifac <- function(fichier, nettoyage = TRUE) {
   depenses_sifac
 }
 
-depenses_sifac_brutes <- reactive({
+lecture_sifac <- function(fichier, nettoyage = TRUE) {
+  depenses_sifac <- lire_sifac(fichier)
+  if (is.null(depenses_sifac))
+    return(NULL)
+  
+  if (!nettoyage) return(depenses_sifac)
+  
+  verifier_sifac(depenses_sifac)
+}
+
+# C4 : lecture Excel unique par fichier, partagée entre les deux usages
+# (voir lectures_map)
+lectures_sifac <- reactive({
   f <- input$sifac_fichier
   if (is.null(f)) return(NULL)
   
-  res <- f$datapath |> 
-    map(lecture_sifac)
+  f$datapath |> 
+    map(lire_sifac)
+})
+
+depenses_sifac_brutes <- reactive({
+  res <- lectures_sifac()
+  if (is.null(res)) return(NULL)
+  
+  res <- res |> 
+    map(verifier_sifac)
   
   if (any(unlist(map(res, is.null))) || any(unlist(map(res, nrow)) == 0)) return(NULL)
   
@@ -981,11 +1053,8 @@ calcul_depenses_sifac <- function(dep) {
 depenses_sifac <- reactive(depenses_sifac_brutes() |> calcul_depenses_sifac())
 
 depenses_sifac_non_nettoyees <- reactive({
-  f <- input$sifac_fichier
-  if (is.null(f)) return(NULL)
-  
-  res <- f$datapath |> 
-    map(~ lecture_sifac(.x, nettoyage = FALSE))
+  res <- lectures_sifac()
+  if (is.null(res)) return(NULL)
   
   # A7/A9 : ignorer les fichiers illisibles (NULL) plutôt que de laisser
   # bind_rows() échouer
