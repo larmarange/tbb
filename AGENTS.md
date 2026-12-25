@@ -1,0 +1,127 @@
+# AGENTS.md
+
+## Projet
+
+**TBB — Tableau de Bord Budgétaire** : outil de suivi des conventions de recherche
+de l'UMR 196 Ceped. Application **Shiny flexdashboard** mono-fichier, sans base de
+données : toutes les données proviennent de fichiers Excel chargés par l'utilisateur
+dans la sidebar. Tout le contenu (UI, commentaires, noms de variables, commits) est
+**en français**.
+
+## Workflow de développement
+
+1. Créer `index_dev.Rmd` à partir de `index.Rmd` pour développer les nouvelles
+   fonctionnalités / nouvelles versions.
+2. Développer et tester dans `index_dev.Rmd` (jeux de données de
+   `exemples_donnees/`).
+3. Une fois les fonctionnalités stabilisées : archiver le `index.Rmd` en cours en
+   `index_vNN.Rmd` (numéro incrémental, ex. `index_v03.Rmd`) puis promouvoir
+   `index_dev.Rmd` en nouveau `index.Rmd`.
+
+## Structure du dépôt
+
+- `index.Rmd` — l'application en production (~2600 lignes : YAML flexdashboard +
+  chunks R de calcul + sections markdown). **Ne pas modifier directement pour les
+  nouvelles fonctionnalités** (voir workflow de développement).
+- `index_dev.Rmd` — copie de travail pour le développement des nouvelles
+  fonctionnalités/versions (à créer à partir de `index.Rmd` au début d'un cycle).
+- `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées. **Ne pas modifier.**
+- `rapport.Rmd` — gabarit du rapport PDF, rendu par le `downloadHandler` "Exporter
+  en PDF" avec une liste de `params`. Nécessite LaTeX (pdfLaTeX, format landscape).
+- `styles.css` — CSS personnalisé du dashboard.
+- `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées.
+- `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier).
+- `exemples_donnees/` — jeux de données permettant de **tester l'application**
+  (**ignorés par git**, présents localement : `metadonnees_PRINCESSE.xlsx`,
+  `depenses_MAP_PRINCESSE_septembre_2025.xlsx`,
+  `ventilation_budgetaire_PRINCESSE.xlsx`). À charger dans l'app pour valider
+  les modifications (métadonnées + dépenses MAP + ventilation).
+- `manifest.json` — manifest rsconnect pour le déploiement (régénéré par
+  `rsconnect::writeManifest()`, ne pas éditer à la main).
+- `tbb.Rproj` — projet RStudio. Pas de `app.R`, pas de tests.
+
+## Formats Excel attendus
+
+Les fonctions `lecture_*` valident feuilles/colonnes et retournent `NULL` en cas
+d'échec ; la sidebar affiche alors un message d'erreur. Les offsets `skip =` sont
+fragiles : modifier l'en-tête d'un gabarit oblige à mettre à jour le code.
+
+### Fichier métadonnées (`input$metadonnees_fichier`, obligatoire)
+
+- Feuille `metadonnees`, `skip = 2` : colonnes `id`, `description`, `valeur`
+  (pivotée en large ; `budget` et `frais_gestion` passées en numérique,
+  `debut`/`fin` en dates Excel via `recoder_dates_excel()`).
+- Feuille `repartition`, `skip = 2` : `annee`, `type`, `montant`.
+- Feuille `personnel`, `skip = 6` : `id`, `annee`, `description`, `reserve`, `paye`
+  (`notes` optionnel).
+- Feuille `autres_depenses`, `skip = 7` : `id`, `nature`, `annee`, `description`,
+  `reserve`, `engage`, `paye`, `bloque` (`notes` optionnel).
+
+### Dépenses MAP IRD (`input$map_fichier`, optionnel, multiple)
+
+Colonnes requises dans `cols_map_requises` (~ligne 315), optionnelles dans
+`cols_map_optionnelles_toutes`. Lecture avec/sans nettoyage via
+`lecture_map(fichier, nettoyage)` ; un fichier vide ou invalide invalide tout
+l'import.
+
+### Dépenses SIFAC (`input$sifac_fichier`, optionnel, multiple)
+
+Colonnes requises dans `cols_sifac_requises` (~ligne 700).
+
+### Ventilation budgétaire (`input$ventilation_fichier`, optionnel)
+
+- Feuille `configuration` : `id_ventilation`, `rubrique`, `groupe`, `previsionnel`,
+  `notes`.
+- Feuille `ventilation` : `id_ventilation`, `id_depense`, `notes`.
+- L'export (`export_ventilation`, via `writexl`) regénère ce fichier.
+- La saisie de la configuration se fait dans le dashboard avec **DataEditR**.
+
+## Architecture des données (reactives)
+
+```
+personnel / autres_depenses / depenses_map / depenses_sifac
+        \        |             /            /
+         → depenses()  (fusion ; ids préfixés rh_ / dep_ / map_ / sifac_,
+                        montant = reserve + engage + paye + bloque,
+                        options : exclure_dep_nulles, simplication_ae)
+        → total_reserve / total_engage / total_paye / total_bloque
+          / total_consomme / total_disponible / proportion_consomme
+        → consommation_annuelle, plot/tableau conso annuelle
+        → ventilation() → depenses_ventilees → consommation_ventilation
+```
+
+Pages du dashboard : Accueil (`#accueil`), Consommation par année (`#conso-annuelle`),
+Prévisionnel RH (`#rh`), Détail des Dépenses (`#depenses`), Ventilation budgétaire
+(configuration + ventilation des dépenses + consommation par rubrique), Détails MAP,
+Détails SIFAC, Aide.
+
+## Conventions de code
+
+- Pipeline magrittr `|>` ; helper `%||%` défini en tête de `index.Rmd`.
+- Formats français via helpers `label_euro`, `label_euro_bis`, `label_euro_gras`
+  (`scales::label_dollar`, `decimal.mark = ","`) ; `options(scipen = 999)`.
+- Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
+- Tableaux/charts interactifs : **DT** et **plotly** ; exports tableurs : `writexl`.
+- Les `input$...` booléennes de `materialSwitch` sont comparées à `"TRUE"` (chaîne).
+
+## Lancement et déploiement
+
+- Lancer : ouvrir `index.Rmd` dans RStudio (`tbb.Rproj`) → "Run Document", ou
+  `rmarkdown::run("index.Rmd")`. Tester avec les fichiers de `exemples_donnees/`.
+- R 4.6.2, locale `fr_FR`. Packages : flexdashboard, tidyverse, DT, plotly, shiny,
+  shinyjs, shinyWidgets, kableExtra, DataEditR, readxl, writexl, rmarkdown,
+  knitr, scales, lubridate, stringi/stringr.
+- Déploiement : rsconnect (manifest.json versionné). Voir README.md pour les URL
+  de production (analytics.huma-num.fr + miroir Posit Connect Cloud).
+
+## Pièges connus
+
+- Le bloc `export_ventilation` (reactive + downloadHandler) est **dupliqué** dans
+  `index.Rmd` (~l. 1473-1494 et ~l. 1512-1533) ; la seconde définition prime.
+  À nettoyer si l'on touche ce secteur.
+- L'identifiant d'input `simplication_ae` contient une faute de frappe
+  (volontairement conservée : le renommer casserait l'app).
+- `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
+  (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
+- `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
+  déploiement) ; ne pas dépendre du répertoire courant.
