@@ -842,3 +842,26 @@ fichier déjà lu dans la session) est couvert par C4 : les reactives
 partagées `lectures_map()` / `lectures_sifac()` jouent le rôle de cache
 **limité à la session**. Un cache de session par contenu de fichier
 (hash) reste possible en C si un hotspot persiste, sans `bindCache`.
+
+#### Retours de test (déc. 2026) — ajustements d'affichage post-C — ✅ traité le 25/12/2026
+
+Retours de l'utilisateur sur l'app de dev (avant promotion v05) :
+
+- **Tableau « Détail des Dépenses » à 100 % de la largeur** : dans les
+  sections `data-orientation=rows`, une sortie placée directement dans la
+  row (sans level3/chart-wrapper) est un élément flex **sans flex-grow** —
+  le reactable restait à sa largeur de contenu. Corrigé par
+  `.dashboard-row > .shiny-html-output { flex: 1 1 0; min-width: 0 }`
+  (`styles_dev.css`) ; reactable redistribue ses colonnes via son
+  ResizeObserver.
+- **Police des tableaux reactable réduite** (`0.85em`, tous les tableaux)
+  pour la lisibilité (tableaux denses, libellés longs).
+- **Boutons d'export des pages Détails MAP / SIFAC étirés à 100 %** : les
+  `downloadButton` portent la classe `shiny-bound-output` et la règle
+  flexdashboard `.chart-stage .shiny-bound-output { width/height: 100%
+  !important }` (conçue pour les graphiques) les étirait. Corrigé par
+  `.chart-stage a.shiny-download-link { width/height: auto !important }`
+  (généralisation de la règle dédiée à `#export_ventilation`).
+- **Filtre « Rubrique » de la ventilation : « Toutes » par défaut** (au
+  lieu de « Non ventilées (import) », choisi à C1) — page Aide mise à jour
+  dans le même commit.

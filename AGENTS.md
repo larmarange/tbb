@@ -247,6 +247,17 @@ Détails SIFAC, Aide.
   dans deux `renderUI` distincts → boutons comprimés (~80 px) et tableau qui
   déborde (constaté en C5, écran large). Pour **empiler** verticalement,
   regrouper dans **une seule sortie** (`renderUI` + `tagList`).
+- **flexdashboard étire les `downloadButton` à 100 %** : ces liens portent
+  la classe `shiny-bound-output` et la règle
+  `.chart-stage .shiny-bound-output { width/height: 100% !important }`
+  (conçue pour les graphiques) les met en pleine largeur quand la sortie
+  est dans un `.chart-stage` (pages Détails MAP/SIFAC — constaté en tests
+  post-C). Corrigé dans `styles.css` : `.chart-stage a.shiny-download-link
+  { width/height: auto !important }`. Même leçon : une sortie placée
+  **directement** dans une row (`data-orientation=rows`, sans
+  level3/chart-wrapper — ex. « Détail des Dépenses ») est un élément flex
+  sans `flex-grow` → le tableau ne remplit pas 100 % de la page ; corrigé
+  par `.dashboard-row > .shiny-html-output { flex: 1 1 0; min-width: 0 }`.
 - **selectize.js et `<option value="">`** : les options à valeur vide sont
   mal gérées (libellé perdu, option masquée de la liste déroulante). Pour les
   selects de la ventilation (C1), utiliser des **sentinelles non vides**

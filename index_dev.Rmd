@@ -2647,7 +2647,7 @@ renderUI({
         setNames("__non_ventilees__", "Non ventilées (import)"),
         setNames(rubs, rubs)
       ),
-      selected = input$vent_f_rubrique %||% "__non_ventilees__",
+      selected = input$vent_f_rubrique %||% "__toutes__",
       width = "260px"
     ),
     textInput(
@@ -3329,7 +3329,7 @@ Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord le
 
 **Saisie de la ventilation des dépenses :**
 
-- La page «&nbsp;Ventilation des dépenses&nbsp;» n'affiche que les lignes retenues par les **filtres** (année, nature, rubrique, recherche sur l'identifiant ou la description) : seules les lignes affichées ont leurs champs de saisie montés, ce qui garde la page rapide. Par défaut, le filtre «&nbsp;Rubrique&nbsp;» affiche les dépenses **non ventilées** selon le fichier de ventilation importé.
+- La page «&nbsp;Ventilation des dépenses&nbsp;» n'affiche que les lignes retenues par les **filtres** (année, nature, rubrique, recherche sur l'identifiant ou la description) : seules les lignes affichées ont leurs champs de saisie montés, ce qui garde la page rapide. Par défaut, toutes les rubriques sont affichées ; le filtre permet de restreindre l'affichage à une rubrique ou aux dépenses **non ventilées** selon le fichier de ventilation importé.
 - **Affectation par lot** : choisir une rubrique («&nbsp;Rubrique du lot&nbsp;») puis «&nbsp;Appliquer aux lignes affichées&nbsp;» l'applique à toutes les lignes affichées ; «&nbsp;Vider la ventilation des lignes affichées&nbsp;» retire la ventilation de ces lignes.
 - Changer de filtre ne perd pas la saisie en cours (les valeurs sont conservées puis rétablies à l'affichage) ; le filtre «&nbsp;Rubrique&nbsp;» porte sur la ventilation **importée** : les lignes ventilées pendant la session restent affichées.
 - La sauvegarde reste l'**export Excel** (bouton de la sidebar), ré-importable ensuite.
