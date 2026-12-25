@@ -114,6 +114,8 @@ la mise à jour de la documentation correspondante :
   sont sautés si ceux-ci sont absents.
 - `manifest.json` — manifest rsconnect pour le déploiement (régénéré par
   `rsconnect::writeManifest()`, ne pas éditer à la main).
+- `install_packages.R` — installation rapide des paquets R requis par
+  l'application (liste des dépendances directes ; voir `README.md`).
 - `tbb.Rproj` — projet RStudio. Pas de `app.R` (application mono-fichier Rmd).
 
 ## Formats Excel attendus
@@ -187,6 +189,12 @@ Détails SIFAC, Aide.
   (`scales::label_dollar`, `decimal.mark = ","`) ; `options(scipen = 999)`.
 - Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
 - Tableaux/charts interactifs : **DT** et **plotly** ; exports tableurs : `writexl`.
+- **Packages additionnels** : leur utilisation est possible, mais **doit être
+  confirmée avec l'utilisateur avant** (règle posée le 25/12/2026). Déjà
+  confirmés via la décision D4 (chantier C5, à implémenter) : `reactable`
+  (tableaux) et `readODS` (export ODS) — `DT` sera alors retiré. Toute
+  évolution de la liste de dépendances met à jour `README.md`, cette section
+  et `install_packages.R` **dans le même commit**.
 - Les `input$...` de `materialSwitch` renvoient un **logique** (`TRUE`/`FALSE`, via
   `el.checked` côté JS) ; le code les lit avec `isTRUE()` (uniformisé chantier B.2
   / A24 — auparavant comparés à `"TRUE"` (chaîne), ce qui ne fonctionnait que par
@@ -196,9 +204,12 @@ Détails SIFAC, Aide.
 
 - Lancer : ouvrir `index.Rmd` dans RStudio (`tbb.Rproj`) → "Run Document", ou
   `rmarkdown::run("index.Rmd")`. Tester avec les fichiers de `exemples_donnees/`.
-- R 4.6.2, locale `fr_FR`. Packages : flexdashboard, tidyverse, DT, plotly, shiny,
-  shinyjs, shinyWidgets, kableExtra, DataEditR, readxl, writexl, rmarkdown,
-  knitr, scales, lubridate, stringi/stringr.
+- R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
+  `install_packages.R`, voir `README.md`) : flexdashboard, tidyverse (dplyr,
+  tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats), DT, plotly, shiny,
+  shinyWidgets, kableExtra, DataEditR, readxl, writexl, lubridate, scales,
+  knitr, rmarkdown. `shinyjs` a été retiré (chantier B.1 — v04). Rapport PDF :
+  LaTeX (pdfLaTeX, landscape) côté système.
 - Déploiement : rsconnect (manifest.json versionné). Voir README.md pour les URL
   de production (analytics.huma-num.fr + miroir Posit Connect Cloud).
 
