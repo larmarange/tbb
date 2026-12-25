@@ -17,7 +17,6 @@ paquets <- c(
   "tidyverse",     # manipulation de données et graphiques
   "reactable",     # tableaux interactifs (C5/D4 — remplace DT)
   "readODS",       # export des tableaux au format ODS / LibreOffice (C5/D4)
-  "plotly",        # graphiques interactifs
   "shiny",         # framework applicatif
   "shinyWidgets",  # widgets d'interface (materialSwitch, …)
   "kableExtra",    # tableaux HTML (rapport PDF, Détails MAP)

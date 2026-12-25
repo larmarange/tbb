@@ -55,7 +55,9 @@ library(flexdashboard)
 library(tidyverse)
 library(reactable) # C5/D4 : tableaux (remplace DT — pagination native + exports serveur)
 library(readODS)   # C5/D4 : export des tableaux au format ODS (LibreOffice)
-library(plotly)
+# C6 / décision D5 : plotly retiré — les deux graphiques sont désormais des
+# ggplot statiques (plus de ggplotly()). Réintroduire si un graphique
+# interactif redevient utile (et dans ce cas : info-bulles en €).
 library(shiny)
 library(shinyWidgets)
 library(kableExtra)
@@ -2231,10 +2233,13 @@ renderTable(
 ### Consommation annuelle
 
 ```{r}
-renderPlotly({
+# C6 / décision D5 : ggplot statique (et non plotly) — cohérent avec le
+# graphique de ventilation, supprime la conversion ggplotly() à chaque
+# recalcul ; les montants exacts restent dans le tableau de synthèse ci-dessous.
+renderPlot({
   p <- plot_conso_annuelle()
   if (is.null(p)) return(p)
-  ggplotly(p)
+  p
 })
 ```
 

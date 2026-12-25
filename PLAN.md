@@ -150,9 +150,9 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
 | C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | ✅ traité (migration **reactable** + exports serveur CSV/Excel/ODS + impression navigateur — décision D4, voir suivi C5) ; `DT` retiré |
-| C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ✅ décision **D5 prise** (ggplot statique par défaut, plotly si valeur ajoutée, info-bulles en €) — à implémenter |
+| C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ✅ traité (décision **D5** : ggplot statique partout, `plotly` retiré — voir suivi C6) |
 | C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | ❌ écarté tel quel : `bindCache` persisterait au-delà de la session (règle absolue) ; besoin couvert par C4 (cache de session), voir suivi C7 |
-| C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | Indicateurs « busy » (bslib ou shinycssloaders) |
+| C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | ✅ traité — **indicateurs *busy* intégrés de Shiny** (≥ 1.16, déjà actifs ; aucun paquet — voir suivi C8) |
 
 ## Chantier D — UX/UI
 
@@ -794,6 +794,44 @@ affectation par lot ; Excel source de vérité conservé) :
   à la rubrique du lot **et le graphique suit** ; « Vider… » → lignes remises à
   vide **et graphique suit** (axe 1 44 662,54 € → 766,10 € = seul l'import
   subsiste, ce qui prouve le repli par ligne sur les lignes non montées).
+
+#### C6 Graphiques — ggplot statique partout (D5) — ✅ traité le 25/12/2026
+
+Décision **D5** implémentée (ggplot statique par défaut ; l'utilisateur a
+confirmé « statique partout » plutôt que de conserver le graphique annuel en
+plotly) :
+
+- « Consommation par année » passée de `renderPlotly()`/`ggplotly()` à
+  `renderPlot()` (ggplot statique), comme « Consommation par rubrique » :
+  cohérence des deux graphiques **et** suppression de la conversion
+  `ggplotly()` à chaque recalcul (hotspot de performance).
+- Les info-bulles plotly (montants non formatés en € — problème D5)
+  disparaissent avec plotly ; les montants exacts restent dans les tableaux de
+  synthèse sous chaque graphique.
+- **`plotly` retiré des dépendances** (plus aucune utilisation) : `library()`
+  dans `index_dev.Rmd`, `install_packages.R`, `README.md`, `AGENTS.md` mis à
+  jour dans le même commit. `manifest.json` sera régénéré à la promotion v05.
+- `index.Rmd` (production) utilise encore plotly ; il sera aligné à la
+  promotion v05 (copie de `index_dev.Rmd`).
+
+#### C8 Indicateurs de chargement — indicateurs *busy* intégrés de Shiny — ✅ traité le 25/12/2026
+
+**Aucun paquet ajouté ni code à écrire** : Shiny (≥ 1.16, ici 1.16.1) fournit
+des *busy indicators* **intégrés et activés par défaut**. Vérifié dans le HTML
+servi par l'app de dev : dépendance `shiny-busy-indicators[1.16.1]` chargée et
+`document.documentElement.dataset.shinyBusySpinners`/`shinyBusyPulse` à
+`'true'`. Ils donnent :
+
+- un **spinner** sur chaque output en cours de calcul/recalcul (couvre p. ex.
+  la page Détails MAP quand elle recalcule) ;
+- une **bannière pulsante** en haut de page quand le serveur est occupé
+  (couvre p. ex. la génération du PDF, qui affiche de plus sa progression via
+  le bouton d'export) ;
+- l'atténuation (fade) des outputs recalculés.
+
+Ajustement possible sans paquet via `shiny::busyIndicatorOptions()` (ex.
+`spinner_delay` contre le clignotement sur calculs rapides) si un défaut était
+constaté — non nécessaire à ce jour.
 
 #### C7 Caching — ❌ écarté tel quel (règle absolue), couvert par C4
 

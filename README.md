@@ -15,7 +15,7 @@ les données proviennent de fichiers Excel chargés par l'utilisateur et ne sont
 **Packages R requis** (dépendances directes de la version de développement
 actuelle ; les dépendances transitives sont installées automatiquement) :
 
-`flexdashboard`, `tidyverse`, `reactable`, `readODS`, `plotly`, `shiny`,
+`flexdashboard`, `tidyverse`, `reactable`, `readODS`, `shiny`,
 `shinyWidgets`, `kableExtra`, `DataEditR`, `readxl`, `writexl`, `lubridate`,
 `scales`, `knitr`, `rmarkdown`
 

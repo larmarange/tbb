@@ -201,7 +201,8 @@ Détails SIFAC, Aide.
   (`scales::label_dollar`, `decimal.mark = ","`) ; `options(scipen = 999)`.
 - Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
 - Tableaux interactifs : **reactable** (depuis le chantier C5/D4, remplace DT —
-  pagination native, exports serveur) ; charts : **plotly**. Exports tableurs
+  pagination native, exports serveur) ; charts : **ggplot statique** (décision
+  D5 / chantier C6 — `plotly` retiré, plus de `ggplotly()`). Exports tableurs
   serveur : CSV (`write.csv2`, format français), Excel (`writexl`), ODS
   (`readODS`, LibreOffice) ; impression navigateur pour le PDF.
 - **Packages additionnels** : leur utilisation est possible, mais **doit être
@@ -222,9 +223,10 @@ Détails SIFAC, Aide.
 - R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
   `install_packages.R`, voir `README.md`) : flexdashboard, tidyverse (dplyr,
   tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats), reactable, readODS,
-  plotly, shiny, shinyWidgets, kableExtra, DataEditR, readxl, writexl, lubridate,
+  shiny, shinyWidgets, kableExtra, DataEditR, readxl, writexl, lubridate,
   scales, knitr, rmarkdown. `shinyjs` a été retiré (chantier B.1 — v04) ; `DT` a
-  été remplacé par `reactable` (chantier C5). Rapport PDF :
+  été remplacé par `reactable` (chantier C5) ; `plotly` a été retiré (chantier
+  C6 — graphiques en ggplot statique, décision D5). Rapport PDF :
   LaTeX (pdfLaTeX, landscape) côté système.
 - Déploiement : rsconnect (manifest.json versionné). Voir README.md pour les URL
   de production (analytics.huma-num.fr + miroir Posit Connect Cloud).
