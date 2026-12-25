@@ -149,7 +149,7 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 | C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | ✅ traité (pré-calculs + `split()` + liste, ×7 — voir suivi C2) ; reste : détails à la demande (modale) → D |
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
-| C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | Vraie pagination ou traitement serveur ; envisager `reactable` (décision D4) |
+| C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | ✅ décision **D4 prise** (reactable + exports serveur CSV/Excel/ODS + impression navigateur) — à implémenter |
 | C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ✅ décision **D5 prise** (ggplot statique par défaut, plotly si valeur ajoutée, info-bulles en €) — à implémenter |
 | C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | ❌ écarté tel quel : `bindCache` persisterait au-delà de la session (règle absolue) ; besoin couvert par C4 (cache de session), voir suivi C7 |
 | C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | Indicateurs « busy » (bslib ou shinycssloaders) |
@@ -256,12 +256,12 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D3 | Structure du fichier | **Option 1 seule** (tranché le 25/12/2026) — mono-lieu organisé (bannières + sommaire) ; **pas** d'extraction `R/*.R` : les archives `index_vNN.Rmd` doivent rester autoportantes (une Rmd seule ne suffirait plus à exécuter une ancienne version). Question performance tranchée au passage : aucune incidence (définitions parsées une fois au démarrage, ms ; exécution identique en mémoire) |
 | D5 | Moteur de graphiques | **ggplot statique par défaut** (tranché le 25/12/2026) — plotly conservé seulement quand l'interactivité ajoute de la valeur ; info-bulles en € (concerne C6) |
 | D7 | Saisie de la ventilation | **Filtrer + affectation par lot** (tranché le 25/12/2026) — filtre (année/nature/rubrique) pour réduire les inputs montés, affectation d'une rubrique à un lot ; Excel comme source de vérité (concerne C1) |
+| D4 | Moteur de tableaux | **reactable + exports serveur avec ODS** (tranché le 25/12/2026) — question posée par l'utilisateur (complexité de recoder les exports ; enjeu LibreOffice de l'unité) tranchée par l'analyse : exports serveur plus simples/robustes que le client-side DT, ODS via `readODS` ; impression navigateur pour PDF (équivalent des boutons `pdf`/`print` actuels) ; dépendance ajoutée : `readODS` (concerne C5) |
 
 ### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
 
 | # | Décision | Recommandation | Chantier |
 |---|----------|----------------|----------|
-| D4 | Moteur de tableaux | Hybride : `reactable` (grandes listes) + DT (exports requis) — **question posée le 25/12/2026** : complexité de recoder les exports (excel/csv/pdf) et ajout d'un export ODS (enjeu LibreOffice de l'unité) — réponse apportée, décision en attente | D |
 | D8 | Déploiement (`.rsignore`) | Oui (X1) — avant prochain déploiement | X |
 | D11 | Redesign du rapport PDF | **Environnement noté le 25/12/2026** : le serveur de prod dispose de **Quarto** et de **Typst**. Le rapport actuel (`rapport.Rmd`) compile en LaTeX (pdfLaTeX, landscape) ; un chantier de redesign est à prévoir (évaluer la sortie Typst via Quarto/rmarkdown contre le LaTeX actuel) | D / ultérieur |
 
