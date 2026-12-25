@@ -15,7 +15,8 @@
 paquets <- c(
   "flexdashboard", # framework du tableau de bord
   "tidyverse",     # manipulation de données et graphiques
-  "DT",            # tableaux interactifs
+  "reactable",     # tableaux interactifs (C5/D4 — remplace DT)
+  "readODS",       # export des tableaux au format ODS / LibreOffice (C5/D4)
   "plotly",        # graphiques interactifs
   "shiny",         # framework applicatif
   "shinyWidgets",  # widgets d'interface (materialSwitch, …)

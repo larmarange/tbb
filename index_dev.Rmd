@@ -21,7 +21,10 @@ runtime: shiny
 #   Setup                           packages, options, gabarit PDF, opérateurs,
 #                                   constantes de couleurs
 #   Helpers de formatage            label_euro*, label_pourcent, div_protegee,
-#   et d'affichage                  datatable_std, value_box_std
+#   et d'affichage                  reactable_std, value_box_std
+#   Exports des tableaux (C5/D4)    lang_fr, boutons_export_std,
+#                                   nom_export_tableau, ecrire_export_tableau,
+#                                   enregistrer_exports_tableau
 #   Dates                           recoder_dates_excel, mois_fr, format_date_fr
 #   Import métadonnées              lecture_metadonnees, transformer_metas
 #   Import répartition budgétaire   lecture_repartition, reactives budget_*
@@ -50,7 +53,8 @@ runtime: shiny
 
 library(flexdashboard)
 library(tidyverse)
-library(DT)
+library(reactable) # C5/D4 : tableaux (remplace DT — pagination native + exports serveur)
+library(readODS)   # C5/D4 : export des tableaux au format ODS (LibreOffice)
 library(plotly)
 library(shiny)
 library(shinyWidgets)
@@ -157,23 +161,120 @@ label_euro_gras <- function(x, prefixe = "") {
   )
 }
 
-# B.1 : options des tableaux de données — identiques dans les 5 tableaux du
-# tableau de bord (défilement, exports Buttons csv/excel/pdf/print, toutes les
-# lignes d'un coup). Les mises en forme spécifiques (formatRound /
-# formatStyle) restent ajoutées par appelant.
-datatable_std <- function(data) {
-  datatable(
+# C5/D4 : interface de reactable en français (remplace les libellés anglais
+# par défaut : recherche, pagination, tri).
+lang_fr <- reactableLang(
+  searchPlaceholder = "Rechercher",
+  noData = "Aucune donnée",
+  pageNext = "Suivant",
+  pagePrevious = "Précédent",
+  pageNumbers = "{page} / {pages}",
+  pageInfo = "Lignes {rowStart}–{rowEnd} sur {rows}",
+  pageSizeOptions = "Afficher {rows}",
+  pageNextLabel = "Page suivante",
+  pagePreviousLabel = "Page précédente",
+  pageNumberLabel = "Page {page}",
+  pageJumpLabel = "Aller à la page",
+  pageSizeOptionsLabel = "Lignes par page",
+  sortLabel = "Trier {name}",
+  filterLabel = "Filtrer {name}",
+  filterPlaceholder = ""
+)
+
+# C5/D4 : tableau de données standard — reactable avec pagination native
+# (seule la page courante est rendue dans le DOM, corrigeant l'ancien
+# pageLength = 100000 qui envoyait/rendait toutes les lignes), recherche et
+# interface en français. Les NA s'affichent en cellules vides (comme DT).
+#   colonnes_euro    : colonnes numériques formatées en montants (2 décimales,
+#                      sans séparateur de milliers — identique à l'ancien
+#                      formatRound(mark = "")).
+#   colonnes_grasses : colonnes en gras (ancien formatStyle bold).
+reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL) {
+  colonnes <- list()
+  for (col in union(colonnes_euro, colonnes_grasses)) {
+    colonnes[[col]] <- colDef(
+      format = if (col %in% colonnes_euro) {
+        colFormat(digits = 2, separators = FALSE)
+      },
+      style = if (col %in% colonnes_grasses) list(fontWeight = "bold")
+    )
+  }
+  reactable(
     data,
-    options = list(
-      scrollX = TRUE,
-      scrollY = TRUE,
-      autowidth = TRUE,
-      pageLength = 100000,
-      dom = 'Bfrtip',
-      buttons = c('csv', 'excel', 'pdf', 'print')
-    ),
-    rownames = FALSE,
-    extensions = 'Buttons'
+    language = lang_fr,
+    pagination = TRUE,
+    defaultPageSize = 25,
+    pageSizeOptions = c(10, 25, 50, 100),
+    searchable = TRUE,
+    bordered = TRUE,
+    striped = TRUE,
+    highlight = TRUE,
+    columns = colonnes
+  )
+}
+
+# C5/D4 : boutons d'export standard d'un tableau (CSV / Excel / ODS) plus un
+# bouton « Imprimer » (impression navigateur — équivalent des anciens boutons
+# DT pdf/print). Les boutons CSV/Excel/ODS déclenchent des downloadHandler
+# serveur enregistrés par enregistrer_exports_tableau().
+boutons_export_std <- function(id) {
+  tagList(
+    tags$span(style = "margin-right: 8px;", strong("Exporter le tableau :")),
+    downloadButton(paste0("export_", id, "_csv"), "CSV", class = "btn-default"),
+    downloadButton(paste0("export_", id, "_xlsx"), "Excel", class = "btn-default"),
+    downloadButton(paste0("export_", id, "_ods"), "ODS", class = "btn-default"),
+    tags$button(
+      type = "button",
+      class = "btn btn-default",
+      onclick = "window.print()",
+      "Imprimer"
+    )
+  )
+}
+
+# C5/D4 : nom de fichier d'export d'un tableau — même convention que les
+# autres exports (préfixe tbb_, nom du projet en slug, date).
+nom_export_tableau <- function(prefixe, extension) {
+  projet <- metas()[["nom"]]
+  if (is.null(projet)) {
+    paste0("tbb_", prefixe, "_", lubridate::today(), ".", extension)
+  } else {
+    paste0("tbb_", prefixe, "_", slug_projet(projet), "_", lubridate::today(), ".", extension)
+  }
+}
+
+# C5/D4 : écriture d'un tableau aux formats d'export. CSV au format français
+# (write.csv2 : séparateur « ; », décimale « , ») ; Excel via writexl ; ODS
+# via readODS (enjeu LibreOffice de l'unité). Les facteurs sont exportés en
+# texte (leurs étiquettes) pour les trois formats.
+ecrire_export_tableau <- function(tbl, fichier, format) {
+  if (is.null(tbl)) tbl <- tibble()
+  tbl <- tbl |> mutate(across(where(is.factor), as.character))
+  switch(
+    format,
+    csv = utils::write.csv2(tbl, fichier, row.names = FALSE, na = ""),
+    xlsx = writexl::write_xlsx(tbl, path = fichier),
+    ods = readODS::write_ods(tbl, path = fichier),
+    stop("format d'export inconnu : ", format)
+  )
+}
+
+# C5/D4 : enregistre les trois downloadHandler d'export (csv/xlsx/ods) pour
+# un tableau. `data` est le réactif de la table affichée (mêmes données que
+# le reactable). L'enregistrement via output[[nm]] <- fonctionne dans une
+# fonction helper car le setter shinyoutput mutte l'objet output partagé.
+enregistrer_exports_tableau <- function(id, data) {
+  output[[paste0("export_", id, "_csv")]] <- downloadHandler(
+    filename = function() nom_export_tableau(id, "csv"),
+    content = function(fichier) ecrire_export_tableau(data(), fichier, "csv")
+  )
+  output[[paste0("export_", id, "_xlsx")]] <- downloadHandler(
+    filename = function() nom_export_tableau(id, "xlsx"),
+    content = function(fichier) ecrire_export_tableau(data(), fichier, "xlsx")
+  )
+  output[[paste0("export_", id, "_ods")]] <- downloadHandler(
+    filename = function() nom_export_tableau(id, "ods"),
+    content = function(fichier) ecrire_export_tableau(data(), fichier, "ods")
   )
 }
 
@@ -2223,7 +2324,9 @@ renderUI({
 
 
 ```{r}
-renderDataTable({
+# C5 : la table affichée est calculée une seule fois (réactif) et réutilisée
+# par le reactable ET par les exports (csv/xlsx/ods) — mêmes données.
+tbl_depenses <- reactive({
   tbl <- depenses()
   if (is.null(tbl)) return(NULL)
   tbl <- tbl |> 
@@ -2243,46 +2346,52 @@ renderDataTable({
   config_vent <- config_ventilation()
   
   if (is.null(vent)) {
-    datatable_std(tbl |> rename(`Identifiant` = id)) |> 
-      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-      formatRound(
-        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
-        mark = ""
-      ) |> 
-      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
-  } else {
-    tbl <- tbl |> 
-      left_join(
-        vent |> rename(id = id_depense, notes_ventilation = notes),
-        by = "id"
-      ) |> 
-      left_join(
-        config_vent |> select(id_ventilation, rubrique, groupe),
-        by = "id_ventilation"
-      ) |> 
-      rename(`Identifiant` = id) |> 
-      mutate(
-        Notes = if_else(
-          str_length(notes_ventilation) > 0,
-          paste(Notes, " | ", notes_ventilation),
-          Notes
-        ),
-        #Ventilation = paste0(groupe, " > ", rubrique)
-        Ventilation = rubrique
-      ) |>
-      select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
-    
-    datatable_std(tbl) |> 
-      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-      formatRound(
-        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
-        mark = ""
-      ) |> 
-      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
+    return(tbl |> rename(`Identifiant` = id))
   }
   
-  
+  tbl |> 
+    left_join(
+      vent |> rename(id = id_depense, notes_ventilation = notes),
+      by = "id"
+    ) |> 
+    left_join(
+      config_vent |> select(id_ventilation, rubrique, groupe),
+      by = "id_ventilation"
+    ) |> 
+    rename(`Identifiant` = id) |> 
+    mutate(
+      Notes = if_else(
+        str_length(notes_ventilation) > 0,
+        paste(Notes, " | ", notes_ventilation),
+        Notes
+      ),
+      #Ventilation = paste0(groupe, " > ", rubrique)
+      Ventilation = rubrique
+    ) |>
+    select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
 })
+
+# C5/D4 : boutons d'export (CSV / Excel / ODS + impression navigateur).
+renderUI({
+  if (is.null(tbl_depenses())) return(NULL)
+  boutons_export_std("depenses")
+})
+
+# C5/D4 : tableau (reactable, pagination native). Colonnes en gras et montants
+# en euros — mêmes mises en forme que l'ancien datatable_std + formatRound /
+# formatStyle (A21 : colonnes désignées par leur nom).
+renderUI({
+  tbl <- tbl_depenses()
+  if (is.null(tbl)) return(NULL)
+  reactable_std(
+    tbl,
+    colonnes_euro = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
+    colonnes_grasses = c("Année", "Total")
+  )
+})
+
+# C5/D4 : handlers d'export serveur (csv/xlsx/ods) du tableau des dépenses.
+enregistrer_exports_tableau("depenses", tbl_depenses)
 ```
 
 # Configuration de la ventilation {#config-ventilation data-navmenu="Ventilation budgétaire" data-navmenu-icon="fa-folder-tree"}
@@ -2796,19 +2905,25 @@ renderTable(
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l'exclusion des dépenses nulles (si activée).
 
 ```{r}
-renderDataTable({
+# C5/D4 : boutons d'export + reactable (pagination native). Mêmes mises en
+# forme que l'ancien datatable_std + formatRound / formatStyle (A21).
+renderUI({
+  if (is.null(consommation_map())) return(NULL)
+  boutons_export_std("conso_map")
+})
+
+renderUI({
   tbl <- consommation_map()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl) |> 
-    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-    formatRound(
-      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                  "Payé (CP consommés)", "Blocage de fond"),
-      mark = ""
-    ) |>
-    formatStyle(columns = c("eOTP", "CFI", "Exercice", "Montant total"),
-                fontWeight = "bold")
+  reactable_std(
+    tbl,
+    colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                      "Payé (CP consommés)", "Blocage de fond"),
+    colonnes_grasses = c("eOTP", "CFI", "Exercice", "Montant total")
+  )
 })
+
+enregistrer_exports_tableau("conso_map", consommation_map)
 ```
 
 # Synthèse par déplacement / commande {data-navmenu="Détails MAP" data-orientation=rows}
@@ -2820,18 +2935,25 @@ renderDataTable({
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l'exclusion des dépenses nulles (si activée).
 
 ```{r}
-renderDataTable({
+# C5/D4 : boutons d'export + reactable (pagination native). Mêmes mises en
+# forme que l'ancien datatable_std + formatRound / formatStyle (A21).
+renderUI({
+  if (is.null(synthese_map())) return(NULL)
+  boutons_export_std("synthese_map")
+})
+
+renderUI({
   tbl <- synthese_map()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl) |> 
-    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-    formatRound(
-      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                  "Payé (CP consommés)", "Blocage de fond"),
-      mark = ""
-    ) |>
-    formatStyle(columns = c("Référence", "Montant total"), fontWeight = "bold")
+  reactable_std(
+    tbl,
+    colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                      "Payé (CP consommés)", "Blocage de fond"),
+    colonnes_grasses = c("Référence", "Montant total")
+  )
 })
+
+enregistrer_exports_tableau("synthese_map", synthese_map)
 ```
 
 # Détails déplacements / commandes {#details-map data-navmenu="Détails MAP"}
@@ -2981,11 +3103,20 @@ renderUI({
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l’exclusion des dépenses nulles (si activée).
 
 ```{r}
-renderDataTable({
+# C5/D4 : boutons d'export + reactable (pagination native). Aucun formatage
+# (comme l'ancien datatable_std, sans formatRound ni formatStyle).
+renderUI({
+  if (is.null(depenses_sifac())) return(NULL)
+  boutons_export_std("sifac")
+})
+
+renderUI({
   tbl <- depenses_sifac()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl)
+  reactable_std(tbl)
 })
+
+enregistrer_exports_tableau("sifac", depenses_sifac)
 ```
 
 # Aide {data-icon="fa-circle-question"}
@@ -3051,3 +3182,9 @@ Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord le
 - Une alerte s'affiche sur la page de ventilation budgétaire si la somme des prévisionnels des rubriques dépasse le budget prévisionnel total (montant non ventilé négatif).
 - Si un fichier de dépenses n'a pas pu être lu (fichier corrompu ou au format non Excel), un message distinct est affiché dans la sidebar, par opposition au cas — plus fréquent — d'un en-tête incorrect, qui précise la liste des colonnes requises manquantes.
 - Si le fichier de métadonnées est incorrect ou illisible, la sidebar liste les feuilles problématiques (`metadonnees`, `repartition`, `personnel`, `autres_depenses`) et renvoie vers le modèle Excel (colonnes et en-têtes attendus).
+
+**Affichage et export des tableaux :**
+
+- Les tableaux (détail des dépenses, consommation et synthèse MAP, détails SIFAC) sont **paginés** (25 lignes par défaut, ajustable) et comportent une zone de **recherche** ; cliquez sur un en-tête de colonne pour **trier**.
+- Chaque tableau propose des **exports** : **CSV** (format français : «&nbsp;;&nbsp; » comme séparateur, «&nbsp;,&nbsp; » comme décimale), **Excel** (`.xlsx`) et **ODS** (`.ods`, pour LibreOffice). Les montants y sont exportés en valeurs numériques, exploitables dans un tableur.
+- Le bouton **Imprimer** ouvre la boîte de dialogue d'impression du navigateur (pour enregistrer en PDF ou obtenir un rendu papier).

@@ -15,9 +15,9 @@ les données proviennent de fichiers Excel chargés par l'utilisateur et ne sont
 **Packages R requis** (dépendances directes de la version de développement
 actuelle ; les dépendances transitives sont installées automatiquement) :
 
-`flexdashboard`, `tidyverse`, `DT`, `plotly`, `shiny`, `shinyWidgets`,
-`kableExtra`, `DataEditR`, `readxl`, `writexl`, `lubridate`, `scales`,
-`knitr`, `rmarkdown`
+`flexdashboard`, `tidyverse`, `reactable`, `readODS`, `plotly`, `shiny`,
+`shinyWidgets`, `kableExtra`, `DataEditR`, `readxl`, `writexl`, `lubridate`,
+`scales`, `knitr`, `rmarkdown`
 
 Installation rapide :
 
@@ -30,6 +30,9 @@ Rscript install_packages.R
 
 > **Note — dépendances passées.** `shinyjs` était utilisé jusqu'à la version
 > v03 ; il a été retiré au chantier B.1 (aucun usage restant dans le code).
+> `DT` (tableaux) a été remplacé par `reactable` au chantier C5 (version de
+> développement actuelle), avec des exports serveur CSV/Excel/ODS (le paquet
+> `readODS` ajoute l'export ODS / LibreOffice).
 > La liste des dépendances évolue au fil des chantiers : elle est mise à jour
 > dans ce README, dans `AGENTS.md` et dans `install_packages.R` **dans le même
 > commit** que les changements de code correspondants.

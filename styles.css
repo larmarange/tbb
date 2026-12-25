@@ -75,3 +75,30 @@
 tr:has(.groupe_ventilation) td {
   font-weight: bold;
 }
+
+/* C5/D4 : bouton « Imprimer » des tableaux (window.print()) — impression
+   navigateur épurée : masque la navigation et la sidebar pour le PDF / le
+   papier. Seule la page courante du tableau paginé est imprimée ; pour
+   l'intégralité des données, utiliser les exports CSV / Excel / ODS. */
+@media print {
+  .navbar,
+  #section-sidebar,
+  .sidebar-panel {
+    display: none !important;
+  }
+
+  body,
+  .container-fluid,
+  .dashboard-page-wrapper,
+  .section.level1 {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* éviter de couper les lignes du tableau en bas de page */
+  .reactable .rt-tr {
+    page-break-inside: avoid;
+  }
+}

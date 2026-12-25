@@ -149,7 +149,7 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 | C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | ✅ traité (pré-calculs + `split()` + liste, ×7 — voir suivi C2) ; reste : détails à la demande (modale) → D |
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
-| C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | ✅ décision **D4 prise** (reactable + exports serveur CSV/Excel/ODS + impression navigateur) — à implémenter |
+| C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | ✅ traité (migration **reactable** + exports serveur CSV/Excel/ODS + impression navigateur — décision D4, voir suivi C5) ; `DT` retiré |
 | C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ✅ décision **D5 prise** (ggplot statique par défaut, plotly si valeur ajoutée, info-bulles en €) — à implémenter |
 | C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | ❌ écarté tel quel : `bindCache` persisterait au-delà de la session (règle absolue) ; besoin couvert par C4 (cache de session), voir suivi C7 |
 | C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | Indicateurs « busy » (bslib ou shinycssloaders) |
@@ -684,6 +684,60 @@ corrompu) : tous identiques, sémantique NULL préservée (diagnostics A17).
 deux versions** (`Exercice` character vs double dans `bind_rows`) — limite
 préexistante, non concernée par C4. Gain mesuré : import 4 fichiers
 0,705 s → 0,484 s (×1,46).
+
+#### C5 Tableaux DT → reactable + exports serveur — ✅ traité le 25/12/2026
+
+Décision **D4** (reactable + exports serveur avec ODS) implémentée : les
+4 `renderDataTable` (détail des dépenses, consommation MAP, synthèse MAP,
+détails SIFAC) migrent vers **reactable** avec pagination native (corrige
+`pageLength = 100000` qui envoyait/rendait toutes les lignes : seule la page
+courante est rendue dans le DOM), interface en français, recherche et tri.
+`DT` retiré ; `reactable` + `readODS` ajoutés (dépendances : README,
+AGENTS.md et `install_packages.R` mis à jour dans le même commit).
+
+**Exports serveur** (remplacent les Buttons client-side csv/excel/pdf/print
+de DT) : pour chaque tableau, boutons **CSV** (format français `write.csv2` :
+« ; » et « , »), **Excel** (`writexl`), **ODS** (`readODS` — enjeu LibreOffice
+de l'unité) + **Imprimer** (impression navigateur, équivalent des anciens
+boutons pdf/print). L'export contient la table affichée (réactif partagé
+`tbl_depenses()` pour les dépenses, avec la ventilation ; les autres tables
+utilisent directement leur réactif).
+
+**Nouveaux helpers** (chunk setup, remplacent `datatable_std`) : `lang_fr`
+(interface française), `reactable_std()` (table standard : pagination,
+recherche, `colonnes_euro` → `colFormat(digits = 2, separators = FALSE)`
+identique à l'ancien `formatRound(mark = "")`, `colonnes_grasses` → gras),
+`boutons_export_std()`, `nom_export_tableau()` (même convention que les
+autres exports), `ecrire_export_tableau()` (csv/xlsx/ods, facteurs → texte),
+`enregistrer_exports_tableau()` (3 downloadHandler par tableau).
+
+**Vérifications préalables** (testées pour de vrai, pas supposées) :
+- reactable dans `renderUI` se rend correctement (flexdashboard place les
+  `renderUI` nus ; widget initialisé — vérifié au navigateur). Le motif
+  `return(NULL)` « pas de données » (zone vide) est donc préservé, cohérent
+  avec l'app.
+- `output[[nom]] <- downloadHandler()` dans une **fonction helper** fonctionne
+  sous flexdashboard (le setter `shinyoutput` mutte l'objet `output` partagé —
+  contrairement à une `shinyApp` classique où `output` est un argument du
+  serveur). Vérifié : bouton lié + téléchargement CSV OK.
+- NA de reactable → cellule vide, identique à DT (NA → JSON `null` → vide).
+
+**Mises en forme fidèles** : tableaux dépenses/MAP conservent gras + euros ;
+la table SIFAC reste **sans formatage** (comme avant — pas de `formatRound` /
+`formatStyle`), C5 étant une migration performance, pas une refonte
+esthétique.
+
+**Validation** : suite testthat **161 tests au vert** (le test `datatable_std`
+remplacé par des tests `reactable_std` / `boutons_export_std` /
+`ecrire_export_tableau`) ; 45 chunks parsés ; rendu réel + vérification
+navigateur. CSS d'impression ajouté à `styles.css` (`@media print` : masque
+navigation et sidebar).
+
+**Limites connues** (notées pour D) : l'impression navigateur n'imprime que la
+page courante du tableau paginé (pour l'intégralité des données → exports
+CSV/Excel/ODS) ; reactable envoie toutes les données en JSON (pagination
+client-side) mais ne rend que la page courante — le vrai goulot (rendu DOM de
+100 000 lignes) est corrigé.
 
 #### C7 Caching — ❌ écarté tel quel (règle absolue), couvert par C4
 
