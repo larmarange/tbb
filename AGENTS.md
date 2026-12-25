@@ -38,6 +38,27 @@ Contrainte valable pour tout le code (y compris `index_dev.Rmd`).
    `index_vNN.Rmd` (numéro incrémental, ex. `index_v03.Rmd`) puis promouvoir
    `index_dev.Rmd` en nouveau `index.Rmd`.
 
+## Documentation : maintenir à jour
+
+Toute modification de l'application qui affecte le comportement visible, les formats
+attendus ou la procédure d'usage doit être accompagnée, **dans le même commit**, de
+la mise à jour de la documentation correspondante :
+
+- `AGENTS.md` — structure du dépôt, workflow, formats Excel attendus, architecture
+  des données.
+- `README.md` — description du projet, URL de production.
+- Page « Aide » de l'application (section `#Aide` dans `index.Rmd`/`index_dev.Rmd`)
+  — mode d'emploi utilisateur : fichiers attendus, explications des options
+  (simplification des dépenses, exclusion des dépenses nulles, exercices à prendre
+  en compte, exports SIFAC). Les listes de colonnes MAP/SIFAC y sont générées depuis
+  `cols_map_requises`, `cols_map_optionnelles_toutes` et `cols_sifac_requises` :
+  conserver ces constantes comme source unique de vérité.
+- `TBB_fiche_procedure.pdf` — guide / mode d'emploi référencé par la page Aide
+  (lien GitHub raw) : à mettre à jour lorsque la procédure d'usage change.
+- `metadonnees_modele.xlsx` — modèle Excel lié depuis la page Aide : doit rester
+  synchronisé avec les formats attendus (feuilles, offsets `skip`, colonnes) ; toute
+  modification du modèle impose de vérifier/mettre à jour les fonctions `lecture_*`.
+
 ## Structure du dépôt
 
 - `index.Rmd` — l'application en production (~2600 lignes : YAML flexdashboard +
