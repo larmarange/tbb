@@ -43,7 +43,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 | A7 | ~392 (`lecture_map`) | Pas de `tryCatch` sur `read_excel` (contrairement aux autres lecteurs) | Fichier corrompu → écran d'erreur app | `tryCatch` + message clair |
 | A8 | ~397 | `slice(-1)` retire aveuglément la 1re ligne | Si le format d'export MAP change, une vraie ligne de données est perdue sans bruit | Détecter la ligne d'en-tête dupliquée plutôt que retirer aveuglément |
 | A9 | ~686-693, 777-784 | Les reactives `*_non_nettoyees` (utilisées pour afficher les erreurs de colonnes) peuvent **elles aussi** planter | Partage d'un parsing sûr unique (voir C4) |
-| A10 | ~941, 1056, 1745-1747, 2368 | Divisions par zéro (budget ou prévisionnel nul) → « Inf % » / NaN | Garde sur 0 + affichage « — » |
+| A10 | ~941, 1056, 1745-1747, 2368 | Divisions par zéro (budget ou prévisionnel nul) → « Inf % » / NaN. **Déclenché par les données d'exemple** : nature « Investissement » (MAP) sans ligne prévisionnelle → `Prévisionnel = 0` → part consommée = Inf % | Garde sur 0 + affichage « — » (+ alerte si une nature n'a pas de prévisionnel) |
 | A11 | ~2134-2137, 2524, 2383 | Contenus Excel (descriptions, rubriques) injectés **bruts** dans le HTML (`sanitize.text.function = identity`) | Cassure de mise en page si `<`, `&`, quotes ; risque XSS (limité, outil interne) | Échapper les contenus utilisateurs (`htmltools::htmlEscape`) |
 | A12 | ~2092-2149, 2163-2166 | Les `inputId` de ventilation sont construits depuis l'id de dépense : **deux dépenses avec le même id** (ex. même n° de déplacement dans deux fichiers MAP) → `inputId` en double | Warning Shiny + ventilation croisée | Détection de doublons à l'import (suffixe ou alerte explicite) |
 | A13 | ~1151 (`import_config_ventilation`) | Condition `is.null(metas()$nom) && is.null(depenses())` dubitative ; retourne `NULL` vers DataEditR | Dépendance à la tolérance de DataEditR au NULL | Simplifier la condition ; toujours retourner un tableau (vide si besoin) |
@@ -74,7 +74,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 
 | # | Question |
 |---|----------|
-| A31 | **« Nature » vs « type »** : les dépenses sont groupées par `nature` (colonne « Nature de dépenses » MAP, champ libre de `autres_depenses`, « Fonctionnement » forcé pour SIFAC), alors que le prévisionnel utilise `type` (« Fonctionnement »/« Investissement »/« Personnel »). Si les libellés ne correspondent pas, le prévisionnel s'affiche à 0 et la « part consommée » en Inf%. Quel mapping attendu ? |
+| A31 | **« Nature » vs « type » — vérifié avec les données d'exemple** : les libellés **coïncident déjà** (« Fonctionnement »/« Investissement »/« Personnel » côté MAP et prévisionnel). Le vrai problème n'est pas un mapping à inventer mais l'**absence de garde** quand une nature de dépense n'a pas de ligne prévisionnelle : dans PRINCESSE, `repartition` ne contient que « Fonctionnement » alors que MAP apporte aussi « Investissement » → prévisionnel 0 → part consommée Inf % (voir A10). À confirmer : faut-il alerter l'utilisateur qu'une nature n'est pas prévisionnée, ou se contenter d'afficher « — » ? |
 | A32 | `slice(-1)` sur MAP : la 1re ligne est-elle toujours un en-tête dupliqué ? |
 | A33 | La logique de **simplification des dépenses** est dupliquée en deux endroits (`depenses()` ~855-874 et détails MAP ~2502-2518) : l'équivalence exacte est-elle volontaire ? (à extraire dans une fonction unique dans tous les cas) |
 | A34 | Les vues « Détails MAP »/« Détails SIFAC » ignorent les options « simplification » et « exclure les dépenses nulles » (c'est annoté dans l'UI) : à préserver tel quel ou harmoniser ? |
@@ -255,5 +255,5 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D6 | Framework d'interface | Progressive : quick wins flexdashboard, puis **prototype bslib** à évaluer |
 | D7 | Saisie de la ventilation | Repenser vers affectation filtrée/par lot ; Excel comme source de vérité |
 | D8 | Déploiement (.rsignore) | **Oui** (X1) |
-| D9 | Mapping nature/type (A31) | À valider — bloque la correction A10/A31 |
+| D9 | Part consommée sans prévisionnel (A10/A31) | **Confirmé** (données d'exemple) : libellés déjà alignés, il manque une **garde division par zéro** (afficher « — »). À trancher : simple garde, ou garde + alerte « nature non prévisionnée » |
 | D10 | Corrections AGENTS.md | **Oui** (X4) |
