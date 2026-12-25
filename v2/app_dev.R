@@ -235,6 +235,133 @@ lecture_autres_depenses <- function(fichier) {
   autres_dep
 }
 
+# --- Création du fichier des dépenses (E1.3) ------------------
+# simplifier_depenses() : fonction PURE extraite verbatim du reactive
+# depenses() de la v1 (chantier B.0, pour être testable — cf.
+# tests/testthat/test-simplification.R). Les écritures compensatoires des
+# engagements N-1 (paiement en N d'une commande engagée en N-1) peuvent
+# induire des engagements négatifs ; la simplification reporte la part
+# d'engagement négatif sur les blocages de fond PUIS sur les paiements,
+# sans modifier le montant total de chaque dépense
+# (reserve + engage + paye + bloque invariant).
+simplifier_depenses <- function(dep) {
+  dep |>
+    mutate(
+      correction_bloque = case_when(
+        engage < 0 & abs(engage) <= bloque ~ abs(engage),
+        engage < 0 & abs(engage) > bloque ~ bloque,
+        TRUE ~ 0
+      ),
+      engage = engage + correction_bloque,
+      bloque = bloque - correction_bloque
+    ) |>
+    mutate(
+      correction_paye = case_when(
+        engage < 0 & abs(engage) <= paye ~ abs(engage),
+        engage < 0 & abs(engage) > paye ~ paye,
+        TRUE ~ 0
+      ),
+      engage = engage + correction_paye,
+      paye = paye - correction_paye
+    ) |>
+    select(-correction_paye, -correction_bloque)
+}
+
+# assembler_depenses() : fusion des quatre sources de dépenses en un
+# fichier unique. Extraction PURE du corps du reactive depenses() de la v1
+# (mêmes transformations, même ordre) — le reactive v2 (E1.6) ne fera
+# qu'appeler cette fonction avec les quatre sources + les options :
+#   depenses <- reactive(assembler_depenses(
+#     personnel(), autres_depenses(), depenses_map(), depenses_sifac(),
+#     input$exclure_dep_nulles, input$simplification_ae))
+# Extraire la fusion la rend testable hors session Shiny (les jeux MAP/SIFAC
+# arrivent en E2/E3 ; les sources manquantes sont des tibbles vides).
+# Contrat de colonnes (cohérent sur les 4 sources) : nature, annee, id,
+# description, reserve, engage, paye, bloque, notes.
+assembler_depenses <- function(dep_p, dep_ad, dep_map, dep_sifac,
+                               exclure_nulles = FALSE, simplifier = FALSE) {
+  # Personnel (RH) : préfixe rh_, nature « Personnel », engage/bloqué nuls.
+  if (is.null(dep_p) || nrow(dep_p) == 0) {
+    dep_p <- tibble::tibble()
+  } else {
+    dep_p <- dep_p |>
+      mutate(
+        id = paste0("rh_", id),
+        nature = "Personnel",
+        engage = 0,
+        bloque = 0
+      ) |>
+      select(nature, annee, id, description, reserve, engage, paye, bloque, notes)
+  }
+
+  # Autres dépenses (métadonnées) : préfixe dep_.
+  if (is.null(dep_ad) || nrow(dep_ad) == 0) {
+    dep_ad <- tibble::tibble()
+  } else {
+    dep_ad <- dep_ad |>
+      select(nature, annee, id, description, reserve, engage, paye, bloque, notes) |>
+      mutate(
+        id = paste0("dep_", id)
+      )
+  }
+
+  # Dépenses MAP : préfixe map_ (calcul_depenses_map fournit déjà engage).
+  if (is.null(dep_map)) {
+    dep_map <- tibble::tibble()
+  } else {
+    dep_map <- dep_map |>
+      mutate(id = paste0("map_", id))
+  }
+
+  # Dépenses SIFAC : id déjà préfixé « sifac_ » par calcul_depenses_sifac.
+  if (is.null(dep_sifac))
+    dep_sifac <- tibble::tibble()
+
+  dep <- bind_rows(dep_p, dep_ad, dep_map, dep_sifac)
+
+  if (nrow(dep) == 0)
+    return(NULL)
+
+  dep <- dep |>
+    arrange(annee, nature, id) |>
+    tidyr::replace_na(
+      list(reserve = 0, engage = 0, paye = 0, bloque = 0)
+    ) |>
+    mutate(
+      montant = reserve + engage + paye + bloque
+    ) |>
+    relocate(montant, .before = reserve) |>
+    relocate(nature, id, notes, .after = last_col())
+
+  # masquer les dépenses nulles (option « exclure_dep_nulles », A24 : logiques)
+  if (isTRUE(exclure_nulles)) {
+    dep <- dep |>
+      dplyr::filter(montant != 0)
+  }
+
+  # simplification des dépenses (option « simplification_ae », A24)
+  if (isTRUE(simplifier)) {
+    dep <- simplifier_depenses(dep)
+  }
+
+  dep
+}
+
+# ids_depenses_dupliques() : détection d'identifiants de dépense en double
+# (A12 — ex. même n° de flux SIFAC dans deux fichiers, ou id saisi deux fois
+# dans les métadonnées). Un id en double provoque des inputId dupliqués sur
+# la page Ventilation. Extraction PURE (reçoit le fichier de dépenses) ; le
+# reactive v1 appelait depenses(). Les MAP ne sont pas concernées (regroupées
+# par numéro à l'import).
+ids_depenses_dupliques <- function(dep) {
+  if (is.null(dep)) return(character(0))
+
+  dep |>
+    dplyr::count(id, name = "n") |>
+    dplyr::filter(n > 1) |>
+    dplyr::pull(id)
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses

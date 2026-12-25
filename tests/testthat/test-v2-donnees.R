@@ -191,3 +191,147 @@ test_that("v2 lecture_* : feuille absente -> NULL", {
   expect_null(env$lecture_personnel(fich))
   expect_null(env$lecture_autres_depenses(fich))
 })
+
+# --- E1.3 : simplification, assemblage du fichier des dépenses, doublons ----
+# Portage des tests de caractérisation v1 (test-simplification.R, cas 1-5
+# synthétiques). Le cas 6 (« dotation réelle », qui passe par lecture_map /
+# calcul_depenses_map) sera porté en E2, quand l'import MAP sera disponible.
+
+test_that("v2 simplifier_depenses : engagement négatif couvert par les blocages", {
+  env <- tbb_v2_charger()
+  # |engage| <= bloque : totalité reportée sur les blocages ; engage nul
+  dep <- tibble::tibble(reserve = 100, engage = -50, paye = 150, bloque = 80)
+  d <- env$simplifier_depenses(dep)
+  expect_equal(d$engage, 0)
+  expect_equal(d$bloque, 30)
+  expect_equal(d$paye, 150)
+  expect_equal(d$reserve, 100)
+})
+
+test_that("v2 simplifier_depenses : blocages insuffisants, report sur paiements", {
+  env <- tbb_v2_charger()
+  # |engage| > bloque : blocages épuisés d'abord, puis paiements
+  dep <- tibble::tibble(reserve = 0, engage = -100, paye = 60, bloque = 40)
+  d <- env$simplifier_depenses(dep)
+  expect_equal(d$engage, 0)
+  expect_equal(d$bloque, 0)
+  expect_equal(d$paye, 0)
+})
+
+test_that("v2 simplifier_depenses : paiements insuffisants, solde résiduel", {
+  env <- tbb_v2_charger()
+  # |engage| > bloque ET |engage corrigé| > paye : simplification partielle
+  dep <- tibble::tibble(reserve = 0, engage = -100, paye = 30, bloque = 10)
+  d <- env$simplifier_depenses(dep)
+  # correction_bloque = 10 -> engage = -90 ; correction_paye = 30 -> engage = -60
+  expect_equal(d$engage, -60)
+  expect_equal(d$bloque, 0)
+  expect_equal(d$paye, 0)
+})
+
+test_that("v2 simplifier_depenses : engagement positif ou nul, aucune correction", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(reserve = 10, engage = 20, paye = 5, bloque = 0)
+  d <- env$simplifier_depenses(dep)
+  expect_equal(d$engage, 20)
+  expect_equal(d$paye, 5)
+  expect_equal(d$bloque, 0)
+  dep0 <- tibble::tibble(reserve = 0, engage = 0, paye = 0, bloque = 0)
+  expect_equal(env$simplifier_depenses(dep0)$engage, 0)
+})
+
+test_that("v2 simplifier_depenses : invariant — montant total préservé, par ligne", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    reserve = c(100, 0, 0, 10),
+    engage = c(-50, -100, -100, 20),
+    paye = c(150, 60, 30, 5),
+    bloque = c(80, 40, 10, 0)
+  )
+  d <- env$simplifier_depenses(dep)
+  expect_equal(
+    d$reserve + d$engage + d$paye + d$bloque,
+    dep$reserve + dep$engage + dep$paye + dep$bloque
+  )
+  # les colonnes intermédiaires de correction sont retirées
+  expect_false(any(c("correction_bloque", "correction_paye") %in% names(d)))
+})
+
+test_that("v2 assembler_depenses : fusion personnel + autres dépenses", {
+  env <- tbb_v2_charger()
+  dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "Chercheur",
+                          reserve = 1000, paye = 500, notes = "")
+  dep_ad <- tibble::tibble(id = "a1", nature = "Fonct.", annee = 2026,
+                           description = "Autre", reserve = 0, engage = 200,
+                           paye = 100, bloque = 0, notes = "")
+  d <- env$assembler_depenses(dep_p, dep_ad, NULL, NULL)
+  expect_false(is.null(d))
+  expect_equal(nrow(d), 2)
+  # préfixes des ids
+  expect_true("rh_p1" %in% d$id)
+  expect_true("dep_a1" %in% d$id)
+  # nature du personnel = « Personnel » ; engage/bloqué mis à 0
+  expect_equal(d$nature[d$id == "rh_p1"], "Personnel")
+  # montant = reserve + engage + paye + bloque
+  expect_equal(d$montant[d$id == "rh_p1"], 1000 + 0 + 500 + 0)
+  expect_equal(d$montant[d$id == "dep_a1"], 0 + 200 + 100 + 0)
+})
+
+test_that("v2 assembler_depenses : MAP préfixée map_, SIFAC inchangée", {
+  env <- tbb_v2_charger()
+  dep_map <- tibble::tibble(id = "m1", nature = "Fonct.", annee = 2026,
+                            description = "MAP", reserve = 0, engage = 300,
+                            paye = 100, bloque = 0, notes = "")
+  dep_sifac <- tibble::tibble(id = "sifac_x", nature = "Fonctionnement",
+                              annee = 2026, description = "SIFAC",
+                              reserve = 0, engage = 50, paye = 50, bloque = 0,
+                              notes = "")
+  d <- env$assembler_depenses(NULL, NULL, dep_map, dep_sifac)
+  expect_equal(nrow(d), 2)
+  expect_true("map_m1" %in% d$id)         # MAP préfixée map_
+  expect_true("sifac_x" %in% d$id)        # SIFAC déjà préfixée (inchangée)
+})
+
+test_that("v2 assembler_depenses : sources vides -> NULL", {
+  env <- tbb_v2_charger()
+  expect_null(env$assembler_depenses(NULL, NULL, NULL, NULL))
+  expect_null(env$assembler_depenses(tibble::tibble(), tibble::tibble(),
+                                     NULL, NULL))
+})
+
+test_that("v2 assembler_depenses : option exclure_nulles filtre montant = 0", {
+  env <- tbb_v2_charger()
+  dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "A",
+                          reserve = 0, paye = 0, notes = "")    # montant 0
+  dep_ad <- tibble::tibble(id = "a1", nature = "F", annee = 2026,
+                           description = "B", reserve = 100, engage = 0,
+                           paye = 0, bloque = 0, notes = "")
+  d_tout <- env$assembler_depenses(dep_p, dep_ad, NULL, NULL,
+                                   exclure_nulles = FALSE)
+  expect_equal(nrow(d_tout), 2)
+  d_filtre <- env$assembler_depenses(dep_p, dep_ad, NULL, NULL,
+                                     exclure_nulles = TRUE)
+  expect_equal(nrow(d_filtre), 1)          # la dépense nulle disparaît
+  expect_false(0 %in% d_filtre$montant)
+})
+
+test_that("v2 assembler_depenses : option simplifier applique simplifier_depenses", {
+  env <- tbb_v2_charger()
+  dep_ad <- tibble::tibble(id = "a1", nature = "F", annee = 2026,
+                           description = "Engagement négatif", reserve = 0,
+                           engage = -50, paye = 150, bloque = 80, notes = "")
+  d <- env$assembler_depenses(NULL, dep_ad, NULL, NULL, simplifier = TRUE)
+  # engage -50 couvert par bloque 80 -> engage 0, bloque 30
+  expect_equal(d$engage, 0)
+  expect_equal(d$bloque, 30)
+})
+
+test_that("v2 ids_depenses_dupliques : détecte les id en double (A12)", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(id = c("a", "b", "a", "c", "b", "a"))
+  expect_setequal(env$ids_depenses_dupliques(dep), c("a", "b"))
+  # aucun double -> character(0) ; NULL -> character(0)
+  expect_equal(env$ids_depenses_dupliques(tibble::tibble(id = c("a", "b"))),
+               character(0))
+  expect_equal(env$ids_depenses_dupliques(NULL), character(0))
+})
