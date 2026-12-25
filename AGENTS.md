@@ -80,6 +80,10 @@ la mise à jour de la documentation correspondante :
   nouvelles fonctionnalités** (voir workflow de développement).
 - `index_dev.Rmd` — copie de travail pour le développement des nouvelles
   fonctionnalités/versions (à créer à partir de `index.Rmd` au début d'un cycle).
+  Organisé en zones marquées par des bannières de commentaires R
+  (« `# Titre ---…` », jusqu'à la 80e colonne) avec sommaire en tête du chunk
+  setup ; les sous-commentaires indentés dans les fonctions ne sont pas des
+  bannières.
 - `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées. **Ne pas modifier.**
 - `rapport.Rmd` — gabarit du rapport PDF (production), rendu par le
   `downloadHandler` « Exporter en PDF » avec une liste de `params`. Nécessite LaTeX

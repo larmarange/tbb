@@ -118,7 +118,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 - Nommage : corriger `simplication_ae` (A23) ; conserver le vocabulaire métier
   français ; harmoniser les noms de fonctions mi-français mi-anglais.
 
-### B.3 Structure du fichier (décision D3)
+### B.3 Structure du fichier (décision D3) — ✅ traité le 25/12/2026 (option 1)
 
 - État actuel : un seul fichier de 2635 lignes. Options :
   1. **Statu quo + sections organisées** (bannières, sommaire en tête) — risque nul ;
@@ -253,12 +253,12 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D2 | Tests avant refactoring | **Oui** — testthat minimal sur les fonctions pures (étape B.0) |
 | D6 | Framework d'interface | **Progressif** — quick wins flexdashboard d'abord, puis **prototype bslib** à évaluer séparément |
 | D9 | Part consommée (A10/A31) | **Garde + alerte** — afficher « — » quand prévisionnel = 0 **et** alerter si une nature n'est pas prévisionnée |
+| D3 | Structure du fichier | **Option 1 seule** (tranché le 25/12/2026) — mono-lieu organisé (bannières + sommaire) ; **pas** d'extraction `R/*.R` : les archives `index_vNN.Rmd` doivent rester autoportantes (une Rmd seule ne suffirait plus à exécuter une ancienne version). Question performance tranchée au passage : aucune incidence (définitions parsées une fois au démarrage, ms ; exécution identique en mémoire) |
 
 ### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
 
 | # | Décision | Recommandation | Chantier |
 |---|----------|----------------|----------|
-| D3 | Structure du fichier | Sections organisées, puis extraction `R/*.R` ; `app.R` seulement si migration D6 | B |
 | D4 | Moteur de tableaux | Hybride : `reactable` (grandes listes) + DT (exports requis) | D |
 | D5 | Moteur de graphiques | ggplot statique par défaut, plotly si valeur ajoutée ; info-bulles en € | D |
 | D7 | Saisie de la ventilation | Affectation filtrée/par lot ; Excel comme source de vérité | D / C1 |
@@ -506,3 +506,33 @@ helpers B.1/B.2, `test-helpers.R`) :
 Documentation mise à jour dans le même commit : `AGENTS.md` (conventions
 materialSwitch → `isTRUE()` ; pièges connus : `export_ventilation` dupliqué et
 `simplication_ae` marqués corrigés).
+
+### Chantier B.3 — ✅ terminé le 25/12/2026 (option 1 : mono-lieu organisé)
+
+Décision **D3 tranchée avec l'utilisateur : option 1 seule** (voir section
+Décisions). Motifs : simplicité du workflow d'archivage (les archives
+`index_vNN.Rmd` restent des snapshots autoportants, exécutables en les
+ouvrant) et testabilité déjà couverte par le harnais B.0 sans extraction.
+Question performance posée par l'utilisateur et tranchée : **aucune incidence**
+(définitions de fonctions parsées une fois au démarrage — millisecondes devant
+le chargement des paquets ; exécution identique en mémoire, closure ;
+déploiement rsconnect équivalent). L'extraction `R/*.R` (option 2) resterait
+plus évolutive mais imposerait des **tags git** à la place des archives
+fichier — écarté pour l'instant.
+
+Travail effectué dans `index_dev.Rmd` — **strictement en commentaires**
+(diff vérifié : aucune ligne de code modifiée) :
+
+- **Sommaire en tête** du chunk setup : carte du fichier listant les zones de
+  code R et leur contenu, plus rappel que les pages sont définies par les
+  en-têtes markdown flexdashboard.
+- **Bannières normalisées** (14) : style unique « `# Titre` + tirets jusqu'à
+  la 80e colonne » ; le `##` isolé (« Consommation MAP par eOPT & CFI »)
+  harmonisé en `#`.
+- **Bannières ajoutées** aux deux zones sans : « Helpers de formatage et
+  d'affichage » et « Dates » (dans le setup).
+- Les sous-commentaires indentés à l'intérieur des fonctions (ex. « masquer
+  les dépenses nulles ») ne sont pas des bannières : laissés tels quels.
+
+Vérifications : 45 chunks parsés, suite testthat **140 tests au vert**,
+encodage UTF-8 et fin de ligne vérifiés après réécriture du fichier.

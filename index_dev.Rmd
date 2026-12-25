@@ -11,6 +11,43 @@ runtime: shiny
 ---
 
 ```{r setup, include=FALSE}
+# ==============================================================================
+# TBB — Tableau de Bord Budgétaire (UMR 196 Ceped)
+# Application Shiny flexdashboard mono-fichier (règles et workflow : AGENTS.md).
+#
+# CARTE DU FICHIER — les zones de code R sont marquées par des bannières
+# « # Titre ---... » (commentaires R dans les chunks, invisibles à l'écran) :
+#
+#   Setup                           packages, options, gabarit PDF, opérateurs,
+#                                   constantes de couleurs
+#   Helpers de formatage            label_euro*, label_pourcent, div_protegee,
+#   et d'affichage                  datatable_std, value_box_std
+#   Dates                           recoder_dates_excel, mois_fr, format_date_fr
+#   Import métadonnées              lecture_metadonnees, transformer_metas
+#   Import répartition budgétaire   lecture_repartition, reactives budget_*
+#   Import données RH               lecture_personnel
+#   Import autres dépenses          lecture_autres_depenses
+#   Import MAP                      constantes cols_map_*, lecture_map,
+#                                   descriptions, calcul_depenses_map
+#   Import SIFAC                    lecture_sifac, calcul_depenses_sifac
+#   Création du fichier des dépenses simplifier_depenses, depenses,
+#                                   ids_depenses_dupliques
+#   Calcul totaux des dépenses      total_*, proportion_consomme
+#   Consommation annuelle           consommation_annuelle, plot/tableau,
+#                                   alerte D9 (natures sans prévisionnel)
+#   Nom exportation du rapport      slug_projet, nom_rapport
+#   Consommation MAP eOPT & CFI     calcul_consommation_map, consommation_map,
+#                                   synthese_map
+#   Ventilation budgétaire          import_config_ventilation,
+#                                   nom_export_ventilation, import_ventilation
+#   Sidebar                         entrées fichiers, options, alertes,
+#                                   exports (ventilation + rapport PDF)
+#
+# Les PAGES du tableau de bord (Accueil, Consommation par année, Prévisionnel
+# RH, Détail des Dépenses, Ventilation budgétaire, Détails MAP/SIFAC, Aide)
+# sont définies plus bas par les en-têtes markdown flexdashboard (« # Titre »).
+# ==============================================================================
+
 library(flexdashboard)
 library(tidyverse)
 library(DT)
@@ -62,6 +99,8 @@ couleurs_tbb <- list(
   bloque = "#DDDDDD",
   inconnu = "#AAAAAA"
 )
+
+# Helpers de formatage et d'affichage ------------------------------------------
 
 label_euro_base <- scales::label_dollar(
   accuracy = .01,
@@ -150,6 +189,8 @@ value_box_std <- function(valeur, icone, couleur = NULL) {
   )
 }
 
+# Dates ------------------------------------------------------------------------
+
 recoder_dates_excel <- function(x) {
   # cf. https://stackoverflow.com/questions/43230470/how-to-convert-excel-date-format-to-proper-date-in-r
   # A15 (limite documentée) : l'heuristique est appliquée par colonne — si la
@@ -196,7 +237,7 @@ format_date_fr <- function(x, abbrevie = FALSE) {
   out
 }
 
-# Import métadonnées ----------
+# Import métadonnées -----------------------------------------------------------
 
 # B.2 : offsets skip des feuilles du fichier de métadonnées (gabarit
 # metadonnees_modele.xlsx). Point fragile (cf. AGENTS.md) : modifier
@@ -256,7 +297,7 @@ metas_long <- reactive(lecture_metadonnees(input$metadonnees_fichier))
 
 metas <- reactive(transformer_metas(metas_long()))
 
-# Import répartition budgétaire ------------
+# Import répartition budgétaire ------------------------------------------------
 
 lecture_repartition <- function(fichier) {
   if (is.null(fichier))
@@ -342,7 +383,7 @@ tableau_repartition <- reactive({
     mutate(across(where(is.numeric), label_euro))
 })
 
-# Import données RH -----------------
+# Import données RH ------------------------------------------------------------
 
 lecture_personnel <- function(fichier) {
   if (is.null(fichier))
@@ -407,7 +448,7 @@ tableau_personnel <- reactive({
     )
 })
 
-# Import autres dépenses du fichier métadonnées --------
+# Import autres dépenses du fichier métadonnées --------------------------------
 
 lecture_autres_depenses <- function(fichier) {
   if (is.null(fichier))
@@ -445,7 +486,7 @@ lecture_autres_depenses <- function(fichier) {
 
 autres_depenses <- reactive(lecture_autres_depenses(input$metadonnees_fichier))
 
-# Import MAP -------------
+# Import MAP -------------------------------------------------------------------
 
 cols_map_requises <- c(
   "Exercice",
@@ -860,7 +901,7 @@ depenses_map_non_nettoyees <- reactive({
 depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
 
 
-# Import SIFAC ------------------
+# Import SIFAC -----------------------------------------------------------------
 
 cols_sifac_requises <- c(
   "Numéro de flux",
@@ -954,7 +995,7 @@ depenses_sifac_non_nettoyees <- reactive({
   bind_rows(res)
 })
 
-# Création du fichier des dépenses ---------------
+# Création du fichier des dépenses ---------------------------------------------
 
 # Simplification des dépenses (voir page Aide) : les écritures compensatoires
 # liées aux engagements de l'année N-1 (typiquement le paiement en N d'une
@@ -1078,7 +1119,7 @@ ids_depenses_dupliques <- reactive({
     dplyr::pull(id)
 })
 
-# Calcul totaux des dépenses ---------
+# Calcul totaux des dépenses ---------------------------------------------------
 
 total_reserve <- reactive({
   dep <- depenses()
@@ -1149,7 +1190,7 @@ proportion_consomme <- reactive({
   consomme / budget
 })
 
-# Consommation annuelle --------
+# Consommation annuelle --------------------------------------------------------
 
 consommation_annuelle <- reactive({
   dep <- depenses()
@@ -1290,7 +1331,7 @@ alertes_natures_sans_previsionnel <- reactive({
   setdiff(consommees, unique(prev$type))
 })
 
-# Nom exportation du rapport ----------
+# Nom exportation du rapport ---------------------------------------------------
 
 # Slug ASCII d'un nom de projet pour les noms de fichiers exportés (B.1 :
 # logique commune à nom_rapport et nom_export_ventilation, extraite d'un
@@ -1315,7 +1356,7 @@ nom_rapport <- reactive({
   }
 })
 
-## Consommation MAP par eOPT & CFI ---------------------
+# Consommation MAP par eOPT & CFI ----------------------------------------------
 
 calcul_consommation_map <- function(map) {
   map |> 
@@ -1378,7 +1419,7 @@ synthese_map <- reactive({
     arrange(`Type de Dépense`, `Référence`, Exercice, eOTP)
 })
 
-# Ventilation budgétaire ------
+# Ventilation budgétaire -------------------------------------------------------
 
 import_config_ventilation <- reactive({
   # A13 : toujours retourner un tableau (vide si besoin) — DataEditR n'a pas
