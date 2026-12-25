@@ -26,9 +26,134 @@
 
 library(shiny)
 library(bslib)
+# Données (E1+) : import Excel/ODS + verbues tidyverse. Même pile que la
+# v1 (dépendances déjà confirmées — install_packages.R / README) ; aucun
+# nouveau paquet. readxl (.xlsx) et readODS (.ods) partagent sheet + skip.
+library(readxl)
+library(readODS)
+library(dplyr)
+library(tidyr)
 
 # Helper (convention v1) ---------------------------------------
 `%||%` <- function(x, y) if (is.null(x)) y else x
+
+# =============================================================
+# Données — import & pipeline (E1) -----------------------------
+# Fonctions PORTÉES À L'IDENTIQUE de la v1 (contrat figé — PLAN D.5 /
+# AGENTS.md « Formats Excel attendus ») : mêmes offsets skip, mêmes
+# validations, mêmes messages. Seule extension : l'import des
+# métadonnées (et, en E4, de la ventilation) accepte aussi le format
+# ODS — structure identique, seul le conteneur change (note ODS du PLAN).
+# Aucune donnée n'est conservée : ces fonctions lisent un fichier de
+# session (fichier$datapath) et retornent un data.frame en mémoire.
+# =============================================================
+
+# --- Dates ----------------------------------------------------
+# A15 (limite documentée) : heuristique par colonne — max < 100000 ⇒ nums
+# de série Excel (époque 1900) ; sinon timestamps POSIX (époque 1970).
+recoder_dates_excel <- function(x) {
+  if (inherits(x, "Date")) return(x)
+  x <- as.numeric(x)
+  if (max(c(0, x), na.rm = TRUE) < 100000) {
+    x <- x |>
+      as.Date(origin = "1899-12-30")
+  } else {
+    x <- x |>
+      lubridate::as_datetime(origin = "1969-12-31 24:00:00") |>
+      as.Date()
+  }
+  x
+}
+
+# A5 : noms de mois en français, indépendamment de la locale système.
+mois_fr <- c("janvier", "février", "mars", "avril", "mai", "juin",
+             "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+mois_fr_court <- c("janv.", "févr.", "mars", "avr.", "mai", "juin",
+                   "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+# Date au format français : format_date_fr(x) ⇒ « 1 septembre 2019 » ;
+# format_date_fr(x, abbrevie = TRUE) ⇒ « 1 sept 2019 ». Gère Date, POSIXct
+# et NA (retourne NA pour les NA).
+format_date_fr <- function(x, abbrevie = FALSE) {
+  out <- rep(NA_character_, length(x))
+  ok <- !is.na(x)
+  if (!any(ok)) return(out)
+  d <- as.Date(x[ok])
+  m <- if (abbrevie) mois_fr_court else mois_fr
+  jour <- as.integer(format(d, "%d"))
+  jour <- ifelse(jour == 1L, "1er", as.character(jour))
+  out[ok] <- paste0(jour, " ", m[as.integer(format(d, "%m"))], " ",
+                    format(d, "%Y"))
+  out
+}
+
+# --- Import métadonnées ----------------------------------------
+# B.2 : offsets skip des feuilles (gabarit metadonnees_modele.xlsx). Point
+# fragile (AGENTS.md) : modifier l'en-tête d'une feuille impose de mettre à
+# jour la constante correspondante.
+skip_feuille_metadonnees     <- 2
+skip_feuille_repartition     <- 2
+skip_feuille_personnel       <- 6
+skip_feuille_autres_depenses <- 7
+
+# Lecture d'une feuille — Excel (.xlsx) ou ODS (.ods), structure identique.
+# Détection par extension du nom de fichier ; readxl et readODS partagent
+# `sheet` et `skip`. Retourne NULL en cas d'échec (tryCatch) — la sidebar
+# affiche alors un message d'erreur (cf. contrat lecture_*).
+lire_feuille_donnees <- function(fichier, feuille, skip) {
+  if (is.null(fichier)) return(NULL)
+  est_ods <- grepl("\\.ods$", fichier$name %||% "", ignore.case = TRUE)
+  tryCatch(
+    if (est_ods) {
+      readODS::read_ods(fichier$datapath, sheet = feuille, skip = skip)
+    } else {
+      readxl::read_excel(fichier$datapath, sheet = feuille, skip = skip)
+    },
+    error = function(e) NULL
+  )
+}
+
+lecture_metadonnees <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+  metas_long <- lire_feuille_donnees(fichier, "metadonnees",
+                                     skip_feuille_metadonnees)
+  if (is.null(metas_long))
+    return(NULL)
+
+  cols_metadonnees <- c("id", "description", "valeur")
+  if (!all(cols_metadonnees %in% names(metas_long)))
+    return(NULL)
+
+  metas_long
+}
+
+transformer_metas <- function(metas_long) {
+  if (is.null(metas_long)) return(NULL)
+
+  metas <- metas_long |>
+    dplyr::filter(!is.na(id)) |>
+    select(id, valeur) |>
+    tidyr::pivot_wider(
+      names_from = id,
+      values_from = valeur
+    ) |>
+    mutate(
+      # conversion des valeurs numériques (A2 : any_of évite une erreur si la
+      # colonne est absente du fichier de métadonnées)
+      across(
+        any_of(c("budget", "frais_gestion")),
+        as.numeric
+      ),
+      # conversion des dates (A2 : idem)
+      across(
+        any_of(c("debut", "fin")),
+        recoder_dates_excel
+      )
+    )
+  metas
+}
 
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
