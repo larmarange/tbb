@@ -16,14 +16,15 @@ library(tidyverse)
 library(DT)
 library(plotly)
 library(shiny)
-library(shinyjs)
 library(shinyWidgets)
 library(kableExtra)
 library(DataEditR)
 
 options(scipen=999) # désactiver notation scientifique
 
-useShinyjs(rmd = TRUE)
+# A19 : shinyjs retiré (library + useShinyjs) — aucune fonction shinyjs
+# n'était appelée dans l'application. À réintroduire si la confirmation de
+# réinitialisation (chantier D) est implémentée.
 
 # Gabarit du rapport PDF utilisé par le downloadHandler « Exporter en PDF ».
 # En développement (index_dev.Rmd) : rapport_dev.Rmd.
@@ -89,6 +90,38 @@ label_euro_gras <- function(x, prefixe = "") {
     prefixe,
     label_euro(x),
     if_else(x != 0, "</strong>", "")
+  )
+}
+
+# B.1 : options des tableaux de données — identiques dans les 5 tableaux du
+# tableau de bord (défilement, exports Buttons csv/excel/pdf/print, toutes les
+# lignes d'un coup). Les mises en forme spécifiques (formatRound /
+# formatStyle) restent ajoutées par appelant.
+datatable_std <- function(data) {
+  datatable(
+    data,
+    options = list(
+      scrollX = TRUE,
+      scrollY = TRUE,
+      autowidth = TRUE,
+      pageLength = 100000,
+      dom = 'Bfrtip',
+      buttons = c('csv', 'excel', 'pdf', 'print')
+    ),
+    rownames = FALSE,
+    extensions = 'Buttons'
+  )
+}
+
+# B.1 : boîte de valeur standard (montants en euros). « - » si le total est
+# absent (label_euro renvoie character(0) pour NULL, attrapé par %||%) —
+# comportement inchangé par respect du « sans perte fonctionnelle » du
+# chantier B (l'harmonisation du tiret vers « — » est notée pour le chantier D).
+value_box_std <- function(valeur, icone, couleur = NULL) {
+  valueBox(
+    valeur |> label_euro() %||% "-",
+    icon = icone,
+    color = couleur
   )
 }
 
@@ -418,15 +451,13 @@ cols_map_dates_optionnelles <- c(
   "Fact : Date création"
 )
 
-cols_map_num_optionnelles <- c(
-  #"Liquidé EJ année N",
-  #"Liquidé EJ antérieurs"
-)
+# A29 : cols_map_num_optionnelles (constante vide, colonnes « Liquidé EJ »
+# planifiées mais jamais activées) supprimée — elle n'ajoutait rien à
+# cols_map_optionnelles_toutes ni à la boucle de peuplement de lecture_map.
 
 cols_map_optionnelles_toutes <- c(
   cols_map_optionnelles,
-  cols_map_dates_optionnelles,
-  cols_map_num_optionnelles
+  cols_map_dates_optionnelles
 ) |> sort()
 
 map_trouver_mission_depuis_commande <- function(data, cmde) {
@@ -511,10 +542,8 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
     if (!col %in% names(map))
       map[[col]] <- NA_Date_
   }
-  for (col in cols_map_num_optionnelles) {
-    if (!col %in% names(map))
-      map[[col]] <- NA_real_
-  }
+  # A29 : la boucle de peuplement de cols_map_num_optionnelles (constante
+  # vide) a été supprimée.
   
   map <- map |> 
     # Récupérer les informations missions depuis Résa : Texte
@@ -1227,6 +1256,16 @@ alertes_natures_sans_previsionnel <- reactive({
 
 # Nom exportation du rapport ----------
 
+# Slug ASCII d'un nom de projet pour les noms de fichiers exportés (B.1 :
+# logique commune à nom_rapport et nom_export_ventilation, extraite d'un
+# bloc dupliqué).
+slug_projet <- function(projet) {
+  projet |>
+    stringi::stri_trans_general("Latin-ASCII") |>
+    make.names() |>
+    stringr::str_replace_all(fixed("."), "_")
+}
+
 nom_rapport <- reactive({
   projet <- metas()$nom
   if (is.null(projet)) {
@@ -1234,12 +1273,8 @@ nom_rapport <- reactive({
       "tbb_", lubridate::today(), ".pdf"
     ))
   } else {
-    projet <- projet |> 
-      stringi::stri_trans_general("Latin-ASCII") |> 
-      make.names() |> 
-      stringr::str_replace_all(fixed("."), "_")
     return(paste0(
-      "tbb_", projet, "_", lubridate::today(), ".pdf"
+      "tbb_", slug_projet(projet), "_", lubridate::today(), ".pdf"
     ))
   }
 })
@@ -1348,12 +1383,8 @@ nom_export_ventilation <- reactive({
       "ventilation_budgetaire.xlsx"
     ))
   } else {
-    projet <- projet |> 
-      stringi::stri_trans_general("Latin-ASCII") |> 
-      make.names() |> 
-      stringr::str_replace_all(fixed("."), "_")
     return(paste0(
-      "ventilation_budgetaire_", projet, ".xlsx"
+      "ventilation_budgetaire_", slug_projet(projet), ".xlsx"
     ))
   }
 })
@@ -1714,28 +1745,10 @@ renderUI({
     downloadButton("rapport", "Exporter en PDF", class = "btn-primary")
 })
 
-export_ventilation <- reactive({
-  configuration <- config_ventilation()
-  ventilation_depenses <- ventilation()
-  
-  if (is.null(ventilation_depenses))
-    return(list(configuration = configuration))
-  
-  list(
-    configuration = configuration,
-    ventilation = ventilation_depenses
-  )
-})
-
-output$export_ventilation <- downloadHandler(
-  filename = nom_export_ventilation(),
-  content = function(file) {
-    writexl::write_xlsx(
-      export_ventilation(),
-      path = file
-    )
-  }
-)
+# A18 : le bloc export_ventilation qui était dupliqué ici (défini deux fois,
+# la seconde définition primant) a été supprimé ; la définition retenue se
+# trouve dans le chunk précédent, juste après le bouton « Exporter
+# ventilation ».
 
 output$rapport <- downloadHandler(
       filename = nom_rapport(),
@@ -1799,10 +1812,7 @@ renderUI({
 
 ```{r}
 renderValueBox(
-  valueBox(
-    budget_total_hors_fg() |> label_euro() %||% "-",
-    icon = "fa-euro"
-  )
+  value_box_std(budget_total_hors_fg(), "fa-euro")
 )
 ```
 
@@ -1844,11 +1854,7 @@ renderValueBox({
 
 ```{r}
 renderValueBox(
-  valueBox(
-    total_reserve() |> label_euro() %||% "-",
-    icon = "fa-question",
-    color = "#DDCC77"
-  )
+  value_box_std(total_reserve(), "fa-question", "#DDCC77")
 )
 ```
 
@@ -1856,11 +1862,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  valueBox(
-    total_engage() |> label_euro() %||% "-",
-    icon = "fa-file-signature",
-    color = "#EE99AA"
-  )
+  value_box_std(total_engage(), "fa-file-signature", "#EE99AA")
 )
 ```
 
@@ -1868,11 +1870,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  valueBox(
-    total_paye() |> label_euro() %||% "-",
-    icon = "fa-money-bill",
-    color = "#BB5566"
-  )
+  value_box_std(total_paye(), "fa-money-bill", "#BB5566")
 )
 ```
 
@@ -1880,11 +1878,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  valueBox(
-    total_bloque() |> label_euro() %||% "-",
-    icon = "fa-ban",
-    color = "#DDDDDD"
-  )
+  value_box_std(total_bloque(), "fa-ban", "#DDDDDD")
 )
 ```
 
@@ -1892,11 +1886,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  valueBox(
-    total_disponible() |> label_euro() %||% "-",
-    icon = "fa-wallet",
-    color = "#44AA99"
-  )
+  value_box_std(total_disponible(), "fa-wallet", "#44AA99")
 )
 ```
 
@@ -2094,19 +2084,7 @@ renderDataTable({
   config_vent <- config_ventilation()
   
   if (is.null(vent)) {
-    datatable(
-      tbl |> rename(`Identifiant` = id),
-      options = list(
-        scrollX = TRUE,
-        scrollY = TRUE,
-        autowidth = TRUE,
-        pageLength = 100000, 
-        dom = 'Bfrtip',
-        buttons = c('csv', 'excel', 'pdf', 'print')
-      ),
-      rownames = FALSE,
-      extensions = 'Buttons'
-    ) |> 
+    datatable_std(tbl |> rename(`Identifiant` = id)) |> 
       formatRound(columns = 3:7, mark = "") |> 
       formatStyle(columns = c(1, 3), fontWeight = "bold")  
   } else {
@@ -2131,19 +2109,7 @@ renderDataTable({
       ) |>
       select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
     
-    datatable(
-      tbl,
-      options = list(
-        scrollX = TRUE,
-        scrollY = TRUE,
-        autowidth = TRUE,
-        pageLength = 100000, 
-        dom = 'Bfrtip',
-        buttons = c('csv', 'excel', 'pdf', 'print')
-      ),
-      rownames = FALSE,
-      extensions = 'Buttons'
-    ) |> 
+    datatable_std(tbl) |> 
       formatRound(columns = 3:7, mark = "") |> 
       formatStyle(columns = c(1, 3), fontWeight = "bold")  
   }
@@ -2632,19 +2598,7 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- consommation_map()
   if (is.null(tbl)) return(NULL)
-  datatable(
-    tbl,
-    options = list(
-      scrollX = TRUE,
-      scrollY = TRUE,
-      autowidth = TRUE,
-      pageLength = 100000, 
-      dom = 'Bfrtip',
-      buttons = c('csv', 'excel', 'pdf', 'print')
-    ),
-    rownames = FALSE,
-    extensions = 'Buttons'
-  ) |> 
+  datatable_std(tbl) |> 
     formatRound(columns = 5:9, mark = "") |> 
     formatStyle(columns = c(1, 2, 4, 5), fontWeight = "bold")
 })
@@ -2662,19 +2616,7 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- synthese_map()
   if (is.null(tbl)) return(NULL)
-  datatable(
-    tbl,
-    options = list(
-      scrollX = TRUE,
-      scrollY = TRUE,
-      autowidth = TRUE,
-      pageLength = 100000, 
-      dom = 'Bfrtip',
-      buttons = c('csv', 'excel', 'pdf', 'print')
-    ),
-    rownames = FALSE,
-    extensions = 'Buttons'
-  ) |> 
+  datatable_std(tbl) |> 
     formatRound(columns = 8:12, mark = "") |> 
     formatStyle(columns = c(2,8), fontWeight = "bold")
 })
@@ -2735,23 +2677,23 @@ renderUI({
     )
     
     # simplification des dépenses --------
+    # A33 : logique unifiée sur simplifier_depenses() — la même fonction que
+    # le reactive depenses() (engagement négatif reporté sur les blocages de
+    # fond puis sur les paiements ; montant total inchangé). La copie scalaire
+    # précédente (case_when sur scalaires) était identique sémantiquement.
     
     if (input$simplication_ae == "TRUE") {
-      correction_bloque <- case_when(
-        engage < 0 & abs(engage) <= bloque ~ abs(engage),
-        engage < 0 & abs(engage) > bloque ~ bloque,
-        TRUE ~ 0
+      simplifie <- simplifier_depenses(
+        tibble::tibble(
+          reserve = reserve,
+          engage = engage,
+          paye = paye,
+          bloque = bloque
+        )
       )
-      engage <- engage + correction_bloque
-      bloque <- bloque - correction_bloque
-      
-      correction_paye <- case_when(
-        engage < 0 & abs(engage) <= paye ~ abs(engage),
-        engage < 0 & abs(engage) > paye ~ paye,
-        TRUE ~ 0
-      )
-      engage <- engage + correction_paye
-      paye <- paye - correction_paye
+      engage <- simplifie$engage
+      bloque <- simplifie$bloque
+      paye <- simplifie$paye
     }
     
     res <- c(
@@ -2800,19 +2742,7 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- depenses_sifac()
   if (is.null(tbl)) return(NULL)
-  datatable(
-    tbl,
-    options = list(
-      scrollX = TRUE,
-      scrollY = TRUE,
-      autowidth = TRUE,
-      pageLength = 100000, 
-      dom = 'Bfrtip',
-      buttons = c('csv', 'excel', 'pdf', 'print')
-    ),
-    rownames = FALSE,
-    extensions = 'Buttons'
-  )
+  datatable_std(tbl)
 })
 ```
 

@@ -95,7 +95,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 - But : certifier le « sans perte fonctionnelle » pendant le refactoring, et
   figer le comportement métier actuel avant toute modification.
 
-### B.1 Code mort et duplications
+### B.1 Code mort et duplications — ✅ traité le 25/12/2026 (voir suivi en fin de fichier)
 
 - Supprimer le bloc `export_ventilation` dupliqué (A18).
 - Supprimer `c("a", "b")` (A4), `cols_map_num_optionnelles` vide (A29), le
@@ -424,3 +424,46 @@ Suite `testthat` de caractérisation des **fonctions pures** (décision D2) :
   (« — », alerte orange natures sans prévisionnel), A12 (ids en double), A14
   (ventilation > budget), A17 (fichier illisible vs colonnes manquantes)) ;
   `AGENTS.md` (structure du dépôt : `tests/`).
+
+### Chantier B.1 — ✅ terminé le 25/12/2026 (code mort et duplications)
+
+Dans `index_dev.Rmd`, sans perte fonctionnelle (45 chunks parsés, suite
+testthat **120 tests toujours au vert**, équivalences vérifiées) :
+
+- **A18** : bloc `export_ventilation` dupliqué supprimé (la seconde définition
+  primait) ; la définition retenue reste dans le chunk du bouton « Exporter
+  ventilation », avec commentaire de renvoi.
+- **A19** : `shinyjs` retiré (`library(shinyjs)` + `useShinyjs(rmd = TRUE)`) —
+  aucune fonction shinyjs n'était appelée (vérifié : pas d'appels `hide`/`show`/
+  `toggle`/etc., même sans préfixe). À réintroduire si la confirmation de
+  réinitialisation (chantier D) est implémentée.
+- **A29** : `cols_map_num_optionnelles` (constante vide — colonnes « Liquidé EJ »
+  planifiées mais jamais activées) supprimée, avec sa concaténation dans
+  `cols_map_optionnelles_toutes` et sa boucle de peuplement no-op dans
+  `lecture_map`.
+- **A4** : déjà corrigé en A.1 (`c("a", "b")` → `c("")`) — vérifié absence.
+- **A33** : logique de simplification unifiée — la copie **scalaire** de la page
+  « Détails MAP » (`case_when` sur scalaires, dans la boucle d'affichage) appelle
+  désormais `simplifier_depenses()` (extraite en B.0), comme le reactive
+  `depenses()`. Équivalence vérifiée sur 200 cas aléatoires (0 divergence de
+  valeur ; seules différences de type integer/double dans la simulation base-R,
+  sans impact : `case_when` promut en double dans les deux versions, et le
+  pipeline `depenses()` produit des colonnes doubles).
+- **Slug de nom de fichier** : helper `slug_projet()` extrait (logique commune à
+  `nom_rapport` et `nom_export_ventilation` : `stri_trans_general` → `make.names`
+  → points en `_`).
+- **`datatable_std()`** : options identiques des 5 tableaux centralisées
+  (scrollX/scrollY/autowidth, `pageLength = 100000`, `dom = 'Bfrtip'`, boutons
+  csv/excel/pdf/print, `extensions = 'Buttons'`) ; les mises en forme
+  spécifiques (`formatRound`/`formatStyle`) restent par appelant.
+- **`value_box_std()`** : 6 boîtes de valeur (budget total hors frais de gestion,
+  réservé, engagé, payé, bloqué, disponible) centralisées ; la boîte
+  « Consommation du budget » (logique de couleur/proportion custom) reste inline.
+  Le tiret de repli « - » est **inchangé** (respect du « sans perte
+  fonctionnelle ») — l'harmonisation vers « — » est notée pour le chantier D.
+
+Notes pour la suite :
+
+- `pageLength = 100000` (toutes les lignes d'un coup) est un hotspot de
+  performance → chantier C (pagination/serveur).
+- Le tiret des value boxes (« - » vs « — » du reste de l'app) → chantier D.
