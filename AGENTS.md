@@ -102,9 +102,15 @@ la mise à jour de la documentation correspondante :
     flux), `ventilation_budgetaire_v2026-12-11.xlsx`.
   À charger dans l'app pour valider les modifications (métadonnées + dépenses
   MAP/SIFAC + ventilation).
+- `tests/` — suite de tests **testthat** (chantier B.0) : caractérisation des
+  fonctions pures de l'application. Lancer depuis la racine :
+  `Rscript tests/testthat.R`. Le harnais (`tests/testthat/helper-app.R`)
+  extrait les chunks R de `index_dev.Rmd` (à défaut `index.Rmd`) et les évalue
+  sans session Shiny ; les tests utilisant les jeux locaux `exemples_donnees/`
+  sont sautés si ceux-ci sont absents.
 - `manifest.json` — manifest rsconnect pour le déploiement (régénéré par
   `rsconnect::writeManifest()`, ne pas éditer à la main).
-- `tbb.Rproj` — projet RStudio. Pas de `app.R`, pas de tests.
+- `tbb.Rproj` — projet RStudio. Pas de `app.R` (application mono-fichier Rmd).
 
 ## Formats Excel attendus
 

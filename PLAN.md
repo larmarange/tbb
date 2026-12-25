@@ -222,7 +222,7 @@ esthétique, ergonomique et fluide.**
 
 | # | Point |
 |---|-------|
-| X1 | `.rsignore` pour le déploiement : exclure `index_v*.Rmd`, `index_dev.Rmd`, `exemples_donnees/`, `TBB_fiche_procedure.pdf`, `metadonnees_modele.xlsx` (ces deux derniers étant récupérés depuis GitHub raw par la page Aide) → bundle plus léger |
+| X1 | `.rsignore` pour le déploiement : exclure `index_v*.Rmd`, `index_dev.Rmd`, `exemples_donnees/`, `tests/`, `TBB_fiche_procedure.pdf`, `metadonnees_modele.xlsx` (ces deux derniers étant récupérés depuis GitHub raw par la page Aide) → bundle plus léger |
 | X2 | `renv.lock` pour la reproductibilité des paquets (aujourd'hui figés seulement par `manifest.json` au déploiement) — optionnel |
 | X3 | Enrichir `README.md` (description, comment lancer, renvoi vers la page Aide) — optionnel |
 | X4 | Corriger deux inexactitudes dans `AGENTS.md` (materialSwitch renvoie un logique ; renommer `simplication_ae` est sûr) — **fait en même temps que cet audit** |
@@ -375,3 +375,52 @@ Tests : 45 chunks R parsés sans erreur ; fonctions réelles
 `lecture_personnel`, `lecture_autres_depenses`) exécutées sur les deux jeux
 (PRINCESSE : 32 dépenses MAP, 0 doublon d'ids ; dotation : 477 dépenses —
 17 autres dépenses, 236 MAP, 224 SIFAC, 0 doublon d'ids).
+
+### Chantier B.0 — ✅ terminé le 25/12/2026 (filet de sécurité testthat)
+
+Suite `testthat` de caractérisation des **fonctions pures** (décision D2) :
+`Rscript tests/testthat.R` → **120 tests, 0 échec, 0 warning, 0 skip**.
+
+- Harnais (`tests/testthat/helper-app.R`) : extraction des chunks R de
+  `index_dev.Rmd` (à défaut `index.Rmd`) et évaluation séquentielle sans
+  session Shiny (les chunks UI échouent silencieusement) ; l'environnement
+  résultant est attaché sous le nom `tbb_app`. Les chunks `results='asis'` de la
+  page Aide (qui catent les listes de colonnes) ont leur sortie capturée.
+- Fichiers de tests : `test-formatage.R` (labelers euro/pourcent,
+  `div_protegee`), `test-dates.R` (`recoder_dates_excel`, `format_date_fr`),
+  `test-metadonnees.R` (`transformer_metas` + réel dotation),
+  `test-description.R` (`description_dplt`, `description_cmde`, `notes_map`,
+  `resume_champ`, `NA_to_tiret`, `map_verif_existance_commande`,
+  `noms_ventilation`), `test-lecture_map.R` (NULL/corrompu/colonnes, totaux,
+  ids, réel PRINCESSE), `test-calcul_depenses_map.R` (regroupements, ids,
+  2 fichiers MAP dotation), `test-sifac.R` (lecture, regroupement par flux,
+  réel dotation), `test-simplification.R` (cas manuels + invariant montant
+  + réel dotation).
+- Les tests utilisant `exemples_donnees/` (ignoré par git) se
+  sautent proprement (`skip_if_not`) si les jeux sont absents.
+- **A35 découvert et corrigé** : dans `calcul_depenses_map`, l'expression
+  `description = "Dépenses ", annee, " non identifiées de " %p% nature` était
+  invalide (arguments non nommés ignorés par `mutate`) → description tronquée
+  à « Dépenses » (1 dépense réelle concernée dans le MAP dotation f1).
+  Corrigé par `paste0("Dépenses ", annee, " non identifiées de ", nature)` ;
+  test de caractérisation associé.
+- **Logique de simplification extraite** (prérequis B.0 pour A33) : bloc
+  verbatim du reactive `depenses()` → fonction pure `simplifier_depenses()`.
+  Équivalence ancienne/nouvelle logique vérifiée sur les 3 jeux MAP réels
+  (dotation f1 : 213 dépenses dont 51 engagements négatifs ; f2 ; PRINCESSE).
+  La copie scalaire de la page « Détails MAP » sera unifiée en B.1 (A33).
+- **Dépendance lubridate fragilisée (pour B.2)** : `calcul_depenses_sifac`
+  appelle `year()` sans qualification ; lubridate n'est attaché que
+  transitivement (via `tidyverse`) et `manifest.json` n'épingle ni l'un ni
+  l'autre → ajouter `library(lubridate)` explicite (ou qualifier
+  `lubridate::year()`) en B.2.
+- `total_*` et `proportion_consomme` sont des **reactives** (dépendances
+  `input$`/autres reactives) : non testables hors session Shiny ; couverture
+  indirecte via le pipeline `depenses()` et à reprendre en B.4 (graphe
+  réactif) le cas échéant.
+- Documentation mise à jour dans le même commit : page **Aide** de
+  `index_dev.Rmd` (note sur le retrait automatique des lignes de totaux MAP ;
+  nouvelle section « Alertes et messages du tableau de bord » couvrant A1/A10
+  (« — », alerte orange natures sans prévisionnel), A12 (ids en double), A14
+  (ventilation > budget), A17 (fichier illisible vs colonnes manquantes)) ;
+  `AGENTS.md` (structure du dépôt : `tests/`).

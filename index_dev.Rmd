@@ -747,7 +747,12 @@ calcul_depenses_map <- function(map) {
       ) |>  
       rowwise() |> 
       mutate(
-        description = "Dépenses ", annee, " non identifiées de " %p% nature 
+        # A35 (corrigé) : l'expression initiale
+        # « description = "Dépenses ", annee, " non identifiées de " %p% nature »
+        # était invalide (arguments non nommés ignorés par mutate) — la
+        # description était tronquée à « Dépenses ». Volonté explicite :
+        # « Dépenses <année> non identifiées de <nature> ».
+        description = paste0("Dépenses ", annee, " non identifiées de ", nature)
       )
   }
   
@@ -890,6 +895,38 @@ depenses_sifac_non_nettoyees <- reactive({
 
 # Création du fichier des dépenses ---------------
 
+# Simplification des dépenses (voir page Aide) : les écritures compensatoires
+# liées aux engagements de l'année N-1 (typiquement le paiement en N d'une
+# commande engagée en N-1) peuvent induire des engagements négatifs. La
+# simplification reporte la part d'engagement négatif sur les blocages de fond
+# puis sur les paiements, sans modifier le montant total de chaque dépense.
+#
+# Extraite verbatim du reactive depenses() (chantier B.0) pour la rendre
+# testable (tests/testthat/test-simplification.R) ; la copie scalaire de la
+# page « Détails MAP » sera unifiée sur cette fonction au chantier B.1 (A33).
+simplifier_depenses <- function(dep) {
+  dep |> 
+    mutate(
+      correction_bloque = case_when(
+        engage < 0 & abs(engage) <= bloque ~ abs(engage),
+        engage < 0 & abs(engage) > bloque ~ bloque,
+        TRUE ~ 0
+      ),
+      engage = engage + correction_bloque,
+      bloque = bloque - correction_bloque
+    ) |>
+    mutate(
+      correction_paye = case_when(
+        engage < 0 & abs(engage) <= paye ~ abs(engage),
+        engage < 0 & abs(engage) > paye ~ paye,
+        TRUE ~ 0
+      ),
+      engage = engage + correction_paye,
+      paye = paye - correction_paye
+    ) |>
+    select(-correction_paye, -correction_bloque)
+}
+
 depenses <- reactive({
   dep_p <- personnel()
   if(is.null(dep_p) || nrow(dep_p) == 0) {
@@ -954,26 +991,7 @@ depenses <- reactive({
   # simplification des dépenses --------
   
   if (input$simplication_ae == "TRUE") {
-    dep <- dep |> 
-      mutate(
-        correction_bloque = case_when(
-          engage < 0 & abs(engage) <= bloque ~ abs(engage),
-          engage < 0 & abs(engage) > bloque ~ bloque,
-          TRUE ~ 0
-        ),
-        engage = engage + correction_bloque,
-        bloque = bloque - correction_bloque
-      ) |>
-      mutate(
-        correction_paye = case_when(
-          engage < 0 & abs(engage) <= paye ~ abs(engage),
-          engage < 0 & abs(engage) > paye ~ paye,
-          TRUE ~ 0
-        ),
-        engage = engage + correction_paye,
-        paye = paye - correction_paye
-      ) |>
-      select(-correction_paye, -correction_bloque)
+    dep <- simplifier_depenses(dep)
   }
   
   dep
@@ -2804,7 +2822,7 @@ renderDataTable({
 
 **Modèle Excel pour les métadonnées :** [metadonnees_modele.xlsx](https://github.com/larmarange/tbb/raw/main/metadonnees_modele.xlsx)
 
-**Fichiers d'export MAP :** il est possible de charger plusieurs fichiers simultanément dans le tableau de bord. Dans ce cas, les dépenses des différents fichiers s'additionnent.
+**Fichiers d'export MAP :** il est possible de charger plusieurs fichiers simultanément dans le tableau de bord. Dans ce cas, les dépenses des différents fichiers s'additionnent. Les lignes de totaux présentes en tête des exports MAP (exercice et nature vides, colonnes numériques égales aux sommes) sont retirées automatiquement à la lecture.
 
 Voici la liste des colonnes requises pour l'exportation du détail des dépenses. Le mieux est de créer un favori dédié.
 
@@ -2852,3 +2870,11 @@ Ces différentes écritures compensatoires liées aux engagements de l'année N-
 **Exclure les dépenses nulles :**
 
 Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord les dépenses dont le montant total est nul et donc sans impact sur la consommation du budget. Si la simplification des dépenses n'est pas active, cela peut modifier la décomposition entre "engagé", "payé" et "bloqué".
+
+**Alertes et messages du tableau de bord :**
+
+- Lorsqu'un montant ou un pourcentage ne peut être calculé (par exemple parce que le prévisionnel d'une nature de dépenses est nul), «&nbsp;—&nbsp;» est affiché à sa place.
+- Une alerte orange s'affiche sur la page «&nbsp;Consommation par année&nbsp;» pour les natures de dépenses qui présentent une consommation sans aucune ligne de prévisionnel dans la feuille `repartition` du fichier de métadonnées. Leur part consommée est alors indécalculable («&nbsp;—&nbsp;») ; complétez la feuille `repartition` si ces natures doivent être prévisionnées.
+- Une alerte s'affiche dans la sidebar si plusieurs dépenses partagent le même identifiant (par exemple un n° de flux SIFAC présent dans deux fichiers, ou un id saisi deux fois dans le fichier de métadonnées). La ventilation de ces dépenses serait croisée&nbsp;: il faut corriger les fichiers sources. Les dépenses MAP ne sont pas concernées (elles sont regroupées par numéro à l'import).
+- Une alerte s'affiche sur la page de ventilation budgétaire si la somme des prévisionnels des rubriques dépasse le budget prévisionnel total (montant non ventilé négatif).
+- Si un fichier de dépenses n'a pas pu être lu (fichier corrompu ou au format non Excel), un message distinct est affiché dans la sidebar, par opposition au cas — plus fréquent — d'un en-tête incorrect, qui précise la liste des colonnes requises manquantes.
