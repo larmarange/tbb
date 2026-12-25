@@ -36,7 +36,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 | A5 ✅ | `index.Rmd` ~502, 516 ; `rapport.Rmd` ~4, 44 | `format(..., "%b"/"%B")` dépend de la locale serveur — **vérifié** : en locale C → « Mar » | Mois en anglais dans les descriptions et le PDF si le serveur n'est pas en fr_FR | Format français indépendant de la locale (vecteur de mois manuel) |
 | A6 ✅ | `index.Rmd` ~1623, ~2369 vs ~1057 | `scales::percent()` incohérent : sans `decimal.mark = ","` à certains endroits | « 12.3 % » affiché au lieu de « 12,3 % » selon les tableaux | Helper unique `label_pourcent()` |
 
-### A.2 Bugs latents / fragilités 🟠
+### A.2 Bugs latents / fragilités 🟠 — ✅ traités le 25/12/2026 (A11 et A16 reportés, voir suivi)
 
 | # | Localisation | Problème | Correction proposée |
 |---|--------------|----------|---------------------|
@@ -75,7 +75,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 | # | Question |
 |---|----------|
 | A31 | **« Nature » vs « type » — vérifié avec les données d'exemple** : les libellés **coïncident déjà** (« Fonctionnement »/« Investissement »/« Personnel » côté MAP et prévisionnel). Le vrai problème n'est pas un mapping à inventer mais l'**absence de garde** quand une nature de dépense n'a pas de ligne prévisionnelle : dans PRINCESSE, `repartition` ne contient que « Fonctionnement » alors que MAP apporte aussi « Investissement » → prévisionnel 0 → part consommée Inf % (voir A10). À confirmer : faut-il alerter l'utilisateur qu'une nature n'est pas prévisionnée, ou se contenter d'afficher « — » ? |
-| A32 | `slice(-1)` sur MAP : la 1re ligne est-elle toujours un en-tête dupliqué ? |
+| A32 | `slice(-1)` sur MAP : la 1re ligne est-elle toujours un en-tête dupliqué ? — **Répondu le 25/12/2026 : non, c'est une ligne de totaux** (sommes par colonnes ; `Exercice`/`Nature de dépenses` vides). Vérifié sur PRINCESSE et les 2 fichiers MAP dotation. Correction A8 : détection de cette ligne plutôt que `slice(-1)` aveugle. |
 | A33 | La logique de **simplification des dépenses** est dupliquée en deux endroits (`depenses()` ~855-874 et détails MAP ~2502-2518) : l'équivalence exacte est-elle volontaire ? (à extraire dans une fonction unique dans tous les cas) |
 | A34 | Les vues « Détails MAP »/« Détails SIFAC » ignorent les options « simplification » et « exclure les dépenses nulles » (c'est annoté dans l'UI) : à préserver tel quel ou harmoniser ? |
 
@@ -303,3 +303,62 @@ Correctifs appliqués et validés (logique testée en R, dont sous locale C ;
 `rapport.Rmd` (production) jusqu'à la « version nettoyée » (archivage v03 +
 promotion), puis le refactoring (chantier B) reprendra dans un `index_dev.Rmd`
 neuf.
+
+### Chantier A.2 — ✅ terminé le 25/12/2026 (A11 et A16 reportés)
+
+Corrigés dans `index_dev.Rmd`, validés avec **les deux jeux d'exemple**
+(PRINCESSE ; `dotation_ceped/` : 2 fichiers MAP chargés ensemble + SIFAC +
+métadonnées + ventilation) :
+
+- **A7** : `lecture_map` protège `read_excel` par `tryCatch` (fichier corrompu /
+  non Excel → `NULL`) ; `depenses_map_non_nettoyees` et
+  `depenses_sifac_non_nettoyees` ignorent les fichiers illisibles au lieu de
+  laisser `bind_rows()` échouer (A9 partiel — la fusion du double parsing est
+  reportée au chantier C4).
+- **A8** : la ligne de totaux des exports MAP est **détectée** (premières rows
+  sans `Exercice`) au lieu d'être retirée aveuglément par `slice(-1)`.
+  **A32 répondue** : la 1re ligne n'est pas un en-tête dupliqué mais une ligne
+  de **totaux** (sommes par colonnes — vérifié sur PRINCESSE et les 2 fichiers
+  MAP dotation : 688→687 et 61→60 lignes). Si le format d'export changeait,
+  aucune ligne de données ne serait perdue.
+- **A10** (décision D9) : helper `div_protegee()` (NA si dénominateur nul ou
+  absent) + `label_pourcent()` NA-safe (« — ») ; garde dans
+  `proportion_consomme` ; « Part consommée » des tableaux annuel et
+  ventilation → « — » ; **alerte** (encadré orange, page « Consommation par
+  année ») pour les natures avec consommation mais sans prévisionnel
+  (`alertes_natures_sans_previsionnel`). Validé : PRINCESSE et dotation
+  (« Investissement » non prévisionné → « — » + alerte). Le ratio « frais de
+  gestion » est aussi protégé (`div_protegee`).
+- **A12** : reactive `ids_depenses_dupliques` + alerte rouge dans la sidebar.
+  Validé sur données réelles : les ids MAP sont regroupés par n° et les ids
+  SIFAC par n° de flux à l'import → **0 doublon** (y compris avec les 2
+  fichiers MAP dotation chargés ensemble : les 2 commandes communes sont
+  fusionnées) ; l'alerte ne se déclencherait que sur des ids utilisateur
+  (personnel `rh_`, autres dépenses `dep_`) saisis en double.
+- **A13** : `import_config_ventilation` retourne toujours un tableau (garde
+  `NULL` supprimée — redondante avec le cas « pas de fichier de ventilation »,
+  qui retournait déjà `tbl_vide`).
+- **A14** : appel unique à `saisie_config_ventilation()` dans
+  `previsionnel_non_ventile` ; **alerte** si le budget non ventilé devient
+  négatif (ventilation > budget) ; `<p>` non fermé corrigé.
+- **A15** : limite de l'heuristique `recoder_dates_excel` documentée (colonne
+  mélangeant numéros de série et timestamps POSIX mal convertie).
+- **A17** : messages distincts dans la sidebar pour MAP et SIFAC : « fichier
+  illisible » vs « colonne(s) manquante(s) » (un fichier illisible était
+  auparavant présenté de façon trompeuse comme « colonnes manquantes »).
+
+Reportés (motifs) :
+
+- **A11** (échappement HTML) : nécessite un passage dédié — échapper au niveau
+  des données provoquerait un double échappement dans le PDF (kable) et
+  casserait les marqueurs `<strong>` volontaires du tableau de ventilation ;
+  risque limité (outil interne, contenus saisis par les utilisateurs).
+- **A16** (`extract()` sur « Résa : Texte ») : à reprendre avec un mécanisme
+  d'alerte utilisateur (la fonction pure n'a pas de canal de retour).
+
+Tests : 45 chunks R parsés sans erreur ; fonctions réelles
+(`lecture_map`, `calcul_depenses_map`, `lecture_sifac`,
+`calcul_depenses_sifac`, `lecture_metadonnees`, `lecture_repartition`,
+`lecture_personnel`, `lecture_autres_depenses`) exécutées sur les deux jeux
+(PRINCESSE : 32 dépenses MAP, 0 doublon d'ids ; dotation : 477 dépenses —
+17 autres dépenses, 236 MAP, 224 SIFAC, 0 doublon d'ids).

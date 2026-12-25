@@ -90,10 +90,18 @@ la mise à jour de la documentation correspondante :
 - `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées.
 - `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier).
 - `exemples_donnees/` — jeux de données permettant de **tester l'application**
-  (**ignorés par git**, présents localement : `metadonnees_PRINCESSE.xlsx`,
-  `depenses_MAP_PRINCESSE_septembre_2025.xlsx`,
-  `ventilation_budgetaire_PRINCESSE.xlsx`). À charger dans l'app pour valider
-  les modifications (métadonnées + dépenses MAP + ventilation).
+  (**ignorés par git**, présents localement) :
+  - **PRINCESSE** : `metadonnees_PRINCESSE.xlsx`,
+    `depenses_MAP_PRINCESSE_septembre_2025.xlsx`,
+    `ventilation_budgetaire_PRINCESSE.xlsx` (un seul fichier MAP) ;
+  - **`dotation_ceped/`** : `metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx`,
+    **deux fichiers MAP** `depenses_MAP_196R02_v2026-12-11.xlsx` et
+    `depenses_MAP_8144A2_v2026-12-11.xlsx` (à charger **ensemble** — ils
+    partagent 2 numéros de commande, testent la fusion multi-fichiers),
+    `depenses_sifac_H02R196_v2026-12-07.xlsx` (plusieurs lignes par n° de
+    flux), `ventilation_budgetaire_v2026-12-11.xlsx`.
+  À charger dans l'app pour valider les modifications (métadonnées + dépenses
+  MAP/SIFAC + ventilation).
 - `manifest.json` — manifest rsconnect pour le déploiement (régénéré par
   `rsconnect::writeManifest()`, ne pas éditer à la main).
 - `tbb.Rproj` — projet RStudio. Pas de `app.R`, pas de tests.

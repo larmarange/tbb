@@ -56,8 +56,23 @@ label_euro <- function(x) {
 }
 
 # A6 : helper unique des pourcentages (format français, décimale « , */).
+# NA-safe : « — » pour les valeurs manquantes (cf. label_euro).
 label_pourcent <- function(x) {
-  scales::percent(x, accuracy = .1, decimal.mark = ",")
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- scales::percent(x[ok], accuracy = .1, decimal.mark = ",")
+  out
+}
+
+# A10 : division protégée — renvoie NA quand le dénominateur est absent ou nul
+# (évite « Inf % » / NaN quand un prévisionnel ou un budget vaut 0). Combiné à
+# label_pourcent / label_euro NA-safe, s'affiche alors « — ».
+div_protegee <- function(numerateur, denominateur) {
+  ifelse(
+    is.na(denominateur) | denominateur == 0,
+    NA_real_,
+    numerateur / denominateur
+  )
 }
 
 label_euro_bis <- scales::label_dollar(
@@ -79,6 +94,12 @@ label_euro_gras <- function(x, prefixe = "") {
 
 recoder_dates_excel <- function(x) {
   # cf. https://stackoverflow.com/questions/43230470/how-to-convert-excel-date-format-to-proper-date-in-r
+  # A15 (limite documentée) : l'heuristique est appliquée par colonne — si la
+  # valeur max est < 100000, toute la colonne est interprétée comme des numéros
+  # de série Excel (époque 1900) ; sinon comme des timestamps POSIX (époque
+  # 1970, valeurs >= 1e8 pour des dates modernes). Une colonne mélangeant les
+  # deux types serait donc mal convertie dans son ensemble ; les données
+  # réelles (métadonnées, MAP) n'en mélangent pas.
   if (inherits(x, "Date")) return(x)
   x <- as.numeric(x)
   if (max(c(0, x), na.rm = TRUE) < 100000) {
@@ -436,15 +457,40 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
   if (is.null(fichier))
     return(NULL)
   
-  map <- readxl::read_excel(fichier)
+  # A7 : lecture protégée — un fichier corrompu ou non Excel renvoie NULL
+  # (fichier invalide) au lieu d'une erreur qui fait planter l'application.
+  map <- tryCatch(
+    readxl::read_excel(fichier),
+    error = function(e) NULL
+  )
+  
+  if (is.null(map))
+    return(NULL)
   
   if (!nettoyage) return(map)
   
-  map <- map |> 
-    slice(-1)
-  
   if (!all(cols_map_requises %in% names(map)))
     return(NULL)
+  
+  # A8 : les exports MAP contiennent une ligne de totaux juste après
+  # l'en-tête (colonnes numériques égales aux sommes de colonnes ; Exercice
+  # et Nature de dépenses vides). On la détecte plutôt que de retirer
+  # aveuglément la première ligne (slice(-1)), ce qui supprimerait une vraie
+  # ligne de données si le format d'export changeait (cf. A32 : ce n'est pas
+  # un en-tête dupliqué mais une ligne de totaux, vérifié sur les données
+  # d'exemple).
+  exercice_vide <- is.na(map[["Exercice"]]) |
+    trimws(as.character(map[["Exercice"]])) == ""
+  n_a_retirer <- 0L
+  for (i in seq_len(nrow(map))) {
+    if (exercice_vide[i]) {
+      n_a_retirer <- n_a_retirer + 1L
+    } else {
+      break
+    }
+  }
+  if (n_a_retirer > 0)
+    map <- map[-seq_len(n_a_retirer), ]
   
   map <- 
     map |> 
@@ -734,9 +780,15 @@ depenses_map_non_nettoyees <- reactive({
   f <- input$map_fichier
   if (is.null(f)) return(NULL)
   
-  f$datapath |> 
-    map(~ lecture_map(.x, nettoyage = FALSE)) |> 
-    bind_rows()
+  res <- f$datapath |> 
+    map(~ lecture_map(.x, nettoyage = FALSE))
+  
+  # A7/A9 : ignorer les fichiers illisibles (NULL) plutôt que de laisser
+  # bind_rows() échouer
+  res <- Filter(Negate(is.null), res)
+  if (length(res) == 0) return(NULL)
+  
+  bind_rows(res)
 })
 
 depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
@@ -825,9 +877,15 @@ depenses_sifac_non_nettoyees <- reactive({
   f <- input$sifac_fichier
   if (is.null(f)) return(NULL)
   
-  f$datapath |> 
-    map(~ lecture_sifac(.x, nettoyage = FALSE)) |> 
-    bind_rows()
+  res <- f$datapath |> 
+    map(~ lecture_sifac(.x, nettoyage = FALSE))
+  
+  # A7/A9 : ignorer les fichiers illisibles (NULL) plutôt que de laisser
+  # bind_rows() échouer
+  res <- Filter(Negate(is.null), res)
+  if (length(res) == 0) return(NULL)
+  
+  bind_rows(res)
 })
 
 # Création du fichier des dépenses ---------------
@@ -921,6 +979,22 @@ depenses <- reactive({
   dep
 })
 
+# A12 : détection d'identifiants de dépense en double (par ex. même n° de flux
+# SIFAC dans deux fichiers, ou id saisi deux fois dans le fichier de
+# métadonnées). Un id en double provoque des inputId en double sur la page
+# « Ventilation des dépenses » (warning Shiny + ventilation croisée). Les
+# dépenses MAP ne sont pas concernées : elles sont regroupées par numéro à
+# l'import (lecture_map / calcul_depenses_map).
+ids_depenses_dupliques <- reactive({
+  dep <- depenses()
+  if (is.null(dep)) return(character(0))
+  
+  dep |> 
+    dplyr::count(id, name = "n") |> 
+    dplyr::filter(n > 1) |> 
+    dplyr::pull(id)
+})
+
 # Calcul totaux des dépenses ---------
 
 total_reserve <- reactive({
@@ -984,6 +1058,10 @@ proportion_consomme <- reactive({
   consomme <- total_consomme()
   
   if (is.null(budget) || is.null(consomme)) return(NULL)
+  
+  # A10 : garde contre la division par zéro (budget absent ou nul) — la
+  # valueBox affiche alors uniquement le montant consommé (cas NULL).
+  if (is.na(budget) || budget == 0) return(NULL)
   
   consomme / budget
 })
@@ -1100,7 +1178,8 @@ tableau_consommation_annuelle <- reactive({
   if (!is.null(previ))
     tbl <- tbl |> 
       mutate(
-        `Part consommée` = (`Total consommé` / `Prévisionnel`) |>
+        # A10 : « — » quand la nature n'a pas de prévisionnel (Prévisionnel = 0)
+        `Part consommée` = div_protegee(`Total consommé`, `Prévisionnel`) |>
           label_pourcent(),
         `Disponible` = `Prévisionnel` - `Total consommé`
       )
@@ -1108,6 +1187,24 @@ tableau_consommation_annuelle <- reactive({
   tbl |> 
     rename(`Nature des dépenses` = nature) |> 
     mutate(across(where(is.numeric), label_euro))
+})
+
+# A10 / décision D9 : alerte lorsqu'une nature de dépense présente des
+# consommations mais n'est pas prévisionnée (aucune ligne dans la feuille
+# `repartition` du fichier de métadonnées). Le prévisionnel affiché est alors
+# de 0 et la part consommée ne peut être calculée (« — » dans le tableau).
+alertes_natures_sans_previsionnel <- reactive({
+  conso <- consommation_annuelle()
+  prev <- repartition()
+  if (is.null(conso) || is.null(prev)) return(character(0))
+  
+  consommees <- conso |> 
+    group_by(nature) |> 
+    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |> 
+    filter(consomme != 0) |> 
+    pull(nature)
+  
+  setdiff(consommees, unique(prev$type))
 })
 
 # Nom exportation du rapport ----------
@@ -1195,8 +1292,10 @@ synthese_map <- reactive({
 # Ventilation budgétaire ------
 
 import_config_ventilation <- reactive({
-  if (is.null(metas()$nom) && is.null(depenses())) return(NULL)
-  
+  # A13 : toujours retourner un tableau (vide si besoin) — DataEditR n'a pas
+  # à gérer le cas NULL. L'ancienne garde
+  # « is.null(metas()$nom) && is.null(depenses()) » (retour NULL) était
+  # redondante avec le cas « pas de fichier de ventilation » ci-dessous.
   tbl_vide <- tibble(
     id_ventilation = NA_character_,
     rubrique = NA_character_,
@@ -1354,18 +1453,29 @@ renderUI({
   # vérification colonnes obligatoires
   if (!is.null(input$map_fichier) && is.null(depenses_map())) {
     tmp <- depenses_map_non_nettoyees()
-    m <- !(cols_map_requises %in% names(tmp))
-    manquantes <- cols_map_requises[m] |> paste(collapse = ", ")
     
-    res <- c(
-      "<p><strong style='color: red;'>",
-      "Au moins un des fichiers chargés est incorrect. Il manque des variables requises.</strong><br />",
-      "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
-      "Liste des colonnes manquantes&nbsp;: ",
-      manquantes,
-      ".",
-      "</em></p>"
-    )
+    # A17 : message distinct si le fichier n'a pas pu être lu du tout
+    # (corrompu / non Excel) — éviter le trompeur « colonnes manquantes »
+    if (is.null(tmp)) {
+      res <- c(
+        "<p><strong style='color: red;'>",
+        "Au moins un des fichiers MAP chargés n'a pas pu être lu ",
+        "(fichier corrompu ou au format non Excel).</strong></p>"
+      )
+    } else {
+      m <- !(cols_map_requises %in% names(tmp))
+      manquantes <- cols_map_requises[m] |> paste(collapse = ", ")
+      
+      res <- c(
+        "<p><strong style='color: red;'>",
+        "Au moins un des fichiers chargés est incorrect. Il manque des variables requises.</strong><br />",
+        "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
+        "Liste des colonnes manquantes&nbsp;: ",
+        manquantes,
+        ".",
+        "</em></p>"
+      )
+    }
   }
     
   # vérification colonnes optionnelles
@@ -1422,18 +1532,29 @@ renderUI({
   # vérification colonnes obligatoires
   if (!is.null(input$sifac_fichier) && is.null(depenses_sifac())) {
     tmp <- depenses_sifac_non_nettoyees()
-    m <- !(cols_sifac_requises %in% names(tmp))
-    manquantes <- cols_sifac_requises[m] |> paste(collapse = ", ")
     
-    res <- c(
-      "<p><strong style='color: red;'>",
-      "Au moins un des fichiers chargés est incorrect. Il manque des variables requises.</strong><br />",
-      "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
-      "Liste des colonnes manquantes&nbsp;: ",
-      manquantes,
-      ".",
-      "</em></p>"
-    )
+    # A17 : message distinct si le fichier n'a pas pu être lu du tout
+    # (corrompu / non Excel) — éviter le trompeur « colonnes manquantes »
+    if (is.null(tmp)) {
+      res <- c(
+        "<p><strong style='color: red;'>",
+        "Au moins un des fichiers SIFAC chargés n'a pas pu être lu ",
+        "(fichier corrompu ou au format non Excel).</strong></p>"
+      )
+    } else {
+      m <- !(cols_sifac_requises %in% names(tmp))
+      manquantes <- cols_sifac_requises[m] |> paste(collapse = ", ")
+      
+      res <- c(
+        "<p><strong style='color: red;'>",
+        "Au moins un des fichiers chargés est incorrect. Il manque des variables requises.</strong><br />",
+        "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
+        "Liste des colonnes manquantes&nbsp;: ",
+        manquantes,
+        ".",
+        "</em></p>"
+      )
+    }
   }
 
   HTML(res)
@@ -1452,6 +1573,25 @@ fileInput(
   placeholder = "choisir un fichier",
   multiple = TRUE
 )
+```
+
+```{r}
+# A12 : alerte si des identifiants de dépense sont en double
+renderUI({
+  dup <- ids_depenses_dupliques()
+  if (length(dup) == 0) return(NULL)
+  
+  HTML(paste0(
+    "<p><strong style='color: red;'>",
+    "Identifiants de dépense en double&nbsp;: ",
+    paste(dup, collapse = ", "),
+    ".</strong><br />",
+    "<em>Plusieurs dépenses partagent le même identifiant (par exemple un ",
+    "n° de flux SIFAC présent dans deux fichiers, ou un id saisi deux fois ",
+    "dans le fichier de métadonnées). La ventilation de ces dépenses sera ",
+    "croisée&nbsp;: merci de corriger les fichiers sources.</em></p>"
+  ))
+})
 ```
 
 
@@ -1790,9 +1930,9 @@ renderUI({
     "<strong>Frais de gestion&nbsp;:</strong> ",
     fg |> label_euro(),
     " <span style='font_size: .8em;'>(",
-    (fg / budget) |> label_pourcent(),
+    div_protegee(fg, budget) |> label_pourcent(),
     " du total hors FG&nbsp;; ",
-    (fg / (budget + fg)) |> label_pourcent(),
+    div_protegee(fg, budget + fg) |> label_pourcent(),
     " du total)</span>",
     "<br />"
   ))
@@ -1833,6 +1973,28 @@ renderPlotly({
 ## Tableau {data-height=200}
 
 ### Synthèse
+
+```{r}
+# A10 / décision D9 : alerte si une nature a des consommations mais n'est pas
+# prévisionnée (feuille `repartition` des métadonnées)
+renderUI({
+  alertes <- alertes_natures_sans_previsionnel()
+  if (length(alertes) == 0) return(NULL)
+  div(
+    class = "alert alert-warning",
+    role = "alert",
+    tags$p(
+      tags$strong("Natures de dépenses sans prévisionnel : "),
+      paste(alertes, collapse = ", "),
+      ". Ces natures présentent des consommations mais aucune ligne dans la feuille ",
+      tags$code("repartition"),
+      " du fichier de métadonnées. Leur prévisionnel est considéré comme nul et leur part consommée ne peut être calculée (« — »). Complétez la feuille ",
+      tags$code("repartition"),
+      " si ces natures doivent être prévisionnées."
+    )
+  )
+})
+```
 
 ```{r}
 renderTable(
@@ -1994,12 +2156,13 @@ previsionnel_non_ventile <- reactive({
   total_hors_fg <- budget_total_hors_fg()
   if (is.null(total_hors_fg)) return(NULL)
   
+  # A14 : appel unique à saisie_config_ventilation() (il était appelé deux fois)
   ventile <- saisie_config_ventilation()
   if (is.null(ventile)) return(NULL)
   
-  ventile <- saisie_config_ventilation() |> 
-      pull(previsionnel) |> 
-      sum(na.rm = TRUE)
+  ventile <- ventile |> 
+    pull(previsionnel) |> 
+    sum(na.rm = TRUE)
   
   return(total_hors_fg - ventile)
 })
@@ -2012,8 +2175,16 @@ renderUI({
       res,
       "<p>Budget prévisionnel non ventilé&nbsp;: ",
       label_euro(previ_non_ventile),
-      "<p>"
+      "</p>"
     )
+    # A14 : alerter si la ventilation (somme des prévisionnels des rubriques)
+    # dépasse le budget prévisionnel total — montant non ventilé négatif
+    if (previ_non_ventile < 0) {
+      res <- c(
+        res,
+        "<p style='color: red; font-weight: bold;'>ATTENTION&nbsp;: la somme des prévisionnels des rubriques de ventilation dépasse le budget prévisionnel total.</p>"
+      )
+    }
   }
   
   n_ids_manquants <- 
@@ -2412,8 +2583,9 @@ tableau_consommation_ventilation <- reactive({
   
   tbl |> 
     mutate(
+      # A10 : « — » quand la rubrique n'a pas de prévisionnel (Prévisionnel = 0 ou NA)
       `Part consommée` = label_pourcent(
-        `Total consommé` / `Prévisionnel`
+        div_protegee(`Total consommé`, `Prévisionnel`)
       ),
       Disponible = `Prévisionnel` - `Total consommé`
     ) |> 
