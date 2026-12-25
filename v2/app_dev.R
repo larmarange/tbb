@@ -43,7 +43,9 @@ theme_tbb <- bs_theme(
   info         = "#4477AA", # bleu Paul Tol (prévisionnel, E1+)
   warning      = "#CCBB44", # jaune Paul Tol (engagé, E1+)
   danger       = "#EE6677", # rouge Paul Tol (payé, E1+)
-  bg           = "#f2eee7", # crème clair
+  bg           = "#f9f7f3", # crème éclaircie (teinte à mi-chemin vers le
+                            # blanc) — fond du CONTENU ; le crème d'origine
+                            # (#f2eee7) est réservé au tiroir d'aide (CSS)
   fg           = "#3d3935", # charbon
   base_font    = "Open Sans",
   heading_font = "Open Sans"
@@ -91,12 +93,17 @@ body, .navbar, .btn, .form-control, .form-select {
    header, ~15 px au-dessus des menus. On centre le header comme un flex
    (miroir de .navbar-collapse) pour aligner marque et menus. */
 .navbar-header { display: flex; align-items: center; }
-/* Badge confidentialité (sidebar) — règle absolue, visible (D.5) */
+/* Badge confidentialité (sidebar) — règle absolue, visible (D.5).
+   Bloc CLAIR (menthe pâle) + texte vert-teal foncé #2f5f5a : même identité
+   que le bandeau .confid-app de l'Accueil (cadenas et <strong> héritent de
+   la couleur du texte). Fond OPAQUE — la teinte semi-transparente d'origine
+   resterait sombre sur le pétrole de la sidebar ; le bloc clair tranche au
+   contraire fort avec le fond pétrole (contraste élevé, message lisible). */
 .badge-confid {
   display: flex; align-items: flex-start; gap: 0.5rem;
   padding: 0.55rem 0.7rem; margin-bottom: 0.75rem;
-  background: rgba(59, 158, 149, 0.12);
-  border: 1px solid rgba(59, 158, 149, 0.4);
+  background: #e6eeea;
+  border: 1px solid #a7d5cd;
   border-radius: 8px;
   font-size: 0.8rem; line-height: 1.35; color: #2f5f5a;
 }
@@ -161,6 +168,152 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #003d4c;
   border-bottom-color: #3b9e95;
 }
+/* ── Sidebar gauche : fond pétrole, texte crème ──────────────────
+   Objectif : trancher avec le contenu crème. Le crème sur pétrole donne
+   10,2:1 (AAA). Libellés, statuts, séparateurs et champs sont réadaptés
+   en crème ; les champs de fichier deviennent sombres. */
+.bslib-sidebar-layout aside.sidebar {
+  background-color: #003d4c;
+  color: #f2eee7; /* crème : couleur de texte par défaut */
+}
+/* Jonction navbar ↔ sidebar : la navbar (hauteur non entière, ~59,6px)
+   laisse un fin liseré crème du body transparaître au-dessus de la
+   sidebar. On remonte le conteneur grid de 1px pour que le pétrole de
+   la sidebar recouvre ce gap et se fonde visuellement avec la topnav. */
+.bslib-sidebar-layout {
+  margin-top: -1px;
+}
+.sidebar .control-label,
+.sidebar .form-check-label {
+  color: #f2eee7;
+}
+.sidebar .statut-import {
+  color: rgba(242, 238, 231, 0.72);
+}
+.sidebar hr {
+  border-top-color: rgba(242, 238, 231, 0.18);
+  opacity: 1;
+}
+/* Champ de fichier : « Browse... » en fantôme clair + affichage du nom
+   de fichier sombre (texte crème) — cohérent avec le fond pétrole. */
+.sidebar .btn-file {
+  background: rgba(242, 238, 231, 0.14);
+  border: 1px solid rgba(242, 238, 231, 0.40);
+  color: #f2eee7;
+}
+.sidebar .btn-file:hover,
+.sidebar .btn-file:focus {
+  background: rgba(242, 238, 231, 0.24);
+  color: #ffffff;
+}
+.sidebar .input-group .form-control {
+  background: rgba(242, 238, 231, 0.06);
+  border: 1px solid rgba(242, 238, 231, 0.25);
+  color: #f2eee7;
+}
+.sidebar .input-group .form-control::placeholder {
+  color: rgba(242, 238, 231, 0.50);
+}
+/* Boutons d'export (désactivés au socle) : fantômes clairs */
+.sidebar .btn-secondary {
+  background: rgba(242, 238, 231, 0.10);
+  border-color: rgba(242, 238, 231, 0.30);
+  color: #f2eee7;
+}
+.sidebar .btn-secondary:disabled {
+  background: rgba(242, 238, 231, 0.05);
+  border-color: rgba(242, 238, 231, 0.15);
+  color: rgba(242, 238, 231, 0.55);
+}
+/* (Le badge .badge-confid — bloc menthe clair + texte #2f5f5a — est défini
+   dans la règle de base plus haut ; il est réservé à la sidebar, aucun
+   override n'est nécessaire.) */
+/* Flèche replier/déplier la sidebar (bslib) : crème sur pétrole.
+   Spécificité relevée (bslib coloure sinon le toggle en gris foncé,
+   quasi invisible sur pétrole) ; le SVG porte fill:currentColor ⇒ il
+   suit la couleur du bouton. */
+.bslib-sidebar-layout button.collapse-toggle {
+  color: #f2eee7;
+}
+/* ── Tiroir d'aide : accents tan (#a98d76) ───────────────────────
+   Identité « aide » réutilisable : bandeau d'en-tête tan, bouton « ? »
+   tan, séparateurs tan. Le corps reste CLAIR (texte sombre lisible) —
+   le tan plein + blanc ne ferait que ~3:1, insuffisant pour du petit
+   texte ; le tan est donc un accent (bandeau, icônes, déclencheur). */
+/* Fond du panneau : le crème d'origine (#f2eee7), conservé tel quel —
+   le fond du CONTENU a été éclairci (#f9f7f3) mais le tiroir garde sa
+   teinte plus marquée (il en héritait via --bs-body-bg, d'où le figeage). */
+#tiroir_aide {
+  background-color: #f2eee7;
+}
+#tiroir_aide .offcanvas-header {
+  background: #a98d76;
+  color: #ffffff;
+  /* Bandeau aligné sur la navbar (~60px) : padding-y à 15px — le titre
+     mesure 30px, donc 15+30+15 = 60px. Les 16px (1rem) de Bootstrap
+     donnent 62px, le bandeau tan dépassait alors la navbar (~59,6px)
+     de ~2px en bas. */
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+#tiroir_aide .offcanvas-title { color: #ffffff; }
+#tiroir_aide .btn-close {
+  filter: invert(1) grayscale(1) brightness(2);
+}
+#tiroir_aide hr {
+  border-top-color: rgba(169, 141, 118, 0.45);
+  opacity: 1;
+}
+/* Bouton « ? » (navbar pétrole) : pastille TAN pleine + « ? » blanc —
+   bien visible sur le pétrole (le tan contour ne faisait que ~3,8:1) et
+   cohérent avec le bandeau tan du tiroir d'aide. Blanc sur tan = 3,1:1,
+   suffisant pour un glyphe (seuil 3:1 pour les éléments graphiques). */
+.btn-tiroir {
+  background: #a98d76;
+  color: #ffffff;
+  border-color: #a98d76;
+}
+.btn-tiroir:hover,
+.btn-tiroir:focus {
+  background: #8a7261; /* tan foncé au survol */
+  color: #ffffff;
+  border-color: #8a7261;
+}
+/* ── Aide contextuelle de CHAMP : icône « ? » + tooltip ──────────
+   Même accent TAN (#a98d76) que le bouton « ? » de la navbar et le
+   bandeau du tiroir — une seule couleur « aide » dans toute l'app.
+   Petite icône (circle-question) survolable/focalisable (tabindex)
+   déclenchant une infobulle bslib::tooltip(). Sur pétrole comme sur
+   fond clair, le tan reste lisible ; survol en tan foncé. */
+.aide-tip {
+  color: #a98d76;
+  cursor: help;
+  font-size: 0.85rem;
+  margin-left: 0.3rem;
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 1;
+}
+.aide-tip:hover,
+.aide-tip:focus {
+  color: #8a7261;
+}
+.aide-tip svg {
+  fill: currentColor;
+  vertical-align: baseline;
+}
+/* La sidebar est fond SOMBRE (pétrole) : le tan #a98d76 n'y fait que
+   ~3,8:1. On l'éclaircit en TAN CLAIR #c9b3a1 (~6:1) — l'identité
+   « aide = tan » est préservée et le glyphe se distingue du texte crème
+   de la sidebar. (Le blanc pur ≈ 10:1, mais il fondrait avec le texte.)
+   Le tan d'origine (#a98d76) reste valable dans le contenu CLAIR. */
+.sidebar .aide-tip {
+  color: #c9b3a1;
+}
+.sidebar .aide-tip:hover,
+.sidebar .aide-tip:focus {
+  color: #e6d9cb; /* éclaircit au survol (fond sombre) */
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -183,6 +336,24 @@ section_a_venir <- function(etape, titre, description = NULL) {
   )
 }
 
+# --- Aide contextuelle de champ (tooltip) -----------------------
+# Petite icône « ? » (accent tan #a98d76 — la couleur « aide », cf. bouton
+# « ? » de la navbar et bandeau du tiroir) déclenchant une infobulle
+# bslib::tooltip(). Déclencheur : survol / focus (tabindex="0").
+# `onclick` + preventDefault : l'icône vit dans le <label> du switch — sans
+# ça, un clic sur l'icône basculait le switch (activation par défaut du
+# label) ; on annule pour que cliquer l'aide ne change rien. Le texte est
+# une aide PROVISOIRE — à affiner en E1 (cf. note glossaire dans tiroir_aide).
+aide_tip <- function(texte, placement = "top") {
+  tooltip(
+    trigger = tags$span(class = "aide-tip", tabindex = "0",
+                        onclick = "event.preventDefault();",
+                        icon("circle-question")),
+    texte,
+    placement = placement
+  )
+}
+
 # --- Sidebar (repliable — bouton intégré par bslib) -------------
 sidebar_tbb <- sidebar(
   id = "sidebar",
@@ -190,17 +361,8 @@ sidebar_tbb <- sidebar(
   # couvre le contenu au démarrage — constat test navigateur, socle D.0).
   open = list(desktop = "open", mobile = "closed"),
   width = 300,
-  # Confidentialité — règle absolue, rappel visible (D.5)
-  tags$div(
-    class = "badge-confid",
-    icon("lock"),
-    tags$span(
-      tags$strong("Aucune donnée conservée sur le serveur."),
-      " Fichiers traités dans votre session, supprimés à la fermeture."
-    )
-  ),
-  tags$hr(),
-  # Imports (UI statique au socle — pipeline réactif en E1)
+  # Imports (UI statique au socle — pipeline réactif en E1) — en HAUT de la
+  # sidebar : les sélections de fichiers sont immédiatement visibles.
   fileInput("metadonnees_fichier", "Métadonnées (obligatoire)",
             accept = ".xlsx"),
   tags$div(class = "statut-import", "⏳ En attente de fichier"),
@@ -214,8 +376,24 @@ sidebar_tbb <- sidebar(
             accept = ".xlsx"),
   tags$div(class = "statut-import", "⏳ En attente de fichier"),
   tags$hr(),
-  # Options (mêmes identifiants que la v1 — E1)
-  input_switch("simplification_ae", "Simplification des dépenses AE"),
+  # Options (mêmes identifiants que la v1 — E1). « Simplification des
+  # dépenses » est actif par défaut ; le jargon « AE » est retiré du
+  # libellé, remplacé par une icône d'aide (tooltip). L'id reste
+  # `simplification_ae` pour la compatibilité avec la v1.
+  input_switch(
+    "simplification_ae",
+    tags$span(
+      "Simplification des dépenses",
+      # Aide contextuelle (texte provisoire — affiné en E1 ; reformulé
+      # d'après la page Aide de la v1).
+      aide_tip(paste0(
+        "Évite les engagements négatifs liés aux exercices précédents : ",
+        "simplifie la répartition engagé / payé / bloqué, sans modifier ",
+        "le montant total de chaque dépense."
+      ))
+    ),
+    value = TRUE
+  ),
   input_switch("exclure_dep_nulles", "Exclure les dépenses nulles"),
   tags$hr(),
   # Exports (inertes au socle — handlers en E1/E4)
@@ -223,7 +401,19 @@ sidebar_tbb <- sidebar(
   tags$button(class = "btn btn-sm btn-secondary w-100 mb-1", disabled = "",
               "Exporter la ventilation (Excel)"),
   tags$button(class = "btn btn-sm btn-secondary w-100", disabled = "",
-              "Exporter en PDF")
+              "Exporter en PDF"),
+  # Confidentialité — règle absolue (D.5). Rappel placée EN BAS de la
+  # sidebar (les imports étant en haut) ; le rappel proéminent reste la
+  # bannière .confid-app de la page Accueil.
+  tags$hr(),
+  tags$div(
+    class = "badge-confid",
+    icon("lock"),
+    tags$span(
+      tags$strong("Aucune donnée conservée sur le serveur."),
+      " Fichiers traités dans votre session, supprimés à la fermeture."
+    )
+  )
 )
 
 # --- Tiroir d'aide (offcanvas droit) ----------------------------
@@ -246,6 +436,11 @@ tiroir_aide <- offcanvas(
     tags$em("disponible à partir de l'étape E1.")
   ),
   tags$hr(),
+  # Glossaire GLOBAL (commun à tout le site, indépendant de la page).
+  # À AFFINER (E1+) : au fil de l'implémentation de chaque page, préciser et
+  # étendre ces définitions (formulations plus exactes, exemples, renvois
+  # vers l'aide contextuelle de la page). Ne pas laisser « (extrait) » tel
+  # quel en production.
   tags$h6("Glossaire (extrait)"),
   tags$dl(
     tags$dt("Réserve"),
