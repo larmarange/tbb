@@ -114,6 +114,7 @@ tbb/
 ├── v1/            ← version stable (flexdashboard)   → …/tbb/v1/
 ├── v2/            ← version de développement (bslib) → …/tbb/v2/
 ├── archives/      ← versions archivées               → …/tbb/archives/index_vNN.Rmd
+├── scripts/       ← scripts de build (get_fonts.R : polices auto-hébergées)
 └── (docs, tests et ressources partagées à la racine)
 ```
 
@@ -185,8 +186,8 @@ consignées dans `PLAN.md`, chantier D).
 - `app_dev.R` — nouvelle application Shiny bslib **mono-fichier** (à créer en
   D.0 ; promue en `app.R` à la v06). Thème aux couleurs Ceped, polices
   auto-hébergées (RGPD), navbar + sidebar repliable + tiroir d'aide.
-- `fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
-  CDN/Google à l'exécution).
+- `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
+  CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
 - gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait
   `rapport.Rmd`/LaTeX).
 

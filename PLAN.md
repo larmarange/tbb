@@ -267,7 +267,7 @@ gelée comme version stable). Feuille de décisions complète.
 |-------|----------|
 | Palette thème (marque Ceped, *chrome* seulement) | Turquoise `#3b9e95`, pétrole `#003d4c`, gris-teal `#7f9ea5`, cramoisi `#b30e2a`, orange `#ff8f00`, tan `#a98d76`, crème `#ebe7e0`/`#f2eee7`, charbon `#3d3935` (extraites de ceped.org). |
 | Palette dépenses | **Paul Tol `bright`** (+ `light` réservé aux fonds de cellules de tableaux) : disponible = vert `#228833`, payé = rouge `#EE6677`, engagé = jaune `#CCBB44`, réservé = cyan `#66CCEE`, bloqué = violet `#AA3377`, prévisionnel = bleu `#4477AA`, inconnu = gris `#BBBBBB`. **Source unique de vérité en R → variables CSS → légende partagée.** Rampe froid→chaud réservé→engagé→payé. Validation daltonisme (simulations Tol) au test. Remplace `couleurs_tbb` (mélange de schémas Tol + 3 couleurs orphelines). |
-| Polices | **Open Sans** (principale) + **Crimson Text** (accents gras-italique), **auto-hébergées** (`v2/fonts/`, RGPD — pas de Google/CDN à l'exécution ; éviter `bs_theme_fonts()`). |
+| Polices | **Open Sans** (principale) + **Crimson Text** (accents gras-italique), **auto-hébergées** (`v2/www/fonts/`, RGPD — pas de Google/CDN à l'exécution ; éviter `bs_theme_fonts()`). Open Sans est une police **variable** : un seul woff2 par sous-ensemble (latin + latin-ext) sert les poids 400/600/700. Script de build : `scripts/get_fonts.R`. |
 
 **Navigation et mise en page**
 
@@ -978,7 +978,7 @@ dépôt, déployées en sous-répertoires sur Shiny Server :
 - **`v1/`** — version stable (flexdashboard) : `index.Rmd`, `rapport.Rmd`,
   `styles.css` + le couple `_dev`.
 - **`v2/`** — version de développement (bslib, chantier D) : `app_dev.R` (à créer
-  en D.0) + `fonts/`.
+  en D.0) + `www/fonts/`.
 - **`archives/`** — versions archivées (`index_v01`–`v05`, `rapport_v03`–`v05`,
   `styles_v01`–`v05`).
 - **`index.html`** à la racine — page d'accueil statique (« Version stable » →
