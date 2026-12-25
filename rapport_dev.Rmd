@@ -1,0 +1,211 @@
+---
+title: "`r params$nom`"
+output: pdf_document
+date: "Tableau de Bord Budgétaire - `r if (is.na(params$date_rapport)) format(Sys.Date(), '%d %B %Y') else params$date_rapport`"
+classoption: landscape
+params:
+  nom: NA
+  date_rapport: NA
+  metas: NA
+  budget_total_hors_fg: NA
+  total_reserve: NA
+  total_engage: NA
+  total_paye: NA
+  total_bloque: NA
+  total_disponible: NA
+  tableau_repartition: NA
+  depenses: NA
+  tableau_personnel: NA
+  plot_conso_annuelle: NA
+  tableau_consommation_annuelle: NA
+  plot_conso_ventilation: NA
+  tableau_consommation_ventilation: NA
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(tidyverse)
+library(knitr)
+library(kableExtra)
+
+label_euro_base <- scales::label_dollar(
+  accuracy = .01,
+  prefix = "",
+  suffix = " €",
+  decimal.mark = ","
+)
+
+# A1 : labeler NA-safe — « — » pour les valeurs manquantes (scales::label_dollar
+# plante sur NA, ce qui faisait échouer l'export PDF si frais_gestion absent).
+label_euro <- function(x) {
+  if (length(x) == 0) return(character(0))
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- label_euro_base(x[ok])
+  out
+}
+
+# A5 : noms de mois en français, indépendamment de la locale système
+# (format() avec %B dépend de LC_TIME : mois anglais sous la locale C).
+mois_fr <- c("janvier", "février", "mars", "avril", "mai", "juin",
+             "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+# Date au format français : « 1er septembre 2019 ». Gère Date, POSIXct et NA.
+format_date_fr <- function(x) {
+  out <- rep(NA_character_, length(x))
+  ok <- !is.na(x)
+  if (!any(ok)) return(out)
+  d <- as.Date(x[ok])
+  jour <- as.integer(format(d, "%d"))
+  jour <- ifelse(jour == 1L, "1er", as.character(jour))
+  out[ok] <- paste0(jour, " ", mois_fr[as.integer(format(d, "%m"))], " ",
+                    format(d, "%Y"))
+  out
+}
+```
+
+# Fiche signalétique
+
+```{r, results='asis'}
+format_meta <- function(meta, libelle, date = FALSE) {
+    meta <- params$metas[[meta]]
+    if (is.null(meta) || is.na(meta)) return("")
+    if (date) meta <- format_date_fr(meta)
+    paste0(
+      "- **",
+      libelle,
+      " :** ",
+      meta,
+      "\n\n"
+    )
+}
+```
+
+`r format_meta("porteur", "Porteur")`
+`r format_meta("charge_projet", "Chargé·e de projet")`
+`r format_meta("bailleur", "Bailleur / Financeur")`
+`r format_meta("gestionnaire", "Organisme gestionnaire")`
+`r format_meta("eotp", "eOTP(s)")`
+`r format_meta("contrat", "Numéro de contrat")`
+`r format_meta("debut", "Début", date = TRUE)`
+`r format_meta("fin", "Fin", date = TRUE)`
+- **Frais de gestion :** `r params$metas$frais_gestion |> label_euro()`
+- **Budget total hors frais de gestion :** `r params$budget_total_hors_fg |> label_euro()`
+- **Budget total (frais de gestion inclus) :** `r (params$budget_total_hors_fg + params$metas$frais_gestion) |> label_euro()`
+
+# Consommation du budget
+
+```{r}
+total_consomme <- params$budget_total_hors_fg - params$total_disponible
+prop_consomme <- total_consomme / params$budget_total_hors_fg
+```
+
+- **Réservé :** `r params$total_reserve |> label_euro()`
+- **Engagé (non payé) :** `r params$total_engage |> label_euro()`
+- **Payé :** `r params$total_paye |> label_euro()`
+- **Bloqué :** `r params$total_bloque |> label_euro()`
+- **Consommation totale :** `r total_consomme |> label_euro()` (`r prop_consomme |> scales::percent(accuracy = .1, decimal.mark = ",")`)
+- **DISPONIBLES : `r params$total_disponible |> label_euro()`**
+
+
+# Répartition budgétaire prévisionnelle
+
+```{r, results='asis'}
+params$tableau_repartition |> 
+  knitr::kable(format = "latex") |> 
+  print()
+```
+
+# Consommation annuelle
+
+```{r, fig.width=11}
+p <- params$plot_conso_annuelle
+
+if (!is.null(p))
+  p +
+    scale_y_continuous(labels = scales::label_number(accuracy = .01, big.mark = " ", decimal.mark = ","))
+```
+
+```{r, results='asis'}
+params$tableau_consommation_annuelle |> 
+  knitr::kable(format = "latex") |> 
+  print()
+```
+
+
+# Prévisionnel RH
+
+```{r, results='asis'}
+tbl <- params$tableau_personnel
+
+if (!"Année" %in% names(tbl)) {
+  cat("Aucun prévisionnel RH.")  
+} else {
+  tbl |> 
+    knitr::kable(format = "latex") |> 
+    kable_styling(font_size = 8, position = "left") |> 
+    print()
+}
+```
+
+
+# Détail des dépenses
+
+Pour un tableau plus détaillé, consulter le Tableau de Bord Budgétaire en ligne : <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/>
+
+```{r, results='asis'}
+if (!is.null(params$depenses) && is.data.frame(params$depenses)) {
+  dep <- params$depenses |> 
+    select(annee, description, montant) |> 
+    mutate(
+      description = description |> str_to_lower() |> str_trunc(150),
+      groupe = trunc(1:n() / 25)
+    ) |> 
+    rename(
+      `Année` = annee,
+      `Description` = description,
+      `Montant` = montant,
+    )
+  for (i in unique(dep$groupe)) {
+    dep |> 
+      filter(groupe == i) |> 
+      select(-groupe) |> 
+      knitr::kable(format = "latex") |> 
+      kable_styling(font_size = 8, position = "left") |> 
+      print()
+  }
+}
+```
+
+```{r, results='asis'}
+p <- params$plot_conso_ventilation
+
+if (!is.null(p) && !is.character(p))
+  cat("# Consommation selon ventilation budgétaire")
+```
+
+
+```{r, fig.width=11}
+if (!is.null(p) && !is.character(p))
+  p
+```
+
+```{r, results='asis'}
+tbl <- params$tableau_consommation_ventilation
+
+if (!is.null(p) && !is.character(p))
+  tbl |> 
+    mutate(
+      `GROUPE / rubrique de ventilation` = `GROUPE / rubrique de ventilation` |> 
+        str_remove("<strong class='groupe_ventilation'>") |> 
+        str_remove("</strong>") |> 
+        str_trunc(60)
+    ) |> 
+    rename(
+      `Total` = `Total consommé`,
+      `%` = `Part consommée`
+    ) |> 
+    knitr::kable(format = "latex") |> 
+    kable_styling(font_size = 8, position = "left") |> 
+    print()
+```
