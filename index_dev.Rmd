@@ -1524,15 +1524,28 @@ renderUI({
       pb <- c(pb, "autres_depenses")
     
     if (!is.null(pb)) {
+      # B.4 : message actionnable — distingué « incorrect ou illisible »,
+      # feuilles nommées, renvoi vers le modèle Excel (colonnes + offsets
+      # d'en-tête « skip »). Le détail par colonne nécessiterait un canal
+      # d'erreurs dédié dans les lecture_* (reporté, cf. PLAN.md B.4).
       res <- c(
         "<p><strong style='color: red;'>",
-        "Le fichier chargé est incorrect. ",
+        "Le fichier chargé est incorrect ou illisible. ",
         "Certaines feuilles et/ou colonnes sont manquantes.</strong><br />",
-        "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
-        "Liste des feuilles manquantes/problématiques&nbsp;: ",
+        "<em>Peut-être avez-vous chargé le mauvais fichier Excel, ou le ",
+        "fichier est-il corrompu&nbsp;?<br />",
+        "Feuilles manquantes ou problématiques&nbsp;: ",
         paste(pb, collapse = ", "),
-        ".",
-        "</em></p>"
+        ".<br />",
+        "Vérifiez le format (.xlsx), les noms des feuilles (metadonnees, ",
+        "repartition, personnel, autres_depenses) et leurs colonnes, calqués ",
+        "sur le ",
+        "<a href='https://github.com/larmarange/tbb/raw/main/metadonnees_modele.xlsx'>modèle Excel</a>&nbsp;: ",
+        "feuille « metadonnees » (id, description, valeur) ; ",
+        "« repartition » (annee, type, montant) ; « personnel » (id, annee, ",
+        "description, reserve, paye) ; « autres_depenses » (id, nature, ",
+        "annee, description, reserve, engage, paye, bloque) — en-têtes et ",
+        "lignes de saut compris.</em></p>"
       )
     }
   }
@@ -2434,6 +2447,39 @@ renderUI({
   res
 })
 
+# B.4 : mapping id_depense -> id_ventilation, en lecture SEULE des
+# selectInputs « ventilation_* » (pas des notes libres). La chaîne aval
+# graphique (depenses_ventilees -> consommation_ventilation -> plot/tableau)
+# en dépend : la saisie d'une note (inputs « notes_ventilation_* ») ne la
+# recalcule plus (cf. C1). Copie fidèle de ventilation() sans la colonne
+# notes — la duplication sera fusionnée lors de la reprise C1/D7 de la page
+# « Ventilation des dépenses ».
+ventilation_mapping <- reactive({
+  if (is.null(depenses())) return(NULL)
+  if (nrow(config_ventilation()) == 0) return(NULL)
+  
+  ventilation <- depenses() |> 
+    rename(id_depense = id) |>
+    select(id_depense) |> 
+    mutate(id_ventilation = NA_character_)
+  
+  for (i in 1:nrow(ventilation)) {
+    ventilation$id_ventilation[i] <- input[["ventilation_" %p% ventilation$id_depense[i]]] %||% ""
+  }
+  
+  # gérer le cas où les champs de ventilation n'ont pas encore été initialisés
+  if (all(ventilation$id_ventilation == "")) {
+    ventilation <- import_ventilation_depenses() |> 
+      select(id_depense, id_ventilation = ventilation)
+  }
+  
+  ventilation |> 
+    mutate(
+      id_ventilation = id_ventilation |> str_extract("\\[(.+)\\]", group = 1)
+    ) |> 
+    replace_na(list(id_ventilation = ""))
+})
+
 ventilation <- reactive({
   if (is.null(depenses())) return(NULL)
   if (nrow(config_ventilation()) == 0) return(NULL)
@@ -2477,7 +2523,10 @@ depenses_ventilees <- reactive({
   dep <- depenses()
   if (is.null(dep)) return(NULL)
   
-  vent <- ventilation()
+  # B.4 : ventilation_mapping() (ids seulement) plutôt que ventilation() —
+  # la chaîne graphique/tableau ne se recalcule plus quand une note libre
+  # (input « notes_ventilation_* ») est saisie (cf. C1)
+  vent <- ventilation_mapping()
   if (is.null(vent)) return(NULL)
   
   dep <- dep |> 
@@ -2904,3 +2953,4 @@ Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord le
 - Une alerte s'affiche dans la sidebar si plusieurs dépenses partagent le même identifiant (par exemple un n° de flux SIFAC présent dans deux fichiers, ou un id saisi deux fois dans le fichier de métadonnées). La ventilation de ces dépenses serait croisée&nbsp;: il faut corriger les fichiers sources. Les dépenses MAP ne sont pas concernées (elles sont regroupées par numéro à l'import).
 - Une alerte s'affiche sur la page de ventilation budgétaire si la somme des prévisionnels des rubriques dépasse le budget prévisionnel total (montant non ventilé négatif).
 - Si un fichier de dépenses n'a pas pu être lu (fichier corrompu ou au format non Excel), un message distinct est affiché dans la sidebar, par opposition au cas — plus fréquent — d'un en-tête incorrect, qui précise la liste des colonnes requises manquantes.
+- Si le fichier de métadonnées est incorrect ou illisible, la sidebar liste les feuilles problématiques (`metadonnees`, `repartition`, `personnel`, `autres_depenses`) et renvoie vers le modèle Excel (colonnes et en-têtes attendus).

@@ -163,7 +163,9 @@ personnel / autres_depenses / depenses_map / depenses_sifac
         → total_reserve / total_engage / total_paye / total_bloque
           / total_consomme / total_disponible / proportion_consomme
         → consommation_annuelle, plot/tableau conso annuelle
-        → ventilation() → depenses_ventilees → consommation_ventilation
+        → ventilation_mapping() → depenses_ventilees → consommation_ventilation
+          (B.4 : la chaîne graphique dépend du mapping seul ; ventilation()
+          avec notes reste pour l'export et le tableau « Détail des Dépenses »)
 ```
 
 Pages du dashboard : Accueil (`#accueil`), Consommation par année (`#conso-annuelle`),

@@ -129,7 +129,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 - Recommandation : commencer par 1, puis 2 pendant le refactoring ; 3 seulement
   si le chantier UX le justifie.
 
-### B.4 Graphe réactif
+### B.4 Graphe réactif — ✅ traité le 25/12/2026 (découplage notes/graphique ; 2 items reportés avec motifs)
 
 - Regrouper les petites reactives `total_reserve/engage/paye/bloque` en une
   unique reactive renvoyant une liste nommée (chaînes d'invalidation plus courtes).
@@ -536,3 +536,50 @@ Travail effectué dans `index_dev.Rmd` — **strictement en commentaires**
 
 Vérifications : 45 chunks parsés, suite testthat **140 tests au vert**,
 encodage UTF-8 et fin de ligne vérifiés après réécriture du fichier.
+
+### Chantier B.4 — ✅ terminé le 25/12/2026 (graphe réactif)
+
+**Fait — découplage notes/graphique de la ventilation (C1/B.4)** :
+
+- Nouveau reactive `ventilation_mapping()` : copie **fidèle** de `ventilation()`
+  sans la colonne `notes`, en lecture seule des selectInputs
+  `ventilation_*` (pas des `notes_ventilation_*`).
+- `depenses_ventilees()` (chaîne aval : `consommation_ventilation` →
+  `plot_conso_ventilation` / `tableau_consommation_ventilation`) dépend
+  désormais de `ventilation_mapping()` : **la saisie d'une note libre ne
+  recalcule plus le graphique ni le tableau de consommation par rubrique**.
+- `ventilation()` (avec notes) est inchangé et reste utilisé par ses deux
+  seuls consommateurs légitimes : l'export ventilation et le tableau
+  « Détail des Dépenses » (qui affichent les notes).
+- Équivalence vérifiée par simulation (corps des deux reactives extraits du
+  source, dépendances simulées) : `ventilation_mapping()` ≡
+  `ventilation() |> select(id_depense, id_ventilation)` dans les deux
+  scénarios — saisie normale et fallback import (tous les champs vides).
+- La duplication mapping/ventilation est documentée dans le code ; fusion
+  prévue à la reprise C1/D7 de la page « Ventilation des dépenses ».
+
+**Reporté avec motifs — regroupement des reactives `total_*`** : bénéfice
+négligeable (`depenses()` est déjà un nœud partagé caché ; les 6 reactives
+`total_*` ne font que des sommes triviales — l'invalidation en cascade est
+déjà minimale) contre ~20 points d'appel touchés (value boxes, paramètres du
+rapport PDF, boîte « Consommation du budget ») — risque réel, gain nul. La
+« chaîne d'invalidation plus courte » visée par l'audit n'apporte pas de gain
+mesurable.
+
+**Partiel — gestion d'erreurs** :
+
+- `tryCatch` déjà cohérent dans les 6 fonctions `lecture_*` (vérifié).
+- Message sidebar du fichier de **métadonnées** amélioré (B.4) : « incorrect
+  ou illisible », feuilles problématiques nommées, renvoi vers le modèle
+  Excel avec les colonnes attendues par feuille et le rappel des en-têtes /
+  lignes de saut (offsets `skip`). Puce correspondante ajoutée à la page Aide
+  (même commit).
+- **Reporté — détail par colonne** pour les métadonnées : les `lecture_*`
+  retournent `NULL` en cas d'échec, sans canal de retour de la raison
+  (feuille absente vs colonnes manquantes vs fichier corrompu). Le signaler
+  imposerait de changer leur type de retour (ripple sur tous les appelants)
+  ou un état mutable par session — même contrainte que **A16** (reporté). À
+  reprendre avec un mécanisme d'alerte dédié si le besoin se confirme.
+
+Vérifications : 45 chunks parsés, suite testthat **140 tests au vert**,
+équivalence ventilation simulée (2 scénarios).
