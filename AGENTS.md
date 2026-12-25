@@ -143,7 +143,9 @@ Détails SIFAC, Aide.
   (`scales::label_dollar`, `decimal.mark = ","`) ; `options(scipen = 999)`.
 - Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
 - Tableaux/charts interactifs : **DT** et **plotly** ; exports tableurs : `writexl`.
-- Les `input$...` booléennes de `materialSwitch` sont comparées à `"TRUE"` (chaîne).
+- Les `input$...` de `materialSwitch` renvoient un **logique** (`TRUE`/`FALSE`, via
+  `el.checked` côté JS) ; le code les compare à `"TRUE"` (chaîne), ce qui ne
+  fonctionne que par coercition de R — fragile, à uniformiser (voir PLAN.md A24).
 
 ## Lancement et déploiement
 
@@ -161,7 +163,9 @@ Détails SIFAC, Aide.
   `index.Rmd` (~l. 1473-1494 et ~l. 1512-1533) ; la seconde définition prime.
   À nettoyer si l'on touche ce secteur.
 - L'identifiant d'input `simplication_ae` contient une faute de frappe
-  (volontairement conservée : le renommer casserait l'app).
+  (pour « simplification »). Le renommer est **sûr** (pas de bookmarking/Shiny
+  Sessions) tant que toutes les références sont mises à jour — c'est un simple
+  nettoyage (voir PLAN.md A23), pas un piège à éviter.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
