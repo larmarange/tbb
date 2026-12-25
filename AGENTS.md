@@ -8,6 +8,26 @@ données : toutes les données proviennent de fichiers Excel chargés par l'util
 dans la sidebar. Tout le contenu (UI, commentaires, noms de variables, commits) est
 **en français**.
 
+## Règle absolue : aucune donnée conservée sur le serveur
+
+Les données importées (Excel) et les résultats calculés ne doivent **jamais** être
+conservées sur le serveur Shiny : elles doivent disparaître en fin de session.
+Contrainte valable pour tout le code (y compris `index_dev.Rmd`).
+
+- **Autorisé** : mémoire R de la session (reactives) et répertoire temporaire de
+  session `tempdir()` (fichiers uploadés par Shiny, copie de `rapport.Rmd`,
+  fichiers intermédiaires LaTeX, cibles des `downloadHandler`) — nettoyés
+  automatiquement par Shiny à la fin de chaque session.
+- **Interdits** : `saveRDS`/`readRDS`/`save`, écriture de données utilisateur sur
+  le disque en dehors des `tempdir()`/`downloadHandler`, bookmarks Shiny
+  (`enableBookmarking`), cookies / `localStorage` / `sessionStorage` contenant des
+  données, bases de données, journalisation (log) des données importées.
+- `exemples_donnees/` ne doit jamais être inclus dans le déploiement (le
+  `manifest.json` ne contient que le code et les gabarits — vérifié).
+- État vérifié (déc. 2026) : `index.Rmd` est **conforme** — aucun mécanisme de
+  persistance ; les seules écritures disque sont les `downloadHandler` et la copie
+  temporaire de `rapport.Rmd`.
+
 ## Workflow de développement
 
 1. Créer `index_dev.Rmd` à partir de `index.Rmd` pour développer les nouvelles
