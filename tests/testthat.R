@@ -10,10 +10,11 @@
 library(testthat)
 
 # localisation de la racine du projet, quel que soit le répertoire courant
+# (marqueur : v1/index_dev.Rmd ou v1/index.Rmd — l'app flexdashboard vit dans v1/)
 racine <- getwd()
 while (
-  !file.exists(file.path(racine, "index_dev.Rmd")) &&
-    !file.exists(file.path(racine, "index.Rmd")) &&
+  !file.exists(file.path(racine, "v1", "index_dev.Rmd")) &&
+    !file.exists(file.path(racine, "v1", "index.Rmd")) &&
     racine != dirname(racine)
 ) {
   racine <- dirname(racine)

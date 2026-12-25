@@ -219,11 +219,65 @@ esthétique, ergonomique et fluide.**
 - Optionnel : sommaire, en-tête/pied de page (nom du projet + date), graphique de
   ventilation, formatage homogène.
 
+### D.5 — Décisions actées (chantier D, 25/12/2026)
+
+Le chantier D est une **refonte complète** : migration de flexdashboard vers
+**Shiny bslib**, dans un nouveau sous-répertoire `v2/` (la v1 flexdashboard est
+gelée comme version stable). Feuille de décisions complète.
+
+**Framework et dépôt**
+
+| Sujet | Décision |
+|-------|----------|
+| Framework d'interface | **Shiny autonome + bslib 0.12** (Bootstrap 5), en remplacement de flexdashboard. Mono-fichier `v2/app_dev.R` (dev) → `v2/app.R` (prod, promotion v06). `bslib` confirmé (règle des paquets). |
+| Dépôt | **Dépôt unique `tbb`** (pas de `tbb2`) : documentation, tests et code serveur partagés. |
+| Cohabitation Shiny Server | **Sous-répertoires** : `v1/` (stable), `v2/` (dev), `archives/` + `index.html` à la racine (page d'accueil avec boutons « Version stable » / « Version de développement », renommés « Version historique » / « Version moderne » après finalisation). **Pas d'app à la racine** → chaque sous-répertoire est servi à son URL (`…/tbb/v1/`, `…/tbb/v2/`, `…/tbb/archives/index_vNN.Rmd`). |
+| Test local | v2 sur le **port 7801** (à côté de la prod 7790 et du dev flexdashboard 7800). Promotion **v06** seulement en équivalence fonctionnelle. |
+| Logo Ceped | **Aucun** dans l'app (le TBB sert d'autres unités). Logo **TBB neutre** à créer (direction à trancher ensemble ; pistes SVG proposées en D.0). |
+
+**Thème et palette (deux palettes distinctes)**
+
+| Sujet | Décision |
+|-------|----------|
+| Palette thème (marque Ceped, *chrome* seulement) | Turquoise `#3b9e95`, pétrole `#003d4c`, gris-teal `#7f9ea5`, cramoisi `#b30e2a`, orange `#ff8f00`, tan `#a98d76`, crème `#ebe7e0`/`#f2eee7`, charbon `#3d3935` (extraites de ceped.org). |
+| Palette dépenses | **Paul Tol `bright`** (+ `light` réservé aux fonds de cellules de tableaux) : disponible = vert `#228833`, payé = rouge `#EE6677`, engagé = jaune `#CCBB44`, réservé = cyan `#66CCEE`, bloqué = violet `#AA3377`, prévisionnel = bleu `#4477AA`, inconnu = gris `#BBBBBB`. **Source unique de vérité en R → variables CSS → légende partagée.** Rampe froid→chaud réservé→engagé→payé. Validation daltonisme (simulations Tol) au test. Remplace `couleurs_tbb` (mélange de schémas Tol + 3 couleurs orphelines). |
+| Polices | **Open Sans** (principale) + **Crimson Text** (accents gras-italique), **auto-hébergées** (`v2/fonts/`, RGPD — pas de Google/CDN à l'exécution ; éviter `bs_theme_fonts()`). |
+
+**Navigation et mise en page**
+
+| Sujet | Décision |
+|-------|----------|
+| Navigation | **Navbar** en haut (menus déroulants Vue d'ensemble / Dépenses / Ventilation + icône `?`) ; **sidebar repliable** à gauche (fichiers + statuts + interrupteurs + exports) ; **tiroir offcanvas** à droite pour l'aide contextuelle (page courante + glossaire) ; page Aide épurée mais conservée. bslib fournit nativement offcanvas/accordion/tooltip/value_box/page_navbar/toggle_sidebar. |
+| Onboarding | Panneau **« Par où commencer ? »** sur Accueil (4 étapes + modèles embarqués + badges de statut), replié automatiquement une fois les métadonnées chargées, réactivable par un bouton ; **badges de statut d'import** dans la sidebar (✓ N lignes / ⏳ / ✗). |
+| Fichiers MAP/SIFAC | **Chips ajoutables/retraitables** (charger un fichier à la fois, retirer un fichier, statut par fichier) en remplacement du champ `multiple=TRUE` unique ; **un fichier invalide n'exclut que lui-même** (assouplit la règle C4 « un fichier invalide invalide tout »). |
+| Tableaux | Badges d'état + **barres de progression « % consommé »** + filets colorés par groupe ; **2 à 3 variantes de rendu** prototypées au test pour choix de l'utilisateur. |
+| Édition des rubriques (ventilation) | Reportée à la discussion **E4** ; alternative à DataEditR = **rhandsontable** (déjà dans l'arbre de dépendances via DataEditR Imports) ou interface de formulaire guidé. |
+
+**Rapport PDF (D11)**
+
+| Sujet | Décision |
+|-------|----------|
+| Moteur | **Quarto + Typst** (quarto 1.12.2 + typst 0.15.1 disponibles localement, noté D11). ⚠️ Vérifier quarto + typst sur le serveur de prod (analytics.huma-num.fr) et le miroir Connect Cloud. Valider la typographie française. Mécanisme `params` → render → `downloadHandler` conservé. |
+
+**Découpage en étapes**
+
+| Étape | Périmètre |
+|-------|-----------|
+| **D.0** | Socle : `v2/app_dev.R` (thème bslib Ceped + polices Open Sans/Crimson embarquées + navbar + sidebar repliable + offcanvas + lien « Version stable » → `v1/`) ; adaptation du harnais testthat à `app.R` ; dépendance `bslib` (README/AGENTS/install_packages.R dans le même commit) ; logo TBB (pistes SVG). |
+| **E1** | Core : pipeline réactif, Accueil, totaux, consommation annuelle. |
+| **E2** | MAP (détails + chips). |
+| **E3** | SIFAC (détails + chips). |
+| **E4** | Ventilation (configuration, affectation, conso par rubrique ; édition des rubriques). |
+| **E5** | Rapport (Quarto/Typst). |
+
+Chaque étape est validée par les tests avant la suivante ; **promotion v06 seulement
+en équivalence fonctionnelle** (v1 ↔ v2).
+
 ## Chantier transversal (déploiement, docs, infra)
 
 | # | Point |
 |---|-------|
-| X1 | `.rsignore` pour le déploiement : exclure `index_v*.Rmd`, `index_dev.Rmd`, `rapport_dev.Rmd`, `styles_dev.css`, `exemples_donnees/`, `tests/`, `TBB_fiche_procedure.pdf`, `metadonnees_modele.xlsx` (ces deux derniers étant récupérés depuis GitHub raw par la page Aide) → bundle plus léger |
+| X1 | `.rsignore` pour le déploiement — **à revoir après la réorganisation** : le dépôt contient désormais `v1/` (stable), `v2/` (dev), `archives/` + docs/tests à la racine. Le déploiement analytics.huma-num.fr se fait par **sync git** (tout le dépôt est synchronisé, Shiny Server sert les sous-répertoires — pas de `.rsignore`). Le miroir Connect Cloud (rsconnect) cible **une seule app** (à définir : `v2/app.R` à la promotion) ; son `.rsignore` exclurait `archives/`, l'autre version, `exemples_donnees/`, `tests/`, les docs et `TBB_fiche_procedure.pdf`/`metadonnees_modele.xlsx` (récupérés depuis GitHub raw par la page Aide) |
 | X2 | `renv.lock` pour la reproductibilité des paquets (aujourd'hui figés seulement par `manifest.json` au déploiement) — optionnel |
 | X3 | Enrichir `README.md` (description, comment lancer, renvoi vers la page Aide) — optionnel |
 | X4 | Corriger deux inexactitudes dans `AGENTS.md` (materialSwitch renvoie un logique ; renommer `simplication_ae` est sûr) — **fait en même temps que cet audit** |
@@ -237,8 +291,10 @@ esthétique, ergonomique et fluide.**
    Refactoring** (B.1 → B.4), sans perte fonctionnelle.
 3. **C — Performance** : les hotspots C1-C4 rapportent le plus ; C5-C8 se font
    au fil de l'eau avec D.
-4. **D — UX/UI** : d'abord les quick wins (D1-D6, D9), puis les décisions
-   structurelles (D4-D7), puis la migration de framework si validée.
+4. **D — UX/UI (refonte bslib)** : voir la feuille de décisions **D.5** — socle
+   **D.0** puis **E1** (core) → **E2** (MAP) → **E3** (SIFAC) → **E4**
+   (ventilation) → **E5** (rapport), chaque étape testée ; promotion **v06**
+   seulement en équivalence fonctionnelle (v1 ↔ v2).
 5. **X — Transversal** réparti (surtout X1 avant le prochain déploiement).
 
 Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
@@ -885,3 +941,40 @@ sur `rapport.Rmd` → rerouté vers `rapport_v04.Rmd`). `manifest.json`
 régénéré (7 fichiers de déploiement — ni archives, ni `_dev`, ni
 `exemples_donnees` ; `plotly` absent, `shinyjs` présent à juste titre :
 dépendance transitive de `DataEditR`).
+
+### Réorganisation du dépôt (v1/ · v2/ · archives/) — ✅ le 25/12/2026
+
+Préparation du chantier D (refonte bslib, décision **D.5**). Le dépôt est
+réorganisé pour faire cohabiter **les deux versions** de l'app dans un seul
+dépôt, déployées en sous-répertoires sur Shiny Server :
+
+- **`v1/`** — version stable (flexdashboard) : `index.Rmd`, `rapport.Rmd`,
+  `styles.css` + le couple `_dev`.
+- **`v2/`** — version de développement (bslib, chantier D) : `app_dev.R` (à créer
+  en D.0) + `fonts/`.
+- **`archives/`** — versions archivées (`index_v01`–`v05`, `rapport_v03`–`v05`,
+  `styles_v01`–`v05`).
+- **`index.html`** à la racine — page d'accueil statique (« Version stable » →
+  `v1/`, « Version de développement » → `v2/` ; libellés passant à « Version
+  historique » / « Version moderne » une fois la v2 finalisée). **Aucune app à la
+  racine** : c'est ce qui permet à Shiny Server de servir chaque sous-répertoire
+  indépendamment (mécanisme vérifié par l'utilisateur sur
+  `…/Joseph.Larmarange/test/`).
+- Les ressources partagées (docs, tests, `metadonnees_modele.xlsx`,
+  `TBB_fiche_procedure.pdf`, `exemples_donnees/`) restent à la racine ; les liens
+  GitHub raw de la page Aide sont inchangés (absolus, vers des fichiers restés à
+  la racine).
+
+Ajustements techniques : le harnais testthat (`helper-app.R`, `testthat.R`) cible
+`v1/index_dev.Rmd` et `d_exemples()` pointe vers `exemples_donnees/` **à la
+racine** ; **176 tests verts**. Documentation mise à jour dans le même commit
+(`AGENTS.md` structure/workflow/lancement, `README.md` URL, `install_packages.R`).
+
+**Dette connue** : les archives v01–v03 codent en dur `"rapport.Rmd"` (jamais
+reroutées vers `rapport_vNN.Rmd` ; `rapport_v03.Rmd` est orphelin). Depuis leur
+déplacement dans `archives/`, leur export PDF ne trouve plus le gabarit (désormais
+dans `v1/`) — fonction secondaire, régression acceptée ; la consultation via URL
+est intacte.
+
+`manifest.json` est périmé (cible l'ancien `index.Rmd` à la racine) ; à régénérer
+pour `v2/app.R` à la promotion v06.

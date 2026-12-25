@@ -3,13 +3,13 @@
 #
 # Usage : Rscript install_packages.R   (depuis la racine du dépôt)
 #
-# Liste des dépendances directes de la version de développement actuelle
-# (index_dev.Rmd / rapport_dev.Rmd). Les dépendances transitives — dplyr,
+# Liste des dépendances directes de la version stable actuelle (v1 :
+# v1/index_dev.Rmd / v1/rapport_dev.Rmd). Les dépendances transitives — dplyr,
 # tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats (via tidyverse) ;
 # htmltools, jsonlite, … (via shiny / flexdashboard) — sont installées
 # automatiquement par R.
 #
-# Note système : le rapport PDF (rapport.Rmd) nécessite en plus LaTeX
+# Note système : le rapport PDF (v1/rapport.Rmd) nécessite en plus LaTeX
 # (pdfLaTeX, format landscape).
 
 paquets <- c(

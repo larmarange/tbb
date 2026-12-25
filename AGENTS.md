@@ -3,7 +3,8 @@
 ## Projet
 
 **TBB — Tableau de Bord Budgétaire** : outil de suivi des conventions de recherche
-de l'UMR 196 Ceped. Application **Shiny flexdashboard** mono-fichier, sans base de
+de l'UMR 196 Ceped. Le dépôt héberge **deux versions** de l'application — **v1**
+(flexdashboard, stable) et **v2** (bslib, en refonte au chantier D) — sans base de
 données : toutes les données proviennent de fichiers Excel chargés par l'utilisateur
 dans la sidebar. Tout le contenu (UI, commentaires, noms de variables, commits) est
 **en français**.
@@ -12,7 +13,8 @@ dans la sidebar. Tout le contenu (UI, commentaires, noms de variables, commits) 
 
 Les données importées (Excel) et les résultats calculés ne doivent **jamais** être
 conservées sur le serveur Shiny : elles doivent disparaître en fin de session.
-Contrainte valable pour tout le code (y compris `index_dev.Rmd`).
+Contrainte valable pour tout le code (y compris `v1/index_dev.Rmd` et, le cas
+échéant, `v2/app_dev.R`).
 
 - **Autorisé** : mémoire R de la session (reactives) et répertoire temporaire de
   session `tempdir()` (fichiers uploadés par Shiny, copie de `rapport.Rmd`,
@@ -24,20 +26,26 @@ Contrainte valable pour tout le code (y compris `index_dev.Rmd`).
   données, bases de données, journalisation (log) des données importées.
 - `exemples_donnees/` ne doit jamais être inclus dans le déploiement (le
   `manifest.json` ne contient que le code et les gabarits — vérifié).
-- État vérifié (déc. 2026) : `index.Rmd` est **conforme** — aucun mécanisme de
+- État vérifié (déc. 2026) : `v1/index.Rmd` est **conforme** — aucun mécanisme de
   persistance ; les seules écritures disque sont les `downloadHandler` et la copie
   temporaire de `rapport.Rmd`.
 
 ## Workflow de développement
 
-Le développement se fait dans une **paire** de fichiers `_dev`, parallèle aux
-fichiers de production :
+> **Périmètre.** Ce workflow décrit la paire `_dev` de l'application
+> **flexdashboard**, qui vit dans **`v1/`** (version stable, gelée le temps du
+> chantier D). La nouvelle version **bslib** (`v2/`) suit un cycle analogue —
+> `app_dev.R` → `app.R`, promotion v06 — détaillé dans `PLAN.md`. Sous la
+> nouvelle arborescence, les archives sont placées dans **`archives/`**.
 
-| Production       | Développement      | Rôle                              |
-|------------------|--------------------|-----------------------------------|
-| `index.Rmd`      | `index_dev.Rmd`    | application Shiny flexdashboard   |
-| `rapport.Rmd`    | `rapport_dev.Rmd`  | gabarit du rapport PDF            |
-| `styles.css`     | `styles_dev.css`   | feuille de style personnalisée    |
+Le développement se fait dans une **paire** de fichiers `_dev`, parallèle aux
+fichiers de production (chemins relatifs à `v1/`) :
+
+| Production (`v1/`) | Développement (`v1/`) | Rôle                              |
+|--------------------|-----------------------|-----------------------------------|
+| `index.Rmd`        | `index_dev.Rmd`       | application Shiny flexdashboard   |
+| `rapport.Rmd`      | `rapport_dev.Rmd`     | gabarit du rapport PDF            |
+| `styles.css`       | `styles_dev.css`      | feuille de style personnalisée    |
 
 `index_dev.Rmd` est branché sur `rapport_dev.Rmd` via la constante `rapport_gabarit`
 (définie en tête du chunk setup) et sur `styles_dev.css` via le YAML
@@ -77,7 +85,7 @@ la mise à jour de la documentation correspondante :
 - `AGENTS.md` — structure du dépôt, workflow, formats Excel attendus, architecture
   des données.
 - `README.md` — description du projet, URL de production.
-- Page « Aide » de l'application (section `#Aide` dans `index.Rmd`/`index_dev.Rmd`)
+- Page « Aide » de l'application (section `#Aide` dans `v1/index.Rmd`/`v1/index_dev.Rmd`)
   — mode d'emploi utilisateur : fichiers attendus, explications des options
   (simplification des dépenses, exclusion des dépenses nulles, exercices à prendre
   en compte, exports SIFAC). Les listes de colonnes MAP/SIFAC y sont générées depuis
@@ -91,34 +99,34 @@ la mise à jour de la documentation correspondante :
 
 ## Structure du dépôt
 
-- `index.Rmd` — l'application en production (~2600 lignes : YAML flexdashboard +
-  chunks R de calcul + sections markdown). **Ne pas modifier directement pour les
-  nouvelles fonctionnalités** (voir workflow de développement).
-- `index_dev.Rmd` — copie de travail pour le développement des nouvelles
-  fonctionnalités/versions (à créer à partir de `index.Rmd` au début d'un cycle).
-  Organisé en zones marquées par des bannières de commentaires R
-  (« `# Titre ---…` », jusqu'à la 80e colonne) avec sommaire en tête du chunk
-  setup ; les sous-commentaires indentés dans les fonctions ne sont pas des
-  bannières.
-- `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées, accompagnées
-  de `rapport_vNN.Rmd` et `styles_vNN.css` (leurs versions archivées du gabarit
-  et du CSS) et **reroutées** vers celles-ci (`css: styles_vNN.css`,
-  `rapport_gabarit <- "rapport_vNN.Rmd"`) pour rester autoportantes.
-  **Ne pas modifier** (le reroutage se fait à la création de l'archive, voir
-  workflow).
-- `rapport.Rmd` — gabarit du rapport PDF (production), rendu par le
-  `downloadHandler` « Exporter en PDF » avec une liste de `params`. Nécessite LaTeX
-  (pdfLaTeX, format landscape).
-- `rapport_dev.Rmd` — copie de développement du gabarit PDF (voir workflow) ;
-  `index_dev.Rmd` y est branché via la constante `rapport_gabarit`.
-- `styles.css` — CSS personnalisé du dashboard (**production** ; le dev utilise
-  `styles_dev.css`, voir workflow) ; archivé en `styles_vNN.css` à chaque
-  promotion.
-- `styles_dev.css` — copie de développement de `styles.css` ; référencée par le
-  YAML de `index_dev.Rmd` (`css: styles_dev.css`) ; promue en `styles.css` à
-  chaque `vNN`.
-- `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées.
-- `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier).
+Le dépôt héberge **deux versions** de l'application (v1 stable, v2 en refonte)
+ainsi que les **archives**. Sur le serveur Shiny (analytics.huma-num.fr), chaque
+version vit dans son **sous-répertoire** ; la racine du dépôt est une **page
+d'accueil** statique (`index.html`) qui pointe vers les deux. C'est l'absence
+d'application à la racine qui permet à Shiny Server de servir chaque
+sous-répertoire indépendamment (un `app.R`/`index.Rmd` à la racine prendrait le
+pas sur les sous-répertoires).
+
+```
+tbb/
+├── index.html     ← page d'accueil : « Version stable » → v1/,
+│                    « Version de développement » → v2/
+├── v1/            ← version stable (flexdashboard)   → …/tbb/v1/
+├── v2/            ← version de développement (bslib) → …/tbb/v2/
+├── archives/      ← versions archivées               → …/tbb/archives/index_vNN.Rmd
+└── (docs, tests et ressources partagées à la racine)
+```
+
+### Racine (partagé entre les deux versions)
+
+- `index.html` — page d'accueil statique (routeur vers `v1/` et `v2/`). Une fois
+  la v2 finalisée, les libellés passent de « Version stable » / « Version de
+  développement » à « Version historique » / « Version moderne ».
+- `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées (lié
+  depuis la page Aide via **GitHub raw** — les liens sont absolus, le déplacement
+  des Rmd dans `v1/` ne les casse pas).
+- `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier, lié
+  depuis la page Aide via GitHub raw).
 - `exemples_donnees/` — jeux de données permettant de **tester l'application**
   (**ignorés par git**, présents localement) :
   - **PRINCESSE** : `metadonnees_PRINCESSE.xlsx`,
@@ -134,15 +142,66 @@ la mise à jour de la documentation correspondante :
   MAP/SIFAC + ventilation).
 - `tests/` — suite de tests **testthat** (chantier B.0) : caractérisation des
   fonctions pures de l'application. Lancer depuis la racine :
-  `Rscript tests/testthat.R`. Le harnais (`tests/testthat/helper-app.R`)
-  extrait les chunks R de `index_dev.Rmd` (à défaut `index.Rmd`) et les évalue
-  sans session Shiny ; les tests utilisant les jeux locaux `exemples_donnees/`
-  sont sautés si ceux-ci sont absents.
-- `manifest.json` — manifest rsconnect pour le déploiement (régénéré par
-  `rsconnect::writeManifest()`, ne pas éditer à la main).
-- `install_packages.R` — installation rapide des paquets R requis par
-  l'application (liste des dépendances directes ; voir `README.md`).
-- `tbb.Rproj` — projet RStudio. Pas de `app.R` (application mono-fichier Rmd).
+  `Rscript tests/testthat.R`. Le harnais (`tests/testthat/helper-app.R`) extrait
+  les chunks R de `v1/index_dev.Rmd` (à défaut `v1/index.Rmd`) et les évalue sans
+  session Shiny ; `d_exemples()` pointe vers `exemples_donnees/` **à la racine** ;
+  les tests utilisant les jeux locaux sont sautés si ceux-ci sont absents.
+- `install_packages.R` — installation rapide des paquets R requis (dépendances
+  directes ; voir `README.md`).
+- `README.md`, `AGENTS.md`, `PLAN.md`, `LICENSE`, `tbb.Rproj` — documentation et
+  projet RStudio.
+- `manifest.json` — manifest rsconnect. **Périmé** depuis la réorganisation (il
+  cible l'ancien `index.Rmd` à la racine) ; à régénérer pour `v2/app.R` à la
+  promotion v06 (déploiement Connect Cloud). Ne pas éditer à la main.
+
+### `v1/` — version stable (flexdashboard)
+
+L'application en production, en mono-fichier Rmd. Le couple `_dev` (voir le
+workflow de développement) vit ici.
+
+- `index.Rmd` — l'application en production (~2600 lignes : YAML flexdashboard +
+  chunks R de calcul + sections markdown). **Ne pas modifier directement pour les
+  nouvelles fonctionnalités** (voir workflow de développement).
+- `index_dev.Rmd` — copie de travail pour le développement des nouvelles
+  fonctionnalités/versions. Organisé en zones marquées par des bannières de
+  commentaires R (« `# Titre ---…` », jusqu'à la 80e colonne) avec sommaire en
+  tête du chunk setup ; les sous-commentaires indentés dans les fonctions ne sont
+  pas des bannières.
+- `rapport.Rmd` — gabarit du rapport PDF (production), rendu par le
+  `downloadHandler` « Exporter en PDF » avec une liste de `params`. Nécessite
+  LaTeX (pdfLaTeX, format landscape).
+- `rapport_dev.Rmd` — copie de développement du gabarit PDF ; `index_dev.Rmd` y
+  est branché via la constante `rapport_gabarit`.
+- `styles.css` — CSS personnalisé du dashboard (**production**) ; archivé en
+  `archives/styles_vNN.css` à chaque promotion.
+- `styles_dev.css` — copie de développement de `styles.css` ; référencée par le
+  YAML de `index_dev.Rmd` (`css: styles_dev.css`).
+
+### `v2/` — version de développement (bslib, chantier D)
+
+La nouvelle application, migrée de flexdashboard vers **Shiny bslib** (décisions
+consignées dans `PLAN.md`, chantier D).
+
+- `app_dev.R` — nouvelle application Shiny bslib **mono-fichier** (à créer en
+  D.0 ; promue en `app.R` à la v06). Thème aux couleurs Ceped, polices
+  auto-hébergées (RGPD), navbar + sidebar repliable + tiroir d'aide.
+- `fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
+  CDN/Google à l'exécution).
+- gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait
+  `rapport.Rmd`/LaTeX).
+
+### `archives/` — versions archivées
+
+- `index_v01.Rmd` … `index_v05.Rmd`, avec `rapport_vNN.Rmd` et `styles_vNN.css`.
+  Servies à `…/tbb/archives/index_vNN.Rmd`. **Ne pas modifier** (le reroutage se
+  fait à la création de l'archive, voir workflow).
+- ⚠️ **Dette connue** : les archives v01–v03 codent en dur `"rapport.Rmd"` (elles
+  n'ont jamais été reroutées vers `rapport_vNN.Rmd`, contrairement à v04/v05, et
+  `rapport_v03.Rmd` est orphelin). Depuis la réorganisation, `rapport.Rmd` vit
+  dans `v1/` : leur **export PDF** ne trouve plus le gabarit (fonction secondaire,
+  régression acceptée). La **consultation** des versions via URL est intacte. Un
+  reroutage (extraction de `rapport_v01`/`v02` de l'historique git) est à
+  prévoir si un jour nécessaire.
 
 ## Formats Excel attendus
 
@@ -232,8 +291,11 @@ Détails SIFAC, Aide.
 
 ## Lancement et déploiement
 
-- Lancer : ouvrir `index.Rmd` dans RStudio (`tbb.Rproj`) → "Run Document", ou
-  `rmarkdown::run("index.Rmd")`. Tester avec les fichiers de `exemples_donnees/`.
+- Lancer la **v1** (flexdashboard) : ouvrir `v1/index.Rmd` dans RStudio
+  (`tbb.Rproj`) → "Run Document", ou `rmarkdown::run("v1/index.Rmd")`. La **v2**
+  (bslib) se lancera via `shiny::runApp("v2")` une fois `v2/app_dev.R` créé (D.0 ;
+  port 7801 en local, à côté de la prod 7790 et du dev flexdashboard 7800). Tester
+  avec les fichiers de `exemples_donnees/`.
 - R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
   `install_packages.R`, voir `README.md`) : flexdashboard, tidyverse (dplyr,
   tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats), reactable, readODS,
@@ -242,16 +304,20 @@ Détails SIFAC, Aide.
   été remplacé par `reactable` (chantier C5) ; `plotly` a été retiré (chantier
   C6 — graphiques en ggplot statique, décision D5). Rapport PDF :
   LaTeX (pdfLaTeX, landscape) côté système.
-- Déploiement : rsconnect (manifest.json versionné). Voir README.md pour les URL
-  de production (analytics.huma-num.fr + miroir Posit Connect Cloud).
+- Déploiement : synchronisation **git** du dépôt vers le répertoire Shiny Server
+  (`…/Joseph.Larmarange/tbb/`). La racine (page d'accueil `index.html`) et les
+  sous-répertoires `v1/`, `v2/`, `archives/` sont servis à leurs URL
+  (analytics.huma-num.fr). Le miroir Posit Connect Cloud utilise rsconnect
+  (`manifest.json` — à régénérer pour `v2/app.R` à la promotion v06). Voir
+  README.md pour les URL de production.
 
 ## Pièges connus
 
-- ~~Le bloc `export_ventilation` dupliqué~~ — **corrigé** (`index_dev.Rmd`,
+- ~~Le bloc `export_ventilation` dupliqué~~ — **corrigé** (`v1/index_dev.Rmd`,
   chantier B.1/A18) : le doublon a été supprimé, la définition retenue suit le
   bouton « Exporter ventilation ».
 - ~~L'identifiant d'input `simplication_ae` (faute de frappe)~~ — **corrigé**
-  (`index_dev.Rmd`, chantier B.2/A23) : renommé `simplification_ae` (renommage
+  (`v1/index_dev.Rmd`, chantier B.2/A23) : renommé `simplification_ae` (renommage
   sûr, pas de bookmarking/Shiny Sessions).
 - Les lectures de `materialSwitch` utilisent désormais `isTRUE()` (chantier
   B.2/A24) — ne pas réintroduire de comparaisons `== "TRUE"`.
@@ -266,7 +332,7 @@ Détails SIFAC, Aide.
   `.chart-stage .shiny-bound-output { width/height: 100% !important }`
   (conçue pour les graphiques) les met en pleine largeur quand la sortie
   est dans un `.chart-stage` (pages Détails MAP/SIFAC — constaté en tests
-  post-C). Corrigé dans `styles.css` : `.chart-stage a.shiny-download-link
+  post-C). Corrigé dans `v1/styles.css` : `.chart-stage a.shiny-download-link
   { width/height: auto !important }`. Même leçon : une sortie placée
   **directement** dans une row (`data-orientation=rows`, sans
   level3/chart-wrapper — ex. « Détail des Dépenses ») est un élément flex
@@ -287,5 +353,5 @@ Détails SIFAC, Aide.
   `tags$button` + `onclick="Shiny.setInputValue(..., Math.random())"`.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
-- `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
+- `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
   déploiement) ; ne pas dépendre du répertoire courant.

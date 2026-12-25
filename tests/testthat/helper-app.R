@@ -1,7 +1,7 @@
 # B.0 — Harnais de tests : charge les fonctions de l'application
-# (index_dev.Rmd, à défaut index.Rmd) sans session Shiny.
+# (v1/index_dev.Rmd, à défaut v1/index.Rmd) sans session Shiny.
 #
-# L'application est un Rmd flexdashboard mono-fichier : les chunks R sont
+# L'application (v1) est un Rmd flexdashboard mono-fichier : les chunks R sont
 # extraits puis évalués dans l'ordre, dans un environnement dédié. Les chunks
 # nécessitant une session Shiny (UI, input$..., dataEditServer...) échouent
 # silencieusement et sont ignorés — seules les fonctions pures et leurs
@@ -11,32 +11,36 @@
 # (environnement « tbb_app » attaché au chemin de recherche).
 #
 # Usage :
-#   getOption("tbb_app_fichier")  -> chemin du fichier Rmd chargé
+#   getOption("tbb_app_fichier")  -> chemin du fichier Rmd chargé (v1/)
+#   getOption("tbb_racine")       -> racine du dépôt (où vivent exemples_donnees/)
 #   d_exemples()                  -> dossier des jeux de données locaux
 #                                    (exemples_donnees/, ignoré par git)
 
 local({
-  # localisation de la racine du projet
+  # localisation de la racine du projet (marqueur : v1/index_dev.Rmd ou
+  # v1/index.Rmd — l'ancienne version flexdashboard vit dans v1/)
   racine <- getwd()
   while (
-    !file.exists(file.path(racine, "index_dev.Rmd")) &&
-      !file.exists(file.path(racine, "index.Rmd")) &&
+    !file.exists(file.path(racine, "v1", "index_dev.Rmd")) &&
+      !file.exists(file.path(racine, "v1", "index.Rmd")) &&
       racine != dirname(racine)
   ) {
     racine <- dirname(racine)
   }
 
-  fichier_app <- if (file.exists(file.path(racine, "index_dev.Rmd"))) {
-    file.path(racine, "index_dev.Rmd")
+  fichier_app <- if (file.exists(file.path(racine, "v1", "index_dev.Rmd"))) {
+    file.path(racine, "v1", "index_dev.Rmd")
   } else {
-    file.path(racine, "index.Rmd")
+    file.path(racine, "v1", "index.Rmd")
   }
   options(tbb_app_fichier = normalizePath(fichier_app))
+  options(tbb_racine = normalizePath(racine))
 
   # jeux de données locaux (peuvent être absents : les tests concernés
-  # utilisent skip_if_not)
+  # utilisent skip_if_not) — ils vivent à la racine du dépôt, pas à côté de
+  # l'app (v1/)
   d_exemples_fonc <- function() {
-    file.path(dirname(getOption("tbb_app_fichier")), "exemples_donnees")
+    file.path(getOption("tbb_racine"), "exemples_donnees")
   }
   assign("d_exemples", d_exemples_fonc, envir = globalenv())
 

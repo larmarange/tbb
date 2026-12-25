@@ -2,15 +2,26 @@
 
 Outil de suivi des conventions de recherche de l'UMR 196 Ceped.
 
-URL : <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/>
+Le dépôt héberge **deux versions** de l'application, chacune servie par
+Shiny Server depuis son sous-répertoire (la racine est une page d'accueil) :
 
-Version de secours : <https://larmarange-tbb.share.connect.posit.cloud/>
+- **Page d'accueil** : <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/>
+- **Version stable** (v1, flexdashboard) :
+  <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/v1/>
+- **Version de développement** (v2, bslib — chantier D) :
+  <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/v2/>
+
+Version de secours (miroir Posit Connect Cloud) :
+<https://larmarange-tbb.share.connect.posit.cloud/>
 
 ## Dépendances
 
-Application **Shiny flexdashboard mono-fichier**, sans base de données : toutes
-les données proviennent de fichiers Excel chargés par l'utilisateur et ne sont
-**jamais conservées sur le serveur** (règle absolue — voir `AGENTS.md`).
+La **version stable (v1)** est une application **Shiny flexdashboard
+mono-fichier**, sans base de données : toutes les données proviennent de
+fichiers Excel chargés par l'utilisateur et ne sont **jamais conservées sur le
+serveur** (règle absolue — voir `AGENTS.md`). La **version de développement
+(v2)** migre vers une app Shiny **bslib** (chantier D) ; elle ajoutera `bslib`
+aux dépendances.
 
 **Packages R requis** (dépendances directes de la version de développement
 actuelle ; les dépendances transitives sont installées automatiquement) :

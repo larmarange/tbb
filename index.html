@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TBB — Tableau de Bord Budgétaire</title>
+  <style>
+    :root {
+      --turquoise: #3b9e95;
+      --petrole: #003d4c;
+      --creme: #f2eee7;
+      --charbon: #3d3935;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      background: var(--creme);
+      color: var(--charbon);
+      padding: 2rem 1rem;
+    }
+    .carte {
+      max-width: 46rem;
+      width: 100%;
+      text-align: center;
+    }
+    h1 {
+      color: var(--petrole);
+      font-size: 2rem;
+      margin: 0 0 0.25rem;
+      letter-spacing: 0.01em;
+    }
+    .sous-titre {
+      color: #6b6560;
+      margin: 0 0 2.5rem;
+      font-size: 1.05rem;
+    }
+    .choix {
+      display: flex;
+      gap: 1.25rem;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    a.version {
+      flex: 1 1 16rem;
+      max-width: 20rem;
+      display: block;
+      padding: 1.75rem 1.5rem;
+      border-radius: 12px;
+      text-decoration: none;
+      background: #ffffff;
+      border: 2px solid transparent;
+      box-shadow: 0 2px 10px rgba(0, 61, 76, 0.08);
+      transition: transform 0.12s ease, box-shadow 0.12s ease,
+                  border-color 0.12s ease;
+    }
+    a.version:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 18px rgba(0, 61, 76, 0.14);
+      border-color: var(--turquoise);
+    }
+    a.version .titre {
+      display: block;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--petrole);
+      margin-bottom: 0.4rem;
+    }
+    a.version .desc {
+      display: block;
+      font-size: 0.92rem;
+      color: #6b6560;
+      line-height: 1.4;
+    }
+    a.version .puce {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--turquoise);
+      margin-right: 0.5rem;
+      vertical-align: middle;
+    }
+    a.version.dev .puce { background: #ff8f00; }
+    .pied {
+      margin-top: 2.5rem;
+      font-size: 0.8rem;
+      color: #9a938c;
+    }
+  </style>
+</head>
+<body>
+  <main class="carte">
+    <h1>Tableau de Bord Budgétaire</h1>
+    <p class="sous-titre">Suivi des conventions de recherche</p>
+
+    <div class="choix">
+      <a class="version" href="v1/">
+        <span class="titre"><span class="puce"></span>Version stable</span>
+        <span class="desc">Version en production (flexdashboard).</span>
+      </a>
+      <a class="version dev" href="v2/">
+        <span class="titre"><span class="puce"></span>Version de développement</span>
+        <span class="desc">Nouvelle version en refonte (bslib).</span>
+      </a>
+    </div>
+
+    <p class="pied">UMR 196 — les données ne sont jamais conservées sur le serveur.</p>
+  </main>
+</body>
+</html>
