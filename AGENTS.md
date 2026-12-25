@@ -37,20 +37,28 @@ fichiers de production :
 |------------------|--------------------|-----------------------------------|
 | `index.Rmd`      | `index_dev.Rmd`    | application Shiny flexdashboard   |
 | `rapport.Rmd`    | `rapport_dev.Rmd`  | gabarit du rapport PDF            |
+| `styles.css`     | `styles_dev.css`   | feuille de style personnalisée    |
 
 `index_dev.Rmd` est branché sur `rapport_dev.Rmd` via la constante `rapport_gabarit`
-(définie en tête du chunk setup).
+(définie en tête du chunk setup) et sur `styles_dev.css` via le YAML
+(`css: styles_dev.css`).
 
-1. Créer `index_dev.Rmd` et `rapport_dev.Rmd` à partir des versions de production.
+1. Créer `index_dev.Rmd`, `rapport_dev.Rmd` et `styles_dev.css` à partir des
+   versions de production.
 2. Développer et tester dans les fichiers `_dev` (jeux de données de
    `exemples_donnees/`).
 3. Une fois les fonctionnalités stabilisées **et validées** :
    - archiver `index.Rmd` → `index_vNN.Rmd` **et** `rapport.Rmd` → `rapport_vNN.Rmd`
-     (**même numéro** `NN`, incrémental, ex. `v03`) ;
-   - promouvoir `index_dev.Rmd` → `index.Rmd` **et** `rapport_dev.Rmd` → `rapport.Rmd` ;
+     (**même numéro** `NN`, incrémental, ex. `v03`) — `styles.css` n'est pas
+     archivé (l'historique git fait foi) ;
+   - promouvoir `index_dev.Rmd` → `index.Rmd`, `rapport_dev.Rmd` → `rapport.Rmd`
+     **et** `styles_dev.css` → `styles.css` ;
    - **rebrancher** la constante `rapport_gabarit` de `index.Rmd` sur
      `"rapport.Rmd"` (elle pointait sur `"rapport_dev.Rmd"`, qui n'existe plus
-     après la promotion).
+     après la promotion) **et** le YAML de `index.Rmd` sur `css: styles.css`
+     (même raison : les références `_dev` n'ont plus d'objet après promotion) ;
+   - recréer le couple `_dev` (recopié des versions promues) pour le chantier
+     suivant.
 
 ## Documentation : maintenir à jour
 
@@ -90,7 +98,11 @@ la mise à jour de la documentation correspondante :
   (pdfLaTeX, format landscape).
 - `rapport_dev.Rmd` — copie de développement du gabarit PDF (voir workflow) ;
   `index_dev.Rmd` y est branché via la constante `rapport_gabarit`.
-- `styles.css` — CSS personnalisé du dashboard.
+- `styles.css` — CSS personnalisé du dashboard (**production** ; le dev utilise
+  `styles_dev.css`, voir workflow).
+- `styles_dev.css` — copie de développement de `styles.css` ; référencée par le
+  YAML de `index_dev.Rmd` (`css: styles_dev.css`) ; promue en `styles.css` à
+  chaque `vNN`.
 - `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées.
 - `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier).
 - `exemples_donnees/` — jeux de données permettant de **tester l'application**

@@ -223,7 +223,7 @@ esthétique, ergonomique et fluide.**
 
 | # | Point |
 |---|-------|
-| X1 | `.rsignore` pour le déploiement : exclure `index_v*.Rmd`, `index_dev.Rmd`, `exemples_donnees/`, `tests/`, `TBB_fiche_procedure.pdf`, `metadonnees_modele.xlsx` (ces deux derniers étant récupérés depuis GitHub raw par la page Aide) → bundle plus léger |
+| X1 | `.rsignore` pour le déploiement : exclure `index_v*.Rmd`, `index_dev.Rmd`, `rapport_dev.Rmd`, `styles_dev.css`, `exemples_donnees/`, `tests/`, `TBB_fiche_procedure.pdf`, `metadonnees_modele.xlsx` (ces deux derniers étant récupérés depuis GitHub raw par la page Aide) → bundle plus léger |
 | X2 | `renv.lock` pour la reproductibilité des paquets (aujourd'hui figés seulement par `manifest.json` au déploiement) — optionnel |
 | X3 | Enrichir `README.md` (description, comment lancer, renvoi vers la page Aide) — optionnel |
 | X4 | Corriger deux inexactitudes dans `AGENTS.md` (materialSwitch renvoie un logique ; renommer `simplication_ae` est sûr) — **fait en même temps que cet audit** |

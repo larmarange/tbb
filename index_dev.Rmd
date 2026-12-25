@@ -6,7 +6,7 @@ output:
     theme: 
       version: 4
       bootswatch: yeti
-    css: styles.css
+    css: styles_dev.css
 runtime: shiny
 ---
 
