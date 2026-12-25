@@ -186,6 +186,7 @@ esthétique, ergonomique et fluide.**
 | D8 | Page « Détails MAP » : cartes HTML lourdes ; le texte « Astuce : cliquez deux fois » camoufle un **bug de défilement** à corriger plutôt qu'à documenter |
 | D9 | Pas d'indicateur de chargement (calculs longs, génération du PDF) |
 | D10 | Bootstrap 4 / thème yeti : aspect daté, contrôle de mise en page limité, pas de mode sombre |
+| D12 | **Changement de viewport → rechargement complet de l'app** (constaté le 25/12/2026, vérification navigateur C5) : redimensionner la fenêtre ou changer d'écran recharge la page et **perd les fichiers chargés** (conséquence de la non-persistance — règle absolue — mais l'expérience utilisateur doit le savoir). Comportement flexdashboard : à anticiper en refonte (D6) — reprise d'état côté client, ou avertissement avant rechargement |
 
 ### D.3 Pistes et options (décisions D4-D7)
 
@@ -738,6 +739,16 @@ page courante du tableau paginé (pour l'intégralité des données → exports
 CSV/Excel/ODS) ; reactable envoie toutes les données en JSON (pagination
 client-side) mais ne rend que la page courante — le vrai goulot (rendu DOM de
 100 000 lignes) est corrigé.
+
+**Correctif layout (vérification navigateur, écran large)** : les boutons
+d'export et le reactable placés dans **deux sorties distinctes d'un même
+chunk** sont alignés **côte à côte** par flexdashboard (la section « Tableau »
+est un conteneur flex **row** `dashboard-row-flex`, `flex-direction: row`) :
+boutons comprimés à ~80 px et empilés verticalement, tableau (1 102 px)
+débordant du conteneur (827 px). **Correctif** : regrouper boutons + tableau
+dans **une seule sortie `renderUI`** (`tagList` : `tags$div` des boutons, puis
+reactable) pour les 4 tableaux → empilement pleine largeur quelle que soit la
+largeur de l'écran. (Piège consigné dans AGENTS.md « Pièges connus ».)
 
 #### C7 Caching — ❌ écarté tel quel (règle absolue), couvert par C4
 

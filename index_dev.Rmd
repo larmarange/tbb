@@ -2371,22 +2371,24 @@ tbl_depenses <- reactive({
     select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
 })
 
-# C5/D4 : boutons d'export (CSV / Excel / ODS + impression navigateur).
-renderUI({
-  if (is.null(tbl_depenses())) return(NULL)
-  boutons_export_std("depenses")
-})
-
-# C5/D4 : tableau (reactable, pagination native). Colonnes en gras et montants
-# en euros — mêmes mises en forme que l'ancien datatable_std + formatRound /
-# formatStyle (A21 : colonnes désignées par leur nom).
+# C5/D4 : boutons d'export (CSV / Excel / ODS + impression navigateur) AU-DESSUS
+# du tableau, dans UNE seule sortie renderUI. Deux sorties distinctes dans un
+# même chunk seraient alignées côte à côte par flexdashboard (la section
+# « Tableau » est une row flex : `dashboard-row-flex`, flex-direction: row) et
+# comprimeraient les boutons (~80 px) ; un seul tagList — boutons en bloc, puis
+# reactable — garantit le retour à la ligne quelle que soit la largeur.
 renderUI({
   tbl <- tbl_depenses()
   if (is.null(tbl)) return(NULL)
-  reactable_std(
-    tbl,
-    colonnes_euro = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
-    colonnes_grasses = c("Année", "Total")
+  tagList(
+    tags$div(style = "margin-bottom: 10px;", boutons_export_std("depenses")),
+    # Colonnes en gras et montants en euros — mêmes mises en forme que l'ancien
+    # datatable_std + formatRound / formatStyle (A21 : colonnes par leur nom).
+    reactable_std(
+      tbl,
+      colonnes_euro = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
+      colonnes_grasses = c("Année", "Total")
+    )
   )
 })
 
@@ -2905,21 +2907,21 @@ renderTable(
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l'exclusion des dépenses nulles (si activée).
 
 ```{r}
-# C5/D4 : boutons d'export + reactable (pagination native). Mêmes mises en
-# forme que l'ancien datatable_std + formatRound / formatStyle (A21).
-renderUI({
-  if (is.null(consommation_map())) return(NULL)
-  boutons_export_std("conso_map")
-})
-
+# C5/D4 : boutons d'export + reactable (pagination native) — DANS UNE seule
+# sortie renderUI (deux sorties d'un même chunk seraient alignées côte à côte
+# par flexdashboard et comprimeraient les boutons). Mêmes mises en forme que
+# l'ancien datatable_std + formatRound / formatStyle (A21).
 renderUI({
   tbl <- consommation_map()
   if (is.null(tbl)) return(NULL)
-  reactable_std(
-    tbl,
-    colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                      "Payé (CP consommés)", "Blocage de fond"),
-    colonnes_grasses = c("eOTP", "CFI", "Exercice", "Montant total")
+  tagList(
+    tags$div(style = "margin-bottom: 10px;", boutons_export_std("conso_map")),
+    reactable_std(
+      tbl,
+      colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                        "Payé (CP consommés)", "Blocage de fond"),
+      colonnes_grasses = c("eOTP", "CFI", "Exercice", "Montant total")
+    )
   )
 })
 
@@ -2935,21 +2937,21 @@ enregistrer_exports_tableau("conso_map", consommation_map)
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l'exclusion des dépenses nulles (si activée).
 
 ```{r}
-# C5/D4 : boutons d'export + reactable (pagination native). Mêmes mises en
-# forme que l'ancien datatable_std + formatRound / formatStyle (A21).
-renderUI({
-  if (is.null(synthese_map())) return(NULL)
-  boutons_export_std("synthese_map")
-})
-
+# C5/D4 : boutons d'export + reactable (pagination native) — DANS UNE seule
+# sortie renderUI (deux sorties d'un même chunk seraient alignées côte à côte
+# par flexdashboard et comprimeraient les boutons). Mêmes mises en forme que
+# l'ancien datatable_std + formatRound / formatStyle (A21).
 renderUI({
   tbl <- synthese_map()
   if (is.null(tbl)) return(NULL)
-  reactable_std(
-    tbl,
-    colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                      "Payé (CP consommés)", "Blocage de fond"),
-    colonnes_grasses = c("Référence", "Montant total")
+  tagList(
+    tags$div(style = "margin-bottom: 10px;", boutons_export_std("synthese_map")),
+    reactable_std(
+      tbl,
+      colonnes_euro = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                        "Payé (CP consommés)", "Blocage de fond"),
+      colonnes_grasses = c("Référence", "Montant total")
+    )
   )
 })
 
@@ -3103,17 +3105,17 @@ renderUI({
 Cette vue ne tient pas compte de la simplification des dépenses (si activée) ni de l’exclusion des dépenses nulles (si activée).
 
 ```{r}
-# C5/D4 : boutons d'export + reactable (pagination native). Aucun formatage
-# (comme l'ancien datatable_std, sans formatRound ni formatStyle).
-renderUI({
-  if (is.null(depenses_sifac())) return(NULL)
-  boutons_export_std("sifac")
-})
-
+# C5/D4 : boutons d'export + reactable (pagination native) — DANS UNE seule
+# sortie renderUI (deux sorties d'un même chunk seraient alignées côte à côte
+# par flexdashboard et comprimeraient les boutons). Aucun formatage (comme
+# l'ancien datatable_std, sans formatRound ni formatStyle).
 renderUI({
   tbl <- depenses_sifac()
   if (is.null(tbl)) return(NULL)
-  reactable_std(tbl)
+  tagList(
+    tags$div(style = "margin-bottom: 10px;", boutons_export_std("sifac")),
+    reactable_std(tbl)
+  )
 })
 
 enregistrer_exports_tableau("sifac", depenses_sifac)

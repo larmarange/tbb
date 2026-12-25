@@ -227,6 +227,12 @@ Détails SIFAC, Aide.
   sûr, pas de bookmarking/Shiny Sessions).
 - Les lectures de `materialSwitch` utilisent désormais `isTRUE()` (chantier
   B.2/A24) — ne pas réintroduire de comparaisons `== "TRUE"`.
+- **Deux outputs dans une même section flexdashboard = côte à côte** : les
+  outputs d'une même section `##` sont disposés dans un conteneur flex
+  **row** (`dashboard-row-flex`, `flex-direction: row`) — boutons + tableau
+  dans deux `renderUI` distincts → boutons comprimés (~80 px) et tableau qui
+  déborde (constaté en C5, écran large). Pour **empiler** verticalement,
+  regrouper dans **une seule sortie** (`renderUI` + `tagList`).
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
