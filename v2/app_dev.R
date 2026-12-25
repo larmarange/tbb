@@ -155,6 +155,86 @@ transformer_metas <- function(metas_long) {
   metas
 }
 
+# --- Import répartition budgétaire ------------------------------
+# Feuille « repartition » du fichier métadonnées (même fichier, donc même
+# détection Excel/ODS que les métadonnées). Colonnes : annee, type, montant.
+lecture_repartition <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+
+  repartition <- lire_feuille_donnees(fichier, "repartition",
+                                      skip_feuille_repartition)
+
+  cols_repartition <- c("annee", "type", "montant")
+  if (!all(cols_repartition %in% names(repartition)))
+    return(NULL)
+
+  repartition |>
+    dplyr::filter(!is.na(annee) & !is.na(type)) |>
+    tidyr::replace_na(list(montant = 0))
+}
+
+# --- Import données RH ------------------------------------------
+# Feuille « personnel » du fichier métadonnées. Colonnes requises : id,
+# annee, description, reserve, paye (« notes » optionnel). La colonne
+# éventuelle « total » (calculée dans le gabarit) est écartée.
+lecture_personnel <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+
+  personnel <- lire_feuille_donnees(fichier, "personnel",
+                                    skip_feuille_personnel)
+
+  cols_personnel <- c("id", "annee", "description", "reserve", "paye")
+  if (!all(cols_personnel %in% names(personnel)))
+    return(NULL)
+
+  if (!"notes" %in% names(personnel))
+    personnel$notes <- ""
+
+  personnel <- personnel |>
+    select(-any_of("total")) |>
+    dplyr::filter(!is.na(id)) |>
+    tidyr::replace_na(list(reserve = 0, paye = 0))
+
+  if (nrow(personnel) == 0)
+    return(tibble::tibble())
+
+  personnel
+}
+
+# --- Import autres dépenses -------------------------------------
+# Feuille « autres_depenses » du fichier métadonnées. Colonnes requises :
+# id, nature, annee, description, reserve, engage, paye, bloque
+# (« notes » optionnel). La colonne éventuelle « total » est écartée.
+lecture_autres_depenses <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+
+  autres_dep <- lire_feuille_donnees(fichier, "autres_depenses",
+                                     skip_feuille_autres_depenses)
+
+  if (is.null(autres_dep))
+    return(NULL)
+
+  cols_autres_dep <- c("id", "nature", "annee", "description",
+                       "reserve", "engage", "paye", "bloque")
+  if (!all(cols_autres_dep %in% names(autres_dep)))
+    return(NULL)
+
+  if (!"notes" %in% names(autres_dep))
+    autres_dep$notes <- ""
+
+  autres_dep <- autres_dep |>
+    select(-any_of("total")) |>
+    dplyr::filter(!is.na(id))
+
+  if (nrow(autres_dep) == 0)
+    return(tibble::tibble())
+
+  autres_dep
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses

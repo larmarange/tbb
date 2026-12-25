@@ -93,3 +93,101 @@ test_that("v2 lecture_metadonnees : import ODS (structure identique à l'Excel)"
   # Fichier invalide (mauvaise extension + feuille absente) -> NULL
   expect_null(env$lecture_metadonnees(list(datapath = tf, name = "x.xlsx")))
 })
+
+# --- E1.2 : répartition, personnel, autres dépenses -------------------------
+# Les trois chargeurs lisent des feuilles du MÊME fichier métadonnées ;
+# l'import ODS est assuré par le lecteur partagé lire_feuille_donnees()
+# (déjà éprouvé en E1.1 pour la feuille « metadonnees ») — pas de test ODS
+# dupliqué ici. Les colonnes numériques (montant, reserve, paye…) sont
+# testées sur données réelles ; les fichiers synthétiques ci-dessous
+# utilisent des colonnes caractère SANS NA dans les colonnes numériques
+# (replace_na y est alors un no-op — il échouerait en numeric vs character).
+
+test_that("v2 lecture_repartition : données réelles (dotation_ceped)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  r <- env$lecture_repartition(list(datapath = f))
+  expect_false(is.null(r))
+  expect_true(all(c("annee", "type", "montant") %in% names(r)))
+  expect_equal(nrow(r), 8L)
+  expect_false(anyNA(r$montant))                    # replace_na appliquée
+  expect_setequal(unique(r$type), "Fonctionnement")
+})
+
+test_that("v2 lecture_autres_depenses : données réelles (dotation_ceped)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  a <- env$lecture_autres_depenses(list(datapath = f))
+  expect_false(is.null(a))
+  cols <- c("id", "nature", "annee", "description",
+            "reserve", "engage", "paye", "bloque")
+  expect_true(all(cols %in% names(a)))
+  expect_false("total" %in% names(a))               # colonne total écartée
+  expect_true("notes" %in% names(a))                # notes présent (ou ajoutée)
+  expect_equal(nrow(a), 17L)                        # lignes à id non NA
+  expect_false(anyNA(a$id))
+})
+
+test_that("v2 lecture_personnel : données réelles → tibble vide (ids tous NA)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  p <- env$lecture_personnel(list(datapath = f))
+  # Les deux jeux d'exemple ont un personnel vide (tous ids NA) : le
+  # chargeur doit retourner un tibble vide (et non NULL).
+  expect_s3_class(p, "data.frame")
+  expect_equal(nrow(p), 0L)
+})
+
+test_that("v2 lecture_personnel : fichier synthétique — notes, total, filtrage", {
+  env <- tbb_v2_charger()
+  skip_if_not_installed("writexl")
+  # Feuille « personnel » : 6 lignes de remplissage (skip = 6), en-tête en
+  # ligne 7, puis données. Une ligne à id NA teste le filtrage ; la colonne
+  # « total » (absente des jeux réels après sélection) doit être écartée et
+  # « notes » (absente du fichier) ajoutée. reserve/paye sans NA → replace_na
+  # est un no-op (pas d'erreur numeric/character).
+  synth <- tibble::tibble(
+    a = c(rep("", 6), "id",          "p1", "p2",  NA),
+    b = c(rep("", 6), "annee",       "2026", "2026", "2026"),
+    c = c(rep("", 6), "description", "Chercheur A", "Chercheur B", "Orphelin"),
+    d = c(rep("", 6), "reserve",     "1000", "1500", "2000"),
+    e = c(rep("", 6), "paye",        "500",  "600",  "700"),
+    f = c(rep("", 6), "total",       "1500", "2100", "2700")
+  )
+  tf <- tempfile(fileext = ".xlsx")
+  writexl::write_xlsx(list(personnel = synth), tf)
+  p <- env$lecture_personnel(list(datapath = tf, name = "personnel.xlsx"))
+  expect_false(is.null(p))
+  expect_equal(nrow(p), 2L)                     # ligne id NA filtrée
+  expect_true("notes" %in% names(p))            # notes ajoutée (absente du fichier)
+  expect_false("total" %in% names(p))           # total écarté
+  expect_false(anyNA(p$id))
+})
+
+test_that("v2 lecture_* : fichier NULL -> NULL", {
+  env <- tbb_v2_charger()
+  expect_null(env$lecture_repartition(NULL))
+  expect_null(env$lecture_personnel(NULL))
+  expect_null(env$lecture_autres_depenses(NULL))
+})
+
+test_that("v2 lecture_* : feuille absente -> NULL", {
+  env <- tbb_v2_charger()
+  skip_if_not_installed("writexl")
+  # Fichier ne contenant qu'une feuille « metadonnees » : les trois
+  # chargeurs (feuille absente) doivent retourner NULL (lecture en erreur
+  # captée par lire_feuille_donnees, puis contrôle de colonnes).
+  met <- tibble::tibble(id = "nom", description = "X", valeur = "Y")
+  tf <- tempfile(fileext = ".xlsx")
+  writexl::write_xlsx(list(metadonnees = met), tf)
+  fich <- list(datapath = tf, name = "metadonnees.xlsx")
+  expect_null(env$lecture_repartition(fich))
+  expect_null(env$lecture_personnel(fich))
+  expect_null(env$lecture_autres_depenses(fich))
+})
