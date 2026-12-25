@@ -1028,7 +1028,7 @@ calcul_depenses_sifac <- function(dep) {
     mutate(id = paste0("sifac_", `Numéro de flux`)) |> 
     group_by(id) |> 
     summarise(
-      annee = year(min(`Date initiale de l'engagement`)),
+      annee = lubridate::year(min(`Date initiale de l'engagement`)),
       description = paste(
         resume_champ(`Nom du tiers`),
         resume_champ(`Libellé du flux`),

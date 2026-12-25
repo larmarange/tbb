@@ -428,7 +428,9 @@ Suite `testthat` de caractérisation des **fonctions pures** (décision D2) :
   appelle `year()` sans qualification ; lubridate n'est attaché que
   transitivement (via `tidyverse`) et `manifest.json` n'épingle ni l'un ni
   l'autre → ajouter `library(lubridate)` explicite (ou qualifier
-  `lubridate::year()`) en B.2.
+  `lubridate::year()`) en B.2. **✅ corrigé pendant le chantier C** :
+  `lubridate::year()` qualifié (seul appel lubridate non qualifié du
+  fichier, vérifié par recherche) ; suite testthat verte.
 - `total_*` et `proportion_consomme` sont des **reactives** (dépendances
   `input$`/autres reactives) : non testables hors session Shiny ; couverture
   indirecte via le pipeline `depenses()` et à reprendre en B.4 (graphe
