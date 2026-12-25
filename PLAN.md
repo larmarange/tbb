@@ -145,12 +145,12 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 
 | # | Hotspot | Localisation | Problème | Piste |
 |---|---------|--------------|----------|-------|
-| C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | Pagination/filtre, affectation par lot, debounce des notes, découplage notes/graphique (B.4) |
+| C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | ✅ décision **D7 prise** (filtrer + affectation par lot) — à implémenter ; découplage notes/graphique déjà fait (B.4) |
 | C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | ✅ traité (pré-calculs + `split()` + liste, ×7 — voir suivi C2) ; reste : détails à la demande (modale) → D |
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
 | C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | Vraie pagination ou traitement serveur ; envisager `reactable` (décision D4) |
-| C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ggplot statique là où l'interactivité n'apporte rien (décision D5) |
+| C6 | **Graphiques** | ~1781, 2294 | Conversion `ggplotly()` à chaque recalcul ; incohérence plotly (annuel) vs statique (ventilation) | ✅ décision **D5 prise** (ggplot statique par défaut, plotly si valeur ajoutée, info-bulles en €) — à implémenter |
 | C7 | **Caching** | — | Aucun `bindCache` sur les parsings coûteux | ❌ écarté tel quel : `bindCache` persisterait au-delà de la session (règle absolue) ; besoin couvert par C4 (cache de session), voir suivi C7 |
 | C8 | **Retour utilisateur** | — | Pas d'indicateur de chargement sur les calculs longs (Détails MAP, génération PDF) | Indicateurs « busy » (bslib ou shinycssloaders) |
 
@@ -254,14 +254,14 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D6 | Framework d'interface | **Progressif** — quick wins flexdashboard d'abord, puis **prototype bslib** à évaluer séparément |
 | D9 | Part consommée (A10/A31) | **Garde + alerte** — afficher « — » quand prévisionnel = 0 **et** alerter si une nature n'est pas prévisionnée |
 | D3 | Structure du fichier | **Option 1 seule** (tranché le 25/12/2026) — mono-lieu organisé (bannières + sommaire) ; **pas** d'extraction `R/*.R` : les archives `index_vNN.Rmd` doivent rester autoportantes (une Rmd seule ne suffirait plus à exécuter une ancienne version). Question performance tranchée au passage : aucune incidence (définitions parsées une fois au démarrage, ms ; exécution identique en mémoire) |
+| D5 | Moteur de graphiques | **ggplot statique par défaut** (tranché le 25/12/2026) — plotly conservé seulement quand l'interactivité ajoute de la valeur ; info-bulles en € (concerne C6) |
+| D7 | Saisie de la ventilation | **Filtrer + affectation par lot** (tranché le 25/12/2026) — filtre (année/nature/rubrique) pour réduire les inputs montés, affectation d'une rubrique à un lot ; Excel comme source de vérité (concerne C1) |
 
 ### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
 
 | # | Décision | Recommandation | Chantier |
 |---|----------|----------------|----------|
-| D4 | Moteur de tableaux | Hybride : `reactable` (grandes listes) + DT (exports requis) | D |
-| D5 | Moteur de graphiques | ggplot statique par défaut, plotly si valeur ajoutée ; info-bulles en € | D |
-| D7 | Saisie de la ventilation | Affectation filtrée/par lot ; Excel comme source de vérité | D / C1 |
+| D4 | Moteur de tableaux | Hybride : `reactable` (grandes listes) + DT (exports requis) — **question posée le 25/12/2026** : complexité de recoder les exports (excel/csv/pdf) et ajout d'un export ODS (enjeu LibreOffice de l'unité) — réponse apportée, décision en attente | D |
 | D8 | Déploiement (`.rsignore`) | Oui (X1) — avant prochain déploiement | X |
 | D11 | Redesign du rapport PDF | **Environnement noté le 25/12/2026** : le serveur de prod dispose de **Quarto** et de **Typst**. Le rapport actuel (`rapport.Rmd`) compile en LaTeX (pdfLaTeX, landscape) ; un chantier de redesign est à prévoir (évaluer la sortie Typst via Quarto/rmarkdown contre le LaTeX actuel) | D / ultérieur |
 
