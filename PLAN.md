@@ -970,11 +970,12 @@ Ajustements techniques : le harnais testthat (`helper-app.R`, `testthat.R`) cibl
 racine** ; **176 tests verts**. Documentation mise à jour dans le même commit
 (`AGENTS.md` structure/workflow/lancement, `README.md` URL, `install_packages.R`).
 
-**Dette connue** : les archives v01–v03 codent en dur `"rapport.Rmd"` (jamais
-reroutées vers `rapport_vNN.Rmd` ; `rapport_v03.Rmd` est orphelin). Depuis leur
-déplacement dans `archives/`, leur export PDF ne trouve plus le gabarit (désormais
-dans `v1/`) — fonction secondaire, régression acceptée ; la consultation via URL
-est intacte.
+**Dette des archives v01–v03 — corrigée dans la foulée (25/12/2026)** : ces
+archives pointaient en dur sur `"rapport.Rmd"` ; elles sont reroutées vers leur
+propre `rapport_vNN.Rmd` (`rapport_v01`/`v02` extraits de l'historique git —
+identiques à `rapport_v03.Rmd`, gabarit inchangé entre v01 et v03). Les **cinq**
+archives (v01–v05) sont désormais autoportantes : export PDF fonctionnel et
+consultation via URL intacts.
 
 `manifest.json` est périmé (cible l'ancien `index.Rmd` à la racine) ; à régénérer
 pour `v2/app.R` à la promotion v06.

@@ -192,16 +192,15 @@ consignées dans `PLAN.md`, chantier D).
 
 ### `archives/` — versions archivées
 
-- `index_v01.Rmd` … `index_v05.Rmd`, avec `rapport_vNN.Rmd` et `styles_vNN.css`.
-  Servies à `…/tbb/archives/index_vNN.Rmd`. **Ne pas modifier** (le reroutage se
-  fait à la création de l'archive, voir workflow).
-- ⚠️ **Dette connue** : les archives v01–v03 codent en dur `"rapport.Rmd"` (elles
-  n'ont jamais été reroutées vers `rapport_vNN.Rmd`, contrairement à v04/v05, et
-  `rapport_v03.Rmd` est orphelin). Depuis la réorganisation, `rapport.Rmd` vit
-  dans `v1/` : leur **export PDF** ne trouve plus le gabarit (fonction secondaire,
-  régression acceptée). La **consultation** des versions via URL est intacte. Un
-  reroutage (extraction de `rapport_v01`/`v02` de l'historique git) est à
-  prévoir si un jour nécessaire.
+- `index_v01.Rmd` … `index_v05.Rmd`, chacun avec son `rapport_vNN.Rmd` et son
+  `styles_vNN.css` (les **cinq** archives sont autoportantes). Servies à
+  `…/tbb/archives/index_vNN.Rmd`. **Ne pas modifier** (le reroutage se fait à la
+  création de l'archive, voir workflow).
+- **Reroutage v01–v03 complété (25/12/2026)** : ces archives pointaient en dur
+  sur `"rapport.Rmd"` (dans `v1/` depuis la réorganisation) ; elles sont
+  reroutées vers leur propre `rapport_vNN.Rmd` — `rapport_v01`/`v02` extraits de
+  l'historique git (identiques à `rapport_v03.Rmd`, le gabarit n'ayant pas changé
+  entre v01 et v03), `rapport_v03` existant déjà. Leur export PDF refunctionne.
 
 ## Formats Excel attendus
 
