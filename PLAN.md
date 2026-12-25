@@ -146,7 +146,7 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 | # | Hotspot | Localisation | Problème | Piste |
 |---|---------|--------------|----------|-------|
 | C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | Pagination/filtre, affectation par lot, debounce des notes, découplage notes/graphique (B.4) |
-| C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | `split()` une fois, construction par liste + `paste`, pré-calcul des consumptions par id ; détails à la demande (modale) |
+| C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | ✅ traité (pré-calculs + `split()` + liste, ×7 — voir suivi C2) ; reste : détails à la demande (modale) → D |
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
 | C5 | **Tableaux DT** | 4 `renderDataTable` | `pageLength = 100000` : toutes les lignes envoyées au navigateur | Vraie pagination ou traitement serveur ; envisager `reactable` (décision D4) |
@@ -263,6 +263,7 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D5 | Moteur de graphiques | ggplot statique par défaut, plotly si valeur ajoutée ; info-bulles en € | D |
 | D7 | Saisie de la ventilation | Affectation filtrée/par lot ; Excel comme source de vérité | D / C1 |
 | D8 | Déploiement (`.rsignore`) | Oui (X1) — avant prochain déploiement | X |
+| D11 | Redesign du rapport PDF | **Environnement noté le 25/12/2026** : le serveur de prod dispose de **Quarto** et de **Typst**. Le rapport actuel (`rapport.Rmd`) compile en LaTeX (pdfLaTeX, landscape) ; un chantier de redesign est à prévoir (évaluer la sortie Typst via Quarto/rmarkdown contre le LaTeX actuel) | D / ultérieur |
 
 ### ✅ Mineurs / déjà traités
 
@@ -599,6 +600,41 @@ Vérifications : 45 chunks parsés, suite testthat **140 tests au vert**,
 équivalence ventilation simulée (2 scénarios).
 
 ### Chantier C — en cours (performance)
+
+#### C2 Page Détails MAP (boucle par dépense) — ✅ traité le 25/12/2026
+
+Profilage d'abord (le conseil de l'audit) : **27,569 s par rendu** sur le pire
+cas (dotation f1, 213 dépenses), dont **~19 s pour `calcul_consommation_map()`
+appelé par dépense** (~90 ms chacun — le vrai hotspot, bien plus que les
+`kable`), 0,65 s pour les filtres O(n²), le reste en construction HTML.
+
+Corrections (sortie **strictement identique**, voir vérifications) :
+
+- **Pré-calcul de la consommation** pour toutes les dépenses en un seul
+  pipeline groupé par `(id, eOTP, CFI, nature, exercice)` — la partition par
+  id donne le même résultat que le calcul par dépense (mêmes sommes par
+  cellule) ; `label_euro` appliqué une fois pour toute la table.
+- **`split()` une seule fois** de `details`, `dep` et de la consommation
+  pré-calculée (fin des filtres O(n²) et des ~90 ms × n).
+- **Construction du HTML par liste** puis jointure `paste(collapse = " ")` —
+  reproduit exactement la concaténation de `HTML(vecteur)` dans le pipeline
+  Shiny (`processDeps` → `tagify` → `doRenderTags` insert un « » entre les
+  éléments ; vérifié via le pipeline réel, y compris l'élément initial `""`
+  qui produisait l'espace de tête).
+- Les `kable`/`kable_styling` par dépense sont **conservés** : leur sortie
+  (formatage numérique par colonne, NA, échappement) est difficile à
+  reproduire au bit près — le coût restant (~2 s) relève du « détails à la
+  demande » (modale), reporté au chantier D (changement visible).
+- Les autres `rowwise()`/boucles de `calcul_depenses_map()` (tables
+  agrégées) et la logique `statut`/`simplification` sont inchangés.
+
+**Résultat : 27,569 s → 4,033 s (×7)**, sortie identique.
+
+Vérifications : identité **octet par octet** de la sortie finale (via le
+pipeline `tagify` → `doRenderTags`) sur 12 scénarios = 3 jeux réels
+(dotation f1, PRINCESSE, fusion dotation) × 2 options (dépenses nulles,
+simplification AE) — tout identique (jusqu'à 2,1 Mo de HTML) ; 45 chunks
+parsés ; suite testthat 140 tests au vert.
 
 #### C3 Parsing MAP (vectorisation) — ✅ traité le 25/12/2026
 

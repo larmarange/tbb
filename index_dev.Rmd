@@ -2867,12 +2867,44 @@ renderUI({
     levels = c("deplacement", "commande", "facture", "autre"),
     labels = c("Déplacement", "Commande", "Facture", "Non identifiée")
   )
-  res <- ""
+  # C2 : pré-calculs vectorisés — la boucle ne rescanne plus toute la table
+  # par dépense (filtres O(n²)) et ne rappelle plus calcul_consommation_map()
+  # par dépense (~90 ms chacun, hotspot mesuré). La consommation est
+  # calculée une seule fois pour toutes les dépenses : la partition par
+  # (id, eOTP, CFI, nature, exercice) donne le même résultat que le calcul
+  # par dépense (mêmes sommes par cellule) ; les sous-tables sont obtenues
+  # par split() (une seule fois).
+  details_par_id <- split(details, details$id)
+  dep_par_id <- split(dep, dep$id)
+  
+  conso_tout <- details |> 
+    group_by(id, `eOTP : Code`, `CF - Code`, `Nature de dépenses`, Exercice) |> 
+    summarise(
+      `Solde réservations` = sum(`Solde réservations`),
+      `Engagé (AE consommés)` = sum(`AE consommés`),
+      `Payé (CP consommés)` = sum(`CP consommés`),
+      `Blocage de fond` = sum(`Blocage de fond`)
+    ) |> 
+    rename(eOTP = `eOTP : Code`, CFI = `CF - Code`) |> 
+    ungroup() |> 
+    arrange(id, Exercice) |> 
+    mutate(
+      Exercice = as.character(Exercice),
+      `Montant total` = `Solde réservations` + `Engagé (AE consommés)`
+    ) |> 
+    relocate(`Montant total`, .after = Exercice) |> 
+    mutate(across(where(is.numeric), label_euro))
+  conso_par_id <- split(conso_tout, conso_tout$id)
+  
+  # Construction du HTML par liste, puis jointure avec « » — la même
+  # concaténation que HTML(vecteur) dans le pipeline Shiny (vérifié
+  # identique octet pour octet), y compris l'élément initial « » qui
+  # produisait l'espace de tête.
+  res <- list("")
   
   for (i in dep$id) {
-    res <- c(res, "<div class='une_depense'>")
-    details_one <- details |> dplyr::filter(id == i)
-    dep_one <- dep |> dplyr::filter(id == i)
+    details_one <- details_par_id[[i]]
+    dep_one <- dep_par_id[[i]]
     type_depense <- details_one$type_depense[1]
     reserve <- dep_one$reserve
     engage <- dep_one$engage
@@ -2910,39 +2942,35 @@ renderUI({
       paye <- simplifie$paye
     }
     
-    res <- c(
-      res, 
+    tbl_conso <- conso_par_id[[i]] |> 
+      select(-id) |> 
+      knitr::kable(format = "html", align = "lllcrrrrrr") |>
+      kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+    
+    tbl_details <- details_one |> 
+      knitr::kable(format = "html") |>
+      kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+    
+    frag <- list(
+      "<div class='une_depense'>",
       "<p><strong>" %p% type_depense %p% " n°" %p% str_sub(i, 6) %p% 
         " · Montant total : " %p% label_euro(montant_total) %p% " · " %p% statut %p% "</strong><br />",
       "<em>" %p% dep_one$description[1] %p% "</em><br />", 
       label_euro_gras(reserve, "Réservé&nbsp;: ") %p% " · " %p% label_euro_gras(engage, "Engagé (non payé)&nbsp;: "),
       " · " %p% label_euro_gras(paye, "Payé&nbsp;: ") %p% " · " %p% label_euro_gras(bloque, "Bloqué&nbsp;: "),
-      "</p>"
-    )
-    
-    tbl_conso <- details_one |> 
-      calcul_consommation_map() |> 
-      mutate(across(where(is.numeric), label_euro)) |> 
-      knitr::kable(format = "html", align = "lllcrrrrrr") |>
-      kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
-    res <- c(res, tbl_conso)
-    
-    tbl_details <- details_one |> 
-      knitr::kable(format = "html") |>
-      kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
-    res <- c(
-      res,
+      "</p>",
+      as.character(tbl_conso),
       "<button onclick='$(\"#details_" %p% i %p% "\").toggle(\"fade\");' class='btn btn-secondary btn-sm'>afficher / masquer détails</button>",
       "<div class='une_depense_details' id='details_" %p% i %p% "'>",
-      tbl_details,
+      as.character(tbl_details),
+      "</div>",
       "</div>"
     )
-
-    res <- c(res, "</div>")
+    res[(length(res) + 1L):(length(res) + length(frag))] <- frag
   }
   
   
-  HTML(res)
+  HTML(paste(unlist(res, use.names = FALSE), collapse = " "))
 })
 ```
 
