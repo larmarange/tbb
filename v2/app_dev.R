@@ -285,9 +285,10 @@ ui <- tagList(
     theme          = theme_tbb,
     title          = tags$span(
       class = "marque-tbb",
-      # Logo TBB — monogramme (piste 1 retenue, arbitrage du 25/12/2026) :
-      # carré pétrole, sigle crème, filet turquoise (v2/www/brand/logo.svg)
-      tags$img(src = "brand/logo.svg", class = "marque-logo", alt = "TBB"),
+      # Logo TBB — variante navbar (carré crème, sigle pétrole) : le carré
+      # pétrole du monogramme canonique se fondrait dans la navbar pétrole.
+      # Canonique (carré pétrole) : v2/www/brand/logo.svg + favicon.svg.
+      tags$img(src = "brand/logo-navbar.svg", class = "marque-logo", alt = "TBB"),
       tags$span(class = "marque-nom", "Tableau de Bord Budgétaire")
     ),
     window_title   = "TBB — Tableau de Bord Budgétaire",

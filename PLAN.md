@@ -260,7 +260,7 @@ gelée comme version stable). Feuille de décisions complète.
 | Dépôt | **Dépôt unique `tbb`** (pas de `tbb2`) : documentation, tests et code serveur partagés. |
 | Cohabitation Shiny Server | **Sous-répertoires** : `v1/` (stable), `v2/` (dev), `archives/` + `index.html` à la racine (page d'accueil avec boutons « Version stable » / « Version de développement », renommés « Version historique » / « Version moderne » après finalisation). **Pas d'app à la racine** → chaque sous-répertoire est servi à son URL (`…/tbb/v1/`, `…/tbb/v2/`, `…/tbb/archives/index_vNN.Rmd`). |
 | Test local | v2 sur le **port 7801** (à côté de la prod 7790 et du dev flexdashboard 7800). Promotion **v06** seulement en équivalence fonctionnelle. |
-| Logo Ceped | **Aucun** dans l'app (le TBB sert d'autres unités). Logo **TBB neutre** : **piste 1 — monogramme retenue** (arbitrage utilisateur du 25/12/2026) : carré arrondi pétrole, sigle crème, filet turquoise ; `v2/www/brand/logo.svg` + favicon assorti ; emblème provisoire remplacé dans la navbar. |
+| Logo Ceped | **Aucun** dans l'app (le TBB sert d'autres unités). Logo **TBB neutre** : **piste 1 — monogramme retenue** (arbitrage utilisateur du 25/12/2026) : carré arrondi pétrole, sigle crème, filet turquoise ; `v2/www/brand/logo.svg` + favicon assorti. **Variante navbar crème** (`logo-navbar.svg` : carré crème, sigle pétrole) — le carré pétrole se fondant dans la navbar pétrole (arbitrage du 26/12/2026). |
 
 **Thème et palette (deux palettes distinctes)**
 
