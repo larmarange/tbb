@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Favicon provisoire TBB (socle D.0) — logo définitif à trancher -->
+  <rect width="64" height="64" rx="14" fill="#3b9e95"/>
+  <text x="32" y="43" font-family="Helvetica, Arial, sans-serif"
+        font-size="27" font-weight="700" fill="#ffffff"
+        text-anchor="middle">TBB</text>
+</svg>

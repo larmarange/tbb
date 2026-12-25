@@ -3,22 +3,24 @@
 #
 # Usage : Rscript install_packages.R   (depuis la racine du dépôt)
 #
-# Liste des dépendances directes de la version stable actuelle (v1 :
-# v1/index_dev.Rmd / v1/rapport_dev.Rmd). Les dépendances transitives — dplyr,
+# Liste des dépendances directes (v1 : v1/index_dev.Rmd / v1/rapport_dev.Rmd ;
+# v2 : v2/app_dev.R — framework bslib). Les dépendances transitives — dplyr,
 # tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats (via tidyverse) ;
-# htmltools, jsonlite, … (via shiny / flexdashboard) — sont installées
+# htmltools, jsonlite, … (via shiny / flexdashboard / bslib) — sont installées
 # automatiquement par R.
 #
 # Note système : le rapport PDF (v1/rapport.Rmd) nécessite en plus LaTeX
-# (pdfLaTeX, format landscape).
+# (pdfLaTeX, format landscape). Le gabarit v2 (Quarto/Typst, E5) nécessitera
+# quarto + typst.
 
 paquets <- c(
-  "flexdashboard", # framework du tableau de bord
+  "flexdashboard", # framework du tableau de bord (v1)
+  "bslib",         # framework de l'interface v2 (chantier D — Bootstrap 5)
   "tidyverse",     # manipulation de données et graphiques
   "reactable",     # tableaux interactifs (C5/D4 — remplace DT)
   "readODS",       # export des tableaux au format ODS / LibreOffice (C5/D4)
   "shiny",         # framework applicatif
-  "shinyWidgets",  # widgets d'interface (materialSwitch, …)
+  "shinyWidgets",  # widgets d'interface (materialSwitch, …) — v1
   "kableExtra",    # tableaux HTML (rapport PDF, Détails MAP)
   "DataEditR",     # saisie de la configuration de la ventilation
   "readxl",        # lecture des fichiers Excel

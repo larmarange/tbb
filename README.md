@@ -20,13 +20,13 @@ La **version stable (v1)** est une application **Shiny flexdashboard
 mono-fichier**, sans base de données : toutes les données proviennent de
 fichiers Excel chargés par l'utilisateur et ne sont **jamais conservées sur le
 serveur** (règle absolue — voir `AGENTS.md`). La **version de développement
-(v2)** migre vers une app Shiny **bslib** (chantier D) ; elle ajoutera `bslib`
-aux dépendances.
+(v2)** migre vers une app Shiny **bslib** (chantier D) ; son socle
+(`v2/app_dev.R`) ajoute `bslib` aux dépendances.
 
-**Packages R requis** (dépendances directes de la version de développement
-actuelle ; les dépendances transitives sont installées automatiquement) :
+**Packages R requis** (dépendances directes ; les dépendances transitives
+sont installées automatiquement) :
 
-`flexdashboard`, `tidyverse`, `reactable`, `readODS`, `shiny`,
+`flexdashboard`, `bslib`, `tidyverse`, `reactable`, `readODS`, `shiny`,
 `shinyWidgets`, `kableExtra`, `DataEditR`, `readxl`, `writexl`, `lubridate`,
 `scales`, `knitr`, `rmarkdown`
 

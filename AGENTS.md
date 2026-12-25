@@ -183,9 +183,13 @@ workflow de développement) vit ici.
 La nouvelle application, migrée de flexdashboard vers **Shiny bslib** (décisions
 consignées dans `PLAN.md`, chantier D).
 
-- `app_dev.R` — nouvelle application Shiny bslib **mono-fichier** (à créer en
-  D.0 ; promue en `app.R` à la v06). Thème aux couleurs Ceped, polices
-  auto-hébergées (RGPD), navbar + sidebar repliable + tiroir d'aide.
+- `app_dev.R` — application Shiny bslib du socle D.0 (promue en `app.R` à la
+  v06) : thème aux couleurs Ceped, polices auto-hébergées (RGPD), navbar +
+  sidebar repliable + tiroir d'aide. **Découpage en plusieurs fichiers .R
+  possible si pertinent** (modules, `R/`) — la contrainte « mono-fichier »
+  héritée de flexdashboard ne s'applique plus à la v2 (décision du
+  25/12/2026 ; PLAN.md D.5). Une future version majeure irait dans un
+  sous-répertoire `v3/` (convention analogue).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
 - gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait
@@ -287,7 +291,9 @@ Détails SIFAC, Aide.
 - **Packages additionnels** : leur utilisation est possible, mais **doit être
   confirmée avec l'utilisateur avant** (règle posée le 25/12/2026). Déjà
   confirmés via la décision D4 et **implémentés au chantier C5** : `reactable`
-  (tableaux) et `readODS` (export ODS) — `DT` a été retiré. Toute
+  (tableaux) et `readODS` (export ODS) — `DT` a été retiré. `bslib` est confirmé
+  pour la **v2** (choix du framework, chantier D ; `shinyWidgets`/`materialSwitch`
+  restent côté v1, la v2 utilisant `input_switch()` natif bslib). Toute
   évolution de la liste de dépendances met à jour `README.md`, cette section
   et `install_packages.R` **dans le même commit**.
 - Les `input$...` de `materialSwitch` renvoient un **logique** (`TRUE`/`FALSE`, via
@@ -299,17 +305,18 @@ Détails SIFAC, Aide.
 
 - Lancer la **v1** (flexdashboard) : ouvrir `v1/index.Rmd` dans RStudio
   (`tbb.Rproj`) → "Run Document", ou `rmarkdown::run("v1/index.Rmd")`. La **v2**
-  (bslib) se lancera via `shiny::runApp("v2")` une fois `v2/app_dev.R` créé (D.0 ;
-  port 7801 en local, à côté de la prod 7790 et du dev flexdashboard 7800). Tester
-  avec les fichiers de `exemples_donnees/`.
+  (bslib) se lance via `shiny::runApp("v2", port = 7801)` — socle D.0 créé
+  (`v2/app_dev.R`) ; port 7801 en local, à côté de la prod 7790 et du dev
+  flexdashboard 7800. Tester avec les fichiers de `exemples_donnees/`.
 - R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
-  `install_packages.R`, voir `README.md`) : flexdashboard, tidyverse (dplyr,
-  tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats), reactable, readODS,
-  shiny, shinyWidgets, kableExtra, DataEditR, readxl, writexl, lubridate,
-  scales, knitr, rmarkdown. `shinyjs` a été retiré (chantier B.1 — v04) ; `DT` a
-  été remplacé par `reactable` (chantier C5) ; `plotly` a été retiré (chantier
-  C6 — graphiques en ggplot statique, décision D5). Rapport PDF :
-  LaTeX (pdfLaTeX, landscape) côté système.
+  `install_packages.R`, voir `README.md`) : flexdashboard, **bslib** (v2,
+  chantier D), tidyverse (dplyr, tibble, tidyr, stringr, stringi, purrr,
+  ggplot2, forcats), reactable, readODS, shiny, shinyWidgets, kableExtra,
+  DataEditR, readxl, writexl, lubridate, scales, knitr, rmarkdown.
+  `shinyjs` a été retiré (chantier B.1 — v04) ; `DT` a été remplacé par
+  `reactable` (chantier C5) ; `plotly` a été retiré (chantier C6 — graphiques
+  en ggplot statique, décision D5). Rapport PDF : LaTeX (pdfLaTeX, landscape)
+  côté système ; le gabarit v2 (Quarto/Typst, E5) nécessitera quarto + typst.
 - Déploiement : synchronisation **git** du dépôt vers le répertoire Shiny Server
   (`…/Joseph.Larmarange/tbb/`). La racine (page d'accueil `index.html`) et les
   sous-répertoires `v1/`, `v2/`, `archives/` sont servis à leurs URL
