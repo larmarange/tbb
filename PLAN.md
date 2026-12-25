@@ -252,6 +252,7 @@ gelée comme version stable). Feuille de décisions complète.
 | Fichiers MAP/SIFAC | **Chips ajoutables/retraitables** (charger un fichier à la fois, retirer un fichier, statut par fichier) en remplacement du champ `multiple=TRUE` unique ; **un fichier invalide n'exclut que lui-même** (assouplit la règle C4 « un fichier invalide invalide tout »). |
 | Tableaux | Badges d'état + **barres de progression « % consommé »** + filets colorés par groupe ; **2 à 3 variantes de rendu** prototypées au test pour choix de l'utilisateur. |
 | Édition des rubriques (ventilation) | Reportée à la discussion **E4** ; alternative à DataEditR = **rhandsontable** (déjà dans l'arbre de dépendances via DataEditR Imports) ou interface de formulaire guidé. |
+| **Confidentialité** | La règle absolue (« aucune donnée conservée sur le serveur ») doit être **visible dans la v2** : rappel proéminent (icône cadenas + phrase) — ex. badge dans la sidebar et/ou mention sur Accueil et en pied de page de l'app. Déjà mis en évidence sur la page d'accueil `index.html` (bandeau). |
 
 **Rapport PDF (D11)**
 
