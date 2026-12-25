@@ -228,7 +228,7 @@ esthétique, ergonomique et fluide.**
 | X4 | Corriger deux inexactitudes dans `AGENTS.md` (materialSwitch renvoie un logique ; renommer `simplication_ae` est sûr) — **fait en même temps que cet audit** |
 | X5 | Régénérer `manifest.json` via `rsconnect::writeManifest()` avant chaque déploiement |
 
-## Ordre d'exécution proposé
+## Ordre d'exécution (acté — décision D1)
 
 1. **A — Correctifs de bugs** (rapide, forte valeur) : A1-A6 d'abord, puis
    A7-A17. Dans `index_dev.Rmd`, testé avec `exemples_donnees/`.
@@ -243,17 +243,29 @@ esthétique, ergonomique et fluide.**
 Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 (AGENTS.md + page Aide si le comportement change).
 
-## Décisions à prendre ensemble
+## Décisions
 
-| # | Décision | Recommandation |
-|---|----------|----------------|
-| D1 | Ordre des chantiers | A → B.0 → B → C (fondus dans B/D) → D ; X réparti |
-| D2 | Tests avant refactoring ? | **Oui** (testthat minimal sur fonctions pures) |
-| D3 | Structure du fichier | Progressive : sections organisées, puis extraction `R/*.R` ; `app.R` seulement si D6c retenu |
-| D4 | Moteur de tableaux | Hybride : `reactable` pour les grandes listes, DT là où l'export est requis (à discuter) |
-| D5 | Moteur de graphiques | ggplot statique par défaut, plotly seulement si valeur ajoutée ; info-bulles en € partout |
-| D6 | Framework d'interface | Progressive : quick wins flexdashboard, puis **prototype bslib** à évaluer |
-| D7 | Saisie de la ventilation | Repenser vers affectation filtrée/par lot ; Excel comme source de vérité |
-| D8 | Déploiement (.rsignore) | **Oui** (X1) |
-| D9 | Part consommée sans prévisionnel (A10/A31) | **Confirmé** (données d'exemple) : libellés déjà alignés, il manque une **garde division par zéro** (afficher « — »). À trancher : simple garde, ou garde + alerte « nature non prévisionnée » |
-| D10 | Corrections AGENTS.md | **Oui** (X4) |
+### ✅ Pris le 25 décembre 2026
+
+| # | Décision | Choix retenu |
+|---|----------|--------------|
+| D1 | Ordre des chantiers | **A → B.0 → B → C → D** ; X réparti (perf C fondue dans B/D) |
+| D2 | Tests avant refactoring | **Oui** — testthat minimal sur les fonctions pures (étape B.0) |
+| D6 | Framework d'interface | **Progressif** — quick wins flexdashboard d'abord, puis **prototype bslib** à évaluer séparément |
+| D9 | Part consommée (A10/A31) | **Garde + alerte** — afficher « — » quand prévisionnel = 0 **et** alerter si une nature n'est pas prévisionnée |
+
+### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
+
+| # | Décision | Recommandation | Chantier |
+|---|----------|----------------|----------|
+| D3 | Structure du fichier | Sections organisées, puis extraction `R/*.R` ; `app.R` seulement si migration D6 | B |
+| D4 | Moteur de tableaux | Hybride : `reactable` (grandes listes) + DT (exports requis) | D |
+| D5 | Moteur de graphiques | ggplot statique par défaut, plotly si valeur ajoutée ; info-bulles en € | D |
+| D7 | Saisie de la ventilation | Affectation filtrée/par lot ; Excel comme source de vérité | D / C1 |
+| D8 | Déploiement (`.rsignore`) | Oui (X1) — avant prochain déploiement | X |
+
+### ✅ Mineurs / déjà traités
+
+| # | Décision | Statut |
+|---|----------|--------|
+| D10 | Corrections `AGENTS.md` | **Fait** (commit `3cd6bbe`) |
