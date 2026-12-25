@@ -38,6 +38,31 @@ rapport_gabarit <- "rapport_dev.Rmd"
     else b
 }
 
+# B.2 : opérateurs définis en un seul lieu (avant : %p% au milieu des
+# helpers MAP, %add% défini localement dans un renderUI).
+# %p%   : concaténation lisible de paste0, pour les textes UI ;
+# %add% : ajout d'un élément à une liste (construction de HTML fragmenté).
+`%p%` <- function(x, y) paste0(x, y)
+`%add%` <- function(x, y) append(x, list(y))
+
+# B.2 : constantes de couleurs — valeurs auparavant codées en dur et
+# répétées à plusieurs endroits.
+
+# Échelle des graphiques de consommation : mêmes 5 niveaux dans « Consommation
+# par année » et « Consommation par rubrique » (ordre des levels des facteurs
+# prévisionnel, bloqué, réservé, engagé (non payé), payé).
+echelle_conso <- c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566")
+
+# Couleurs sémantiques (value boxes et boîte « Consommation du budget »).
+couleurs_tbb <- list(
+  disponible = "#44AA99",
+  reserve = "#DDCC77",
+  engage = "#EE99AA",
+  paye = "#BB5566",
+  bloque = "#DDDDDD",
+  inconnu = "#AAAAAA"
+)
+
 label_euro_base <- scales::label_dollar(
   accuracy = .01,
   prefix = "",
@@ -173,6 +198,15 @@ format_date_fr <- function(x, abbrevie = FALSE) {
 
 # Import métadonnées ----------
 
+# B.2 : offsets skip des feuilles du fichier de métadonnées (gabarit
+# metadonnees_modele.xlsx). Point fragile (cf. AGENTS.md) : modifier
+# l'en-tête d'une feuille du gabarit oblige à mettre à jour la constante
+# correspondante.
+skip_feuille_metadonnees <- 2
+skip_feuille_repartition <- 2
+skip_feuille_personnel <- 6
+skip_feuille_autres_depenses <- 7
+
 lecture_metadonnees <- function(fichier) {
   if (is.null(fichier))
     return(NULL)
@@ -180,7 +214,7 @@ lecture_metadonnees <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "metadonnees",
-      skip = 2
+      skip = skip_feuille_metadonnees
     ),
     error = function(e) {NULL}
   )
@@ -232,7 +266,7 @@ lecture_repartition <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "repartition",
-      skip = 2
+      skip = skip_feuille_repartition
     ),
     error = function(e) {NULL}
   )
@@ -318,7 +352,7 @@ lecture_personnel <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "personnel",
-      skip = 6
+      skip = skip_feuille_personnel
     ),
     error = function(e) {NULL}
   )
@@ -383,7 +417,7 @@ lecture_autres_depenses <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "autres_depenses",
-      skip = 7
+      skip = skip_feuille_autres_depenses
     ),
     error = function(e) {NULL}
   )
@@ -461,8 +495,8 @@ cols_map_optionnelles_toutes <- c(
 ) |> sort()
 
 map_trouver_mission_depuis_commande <- function(data, cmde) {
-  tmp <- data %>% 
-    dplyr::filter(`Cde achat : Num pièce` == cmde) %>%
+  tmp <- data |>
+    dplyr::filter(`Cde achat : Num pièce` == cmde) |>
     arrange(desc(`Dépl. : N° déplacement`))
   if (nrow(tmp) >  0)
     tmp$`Dépl. : N° déplacement`[1]
@@ -471,7 +505,7 @@ map_trouver_mission_depuis_commande <- function(data, cmde) {
 }
 
 map_verif_existance_commande <- function(data, cmde) {
-  tmp <- data %>% 
+  tmp <- data |>
     dplyr::filter(`Cde achat : Num pièce` == cmde)
   if (nrow(tmp) >  0)
     cmde
@@ -611,8 +645,6 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
   
   map
 }
-
-"%p%" <- function(x, y) {paste0(x, y)}
 
 description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
   desc <- c("Mission")
@@ -1011,7 +1043,10 @@ depenses <- reactive({
     relocate(nature, id, notes, .after = last_col())
   
   # masquer les dépenses nulles -----------
-  if (input$exclure_dep_nulles == "TRUE") {
+  # A24 : materialSwitch renvoie un logique (TRUE/FALSE via el.checked côté
+  # JS) — isTRUE() plutôt que la comparaison fragile == "TRUE" (coercition),
+  # et sûr si l'input vaut NULL.
+  if (isTRUE(input$exclure_dep_nulles)) {
     dep <- dep |> 
       dplyr::filter(montant != 0)
   }
@@ -1019,7 +1054,8 @@ depenses <- reactive({
   
   # simplification des dépenses --------
   
-  if (input$simplication_ae == "TRUE") {
+  # A24 : isTRUE() (cf. plus haut)
+  if (isTRUE(input$simplification_ae)) {
     dep <- simplifier_depenses(dep)
   }
   
@@ -1176,7 +1212,7 @@ plot_conso_annuelle <- reactive({
     facet_grid(cols = vars(annee), switch = "both") +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(
-      values = c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566"),
+      values = echelle_conso,
       drop = FALSE
     ) +
     scale_y_continuous(label = label_euro) +
@@ -1650,7 +1686,7 @@ renderUI({
 
 ```{r}
 materialSwitch(
-  inputId = "simplication_ae",
+  inputId = "simplification_ae",
   status = "primary",
   value = TRUE,
 )
@@ -1823,11 +1859,11 @@ renderValueBox({
   prop <- proportion_consomme()
   consomme <- total_consomme()
   color <- case_when(
-    is.null(prop) ~ "#AAAAAA",
-    !is.null(prop) && prop < .5 ~ "#44AA99",
-    !is.null(prop) && prop < .85 ~ "#DDCC77",
-    !is.null(prop) && prop < 1 ~ "#EE99AA",
-    TRUE ~ "#BB5566"
+    is.null(prop) ~ couleurs_tbb$inconnu,
+    !is.null(prop) && prop < .5 ~ couleurs_tbb$disponible,
+    !is.null(prop) && prop < .85 ~ couleurs_tbb$reserve,
+    !is.null(prop) && prop < 1 ~ couleurs_tbb$engage,
+    TRUE ~ couleurs_tbb$paye
   )
   if (is.null(prop) && is.null(consomme)) {
     value <- "-"
@@ -1854,7 +1890,7 @@ renderValueBox({
 
 ```{r}
 renderValueBox(
-  value_box_std(total_reserve(), "fa-question", "#DDCC77")
+  value_box_std(total_reserve(), "fa-question", couleurs_tbb$reserve)
 )
 ```
 
@@ -1862,7 +1898,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_engage(), "fa-file-signature", "#EE99AA")
+  value_box_std(total_engage(), "fa-file-signature", couleurs_tbb$engage)
 )
 ```
 
@@ -1870,7 +1906,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_paye(), "fa-money-bill", "#BB5566")
+  value_box_std(total_paye(), "fa-money-bill", couleurs_tbb$paye)
 )
 ```
 
@@ -1878,7 +1914,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_bloque(), "fa-ban", "#DDDDDD")
+  value_box_std(total_bloque(), "fa-ban", couleurs_tbb$bloque)
 )
 ```
 
@@ -1886,7 +1922,7 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_disponible(), "fa-wallet", "#44AA99")
+  value_box_std(total_disponible(), "fa-wallet", couleurs_tbb$disponible)
 )
 ```
 
@@ -2085,8 +2121,12 @@ renderDataTable({
   
   if (is.null(vent)) {
     datatable_std(tbl |> rename(`Identifiant` = id)) |> 
-      formatRound(columns = 3:7, mark = "") |> 
-      formatStyle(columns = c(1, 3), fontWeight = "bold")  
+      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
+      formatRound(
+        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
+        mark = ""
+      ) |> 
+      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
   } else {
     tbl <- tbl |> 
       left_join(
@@ -2110,8 +2150,12 @@ renderDataTable({
       select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
     
     datatable_std(tbl) |> 
-      formatRound(columns = 3:7, mark = "") |> 
-      formatStyle(columns = c(1, 3), fontWeight = "bold")  
+      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
+      formatRound(
+        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
+        mark = ""
+      ) |> 
+      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
   }
   
   
@@ -2289,8 +2333,6 @@ renderUI({
   
   dep <- import_ventilation_depenses()
   if (is.null(dep)) return(res)
-  
-  "%add%" <- function(x, y) {append(x, list(y))}
   
   tbl <- dep |> 
     mutate(
@@ -2482,7 +2524,7 @@ plot_conso_ventilation <- reactive({
     facet_grid(rows = vars(rubrique), switch = "y", drop = FALSE) +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(
-      values = c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566"),
+      values = echelle_conso,
       drop = FALSE
     ) +
     scale_x_continuous(label = label_euro) +
@@ -2599,8 +2641,14 @@ renderDataTable({
   tbl <- consommation_map()
   if (is.null(tbl)) return(NULL)
   datatable_std(tbl) |> 
-    formatRound(columns = 5:9, mark = "") |> 
-    formatStyle(columns = c(1, 2, 4, 5), fontWeight = "bold")
+    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
+    formatRound(
+      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                  "Payé (CP consommés)", "Blocage de fond"),
+      mark = ""
+    ) |>
+    formatStyle(columns = c("eOTP", "CFI", "Exercice", "Montant total"),
+                fontWeight = "bold")
 })
 ```
 
@@ -2617,8 +2665,13 @@ renderDataTable({
   tbl <- synthese_map()
   if (is.null(tbl)) return(NULL)
   datatable_std(tbl) |> 
-    formatRound(columns = 8:12, mark = "") |> 
-    formatStyle(columns = c(2,8), fontWeight = "bold")
+    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
+    formatRound(
+      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
+                  "Payé (CP consommés)", "Blocage de fond"),
+      mark = ""
+    ) |>
+    formatStyle(columns = c("Référence", "Montant total"), fontWeight = "bold")
 })
 ```
 
@@ -2632,7 +2685,8 @@ renderUI({
   if (is.null(dep)) return(NULL)
   
   # masquer les dépenses nulles -----------
-  if (input$exclure_dep_nulles == "TRUE") {
+  # A24 : isTRUE() (cf. depenses())
+  if (isTRUE(input$exclure_dep_nulles)) {
     dep <- dep |> 
       dplyr::filter(reserve + engage + paye + bloque != 0)
   }
@@ -2682,7 +2736,8 @@ renderUI({
     # fond puis sur les paiements ; montant total inchangé). La copie scalaire
     # précédente (case_when sur scalaires) était identique sémantiquement.
     
-    if (input$simplication_ae == "TRUE") {
+    # A24 : isTRUE() (cf. depenses())
+    if (isTRUE(input$simplification_ae)) {
       simplifie <- simplifier_depenses(
         tibble::tibble(
           reserve = reserve,
@@ -2709,12 +2764,12 @@ renderUI({
     tbl_conso <- details_one |> 
       calcul_consommation_map() |> 
       mutate(across(where(is.numeric), label_euro)) |> 
-      knitr::kable(format = "html", align = "lllcrrrrrr") %>%
+      knitr::kable(format = "html", align = "lllcrrrrrr") |>
       kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
     res <- c(res, tbl_conso)
     
     tbl_details <- details_one |> 
-      knitr::kable(format = "html") %>%
+      knitr::kable(format = "html") |>
       kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
     res <- c(
       res,

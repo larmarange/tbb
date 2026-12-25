@@ -175,8 +175,9 @@ Détails SIFAC, Aide.
 - Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
 - Tableaux/charts interactifs : **DT** et **plotly** ; exports tableurs : `writexl`.
 - Les `input$...` de `materialSwitch` renvoient un **logique** (`TRUE`/`FALSE`, via
-  `el.checked` côté JS) ; le code les compare à `"TRUE"` (chaîne), ce qui ne
-  fonctionne que par coercition de R — fragile, à uniformiser (voir PLAN.md A24).
+  `el.checked` côté JS) ; le code les lit avec `isTRUE()` (uniformisé chantier B.2
+  / A24 — auparavant comparés à `"TRUE"` (chaîne), ce qui ne fonctionnait que par
+  coercition de R).
 
 ## Lancement et déploiement
 
@@ -190,13 +191,14 @@ Détails SIFAC, Aide.
 
 ## Pièges connus
 
-- Le bloc `export_ventilation` (reactive + downloadHandler) est **dupliqué** dans
-  `index.Rmd` (~l. 1473-1494 et ~l. 1512-1533) ; la seconde définition prime.
-  À nettoyer si l'on touche ce secteur.
-- L'identifiant d'input `simplication_ae` contient une faute de frappe
-  (pour « simplification »). Le renommer est **sûr** (pas de bookmarking/Shiny
-  Sessions) tant que toutes les références sont mises à jour — c'est un simple
-  nettoyage (voir PLAN.md A23), pas un piège à éviter.
+- ~~Le bloc `export_ventilation` dupliqué~~ — **corrigé** (`index_dev.Rmd`,
+  chantier B.1/A18) : le doublon a été supprimé, la définition retenue suit le
+  bouton « Exporter ventilation ».
+- ~~L'identifiant d'input `simplication_ae` (faute de frappe)~~ — **corrigé**
+  (`index_dev.Rmd`, chantier B.2/A23) : renommé `simplification_ae` (renommage
+  sûr, pas de bookmarking/Shiny Sessions).
+- Les lectures de `materialSwitch` utilisent désormais `isTRUE()` (chantier
+  B.2/A24) — ne pas réintroduire de comparaisons `== "TRUE"`.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

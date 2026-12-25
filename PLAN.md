@@ -107,7 +107,7 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 - Extraire un helper `datatable_std()` (options identiques en 4 endroits) et un
   helper `value_box_std()` (6 boîtes quasi identiques).
 
-### B.2 Cohérence
+### B.2 Cohérence — ✅ traité le 25/12/2026 (voir suivi en fin de fichier)
 
 - Uniformiser sur le pipe `\|>` (supprimer les `%>%`) ; trancher sur `%p%`/`%add%`
   (remplacer par `paste0` ou conserver définis en un seul endroit).
@@ -467,3 +467,42 @@ Notes pour la suite :
 - `pageLength = 100000` (toutes les lignes d'un coup) est un hotspot de
   performance → chantier C (pagination/serveur).
 - Le tiret des value boxes (« - » vs « — » du reste de l'app) → chantier D.
+
+### Chantier B.2 — ✅ terminé le 25/12/2026 (cohérence)
+
+Dans `index_dev.Rmd`, sans perte fonctionnelle (45 chunks parsés, suite
+testthat **140 tests au vert** — 20 nouveaux tests de caractérisation des
+helpers B.1/B.2, `test-helpers.R`) :
+
+- **Pipes** : les 5 derniers `%>%` convertis en `|>` (0 restant) ; décision
+  sur `%p%`/`%add%` : **conservés** (36 usages idiomatiques en UI) mais
+  redéfinis **en un seul lieu** (chunk setup, à côté de `%||%`) — avant, `%p%`
+  était défini au milieu des helpers MAP et `%add%` localement dans un
+  renderUI.
+- **A23** : `simplication_ae` → `simplification_ae` (inputId + 2 lectures).
+- **A24** : les 4 lectures de `materialSwitch` uniformisées sur `isTRUE()`
+  (au lieu de `== "TRUE"` qui ne fonctionnait que par coercition ; `isTRUE`
+  est en plus sûr si l'input vaut NULL).
+- **A21** : les indices de colonnes positionnels des `formatRound`/`formatStyle`
+  (5 tableaux) remplacés par des **noms de colonnes** ; correspondances vérifiées
+  empiriquement sur données réelles (dotation) puis validées sur de vrais objets
+  `datatable()` (DT lève une erreur si un nom ne correspond pas).
+- **Couleurs centralisées** : `echelle_conso` (échelle des 5 niveaux des
+  graphiques de consommation) + `couleurs_tbb` (couleurs sémantiques des value
+  boxes et de la boîte « Consommation du budget ») dans le setup ; plus aucun
+  hex codé en dur ailleurs.
+- **Offsets `skip` centralisés** : `skip_feuille_metadonnees` /
+  `skip_feuille_repartition` / `skip_feuille_personnel` /
+  `skip_feuille_autres_depenses` (2/2/6/7) — point fragile documenté AGENTS.md.
+- **`pageLength`** : déjà centralisé en B.1 via `datatable_std()`.
+- **Labelers (A25/A6)** : vérifiés unifiés — `scales::percent` et
+  `label_dollar` n'apparaissent plus que dans `label_pourcent` /
+  `label_euro_base` / `label_euro_bis` ; aucun formatage euro/pourcentage brut
+  résiduel.
+- **Nommage mi-français/mi-anglais** : reporté — le vocabulaire est déjà
+  français et établi (`lecture_*`, `calcul_*`, `description_*`) ; un renommage
+  de fonctions establishlies n'apporte rien de fonctionnel et alourdit le diff.
+
+Documentation mise à jour dans le même commit : `AGENTS.md` (conventions
+materialSwitch → `isTRUE()` ; pièges connus : `export_ventilation` dupliqué et
+`simplication_ae` marqués corrigés).
