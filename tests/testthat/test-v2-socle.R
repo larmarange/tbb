@@ -28,7 +28,8 @@ test_that("l'UI v2 est rendue, polices auto-hébergées (RGPD)", {
   expect_false(grepl("gstatic", corps), label = "pas de CDN gstatic")
 
   # éléments de structure du socle D.0
-  expect_match(corps, "marque-sigle", fixed = TRUE, label = "marque TBB")
+  expect_match(corps, "marque-tbb", fixed = TRUE, label = "marque TBB")
+  expect_match(corps, "brand/logo.svg", fixed = TRUE, label = "logo monogramme")
   expect_match(corps, "badge-confid", fixed = TRUE,
                label = "badge confidentialité (sidebar)")
   expect_match(corps, "tiroir_aide", fixed = TRUE,

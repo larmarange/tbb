@@ -69,12 +69,7 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 /* Marque (navbar) */
 .marque-tbb { display: flex; align-items: center; gap: 0.55rem; }
-.marque-sigle {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 2.1rem; height: 2.1rem; border-radius: 8px;
-  background: #3b9e95; color: #fff;
-  font-weight: 700; font-size: 0.85rem; letter-spacing: 0.02em;
-}
+.marque-logo { width: 2.1rem; height: 2.1rem; display: block; }
 .marque-nom { font-weight: 600; font-size: 1.02rem; color: inherit; }
 @media (max-width: 576px) { .marque-nom { display: none; } }
 /* Badge confidentialité (sidebar) — règle absolue, visible (D.5) */
@@ -185,17 +180,19 @@ sidebar_tbb <- sidebar(
 )
 
 # --- Tiroir d'aide (offcanvas droit) ----------------------------
+# Le PANNEAU est placé hors du <nav> (via `header` de page_navbar) :
+# Bootstrap traite tout `.offcanvas` descendant d'un `.navbar` comme le
+# menu mobile de la navbar (règle `.navbar .offcanvas { position: static }`)
+# — le tiroir serait alors affiché en ligne, à l'intérieur de la navbar
+# (bug constaté et corrigé au socle D.0). Le déclencheur (« ? ») reste
+# dans la navbar, câblé par data-bs-toggle / data-bs-target — mécanisme
+# natif Bootstrap, identique à celui utilisé par l'argument `trigger`
+# de bslib (voir ?bslib::offcanvas, exemple 2 : panneau id + trigger séparé).
 tiroir_aide <- offcanvas(
   title = tags$span(class = "accent-crimson", "Aide & glossaire"),
   id = "tiroir_aide",
   placement = "right",
   width = "420px",
-  trigger = tags$button(
-    class = "btn-tiroir btn-link",
-    title = "Aide contextuelle",
-    "aria-label" = "Ouvrir l'aide contextuelle",
-    "?"
-  ),
   # Aide contextuelle (page courante) — dynamique en E1+
   tags$p(
     "Aide contextuelle relative à la page courante — ",
@@ -217,6 +214,18 @@ tiroir_aide <- offcanvas(
     tags$dt("Ventilation"),
     tags$dd("Affectation des dépenses aux rubriques budgétaires.")
   )
+)
+
+# Déclencheur « ? » — dans la navbar (nav_item), câblé au panneau via
+# data-bs-toggle="offcanvas" + data-bs-target (cf. commentaire ci-dessus).
+bouton_tiroir <- tags$button(
+  class = "btn-tiroir btn-link",
+  `data-bs-toggle` = "offcanvas",
+  `data-bs-target` = "#tiroir_aide",
+  `aria-controls` = "tiroir_aide",
+  title = "Aide contextuelle",
+  "aria-label" = "Ouvrir l'aide contextuelle",
+  "?"
 )
 
 # --- Page Accueil (socle) ---------------------------------------
@@ -276,9 +285,9 @@ ui <- tagList(
     theme          = theme_tbb,
     title          = tags$span(
       class = "marque-tbb",
-      # Emblème provisoire — le logo TBB neutre sera tranché en D.0
-      # (pistes SVG proposées à l'utilisateur)
-      tags$span(class = "marque-sigle", "TBB"),
+      # Logo TBB — monogramme (piste 1 retenue, arbitrage du 25/12/2026) :
+      # carré pétrole, sigle crème, filet turquoise (v2/www/brand/logo.svg)
+      tags$img(src = "brand/logo.svg", class = "marque-logo", alt = "TBB"),
       tags$span(class = "marque-nom", "Tableau de Bord Budgétaire")
     ),
     window_title   = "TBB — Tableau de Bord Budgétaire",
@@ -286,6 +295,9 @@ ui <- tagList(
     id             = "page",
     fillable       = TRUE,
     sidebar        = sidebar_tbb,
+    # Panneau du tiroir d'aide : hors du <nav> (voir commentaire sur
+    # tiroir_aide) — `header` est rendu dans le body, sous la navbar.
+    header         = tiroir_aide,
     navbar_options = navbar_options(bg = "#003d4c"), # pétrole
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),
@@ -317,7 +329,8 @@ ui <- tagList(
     nav_item(tags$a(class = "tbb-lien-nav", href = "../v1/",
                     title = "Ouvrir la version stable (flexdashboard)",
                     "Version stable")),
-    nav_item(tiroir_aide)
+    # Déclencheur du tiroir d'aide (le panneau est dans `header`, hors nav)
+    nav_item(bouton_tiroir)
   )
 )
 
