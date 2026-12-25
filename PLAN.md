@@ -272,6 +272,20 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 
 ## Suivi d'avancement
 
+### Promotion v04 — ✅ 25/12/2026
+
+Chantier B (B.0 → B.4) validé par l'utilisateur (test de l'app en dev avec les
+deux jeux d'exemple). Promotion effectuée :
+
+- `index.Rmd` (état v03, chantier A) → archivé en `index_v04.Rmd` ;
+  `rapport.Rmd` → `rapport_v04.Rmd` ;
+- `index_dev.Rmd` (chantiers B.0-B.4, 140 tests) → promu en `index.Rmd` ;
+  `rapport_dev.Rmd` → promu en `rapport.Rmd` ;
+- constante `rapport_gabarit` de `index.Rmd` rebranchée sur `"rapport.Rmd"` ;
+- un nouveau couple `index_dev.Rmd` / `rapport_dev.Rmd` (recopié des versions
+  promues, `rapport_gabarit` rebranché sur `"rapport_dev.Rmd"`) ouvre le
+  chantier C (performance).
+
 ### Promotion v03 — ✅ 25/12/2026
 
 Chantier A (A.1 + A.2) validé par l'utilisateur (test de l'app en dev avec les

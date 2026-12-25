@@ -11,62 +11,22 @@ runtime: shiny
 ---
 
 ```{r setup, include=FALSE}
-# ==============================================================================
-# TBB — Tableau de Bord Budgétaire (UMR 196 Ceped)
-# Application Shiny flexdashboard mono-fichier (règles et workflow : AGENTS.md).
-#
-# CARTE DU FICHIER — les zones de code R sont marquées par des bannières
-# « # Titre ---... » (commentaires R dans les chunks, invisibles à l'écran) :
-#
-#   Setup                           packages, options, gabarit PDF, opérateurs,
-#                                   constantes de couleurs
-#   Helpers de formatage            label_euro*, label_pourcent, div_protegee,
-#   et d'affichage                  datatable_std, value_box_std
-#   Dates                           recoder_dates_excel, mois_fr, format_date_fr
-#   Import métadonnées              lecture_metadonnees, transformer_metas
-#   Import répartition budgétaire   lecture_repartition, reactives budget_*
-#   Import données RH               lecture_personnel
-#   Import autres dépenses          lecture_autres_depenses
-#   Import MAP                      constantes cols_map_*, lecture_map,
-#                                   descriptions, calcul_depenses_map
-#   Import SIFAC                    lecture_sifac, calcul_depenses_sifac
-#   Création du fichier des dépenses simplifier_depenses, depenses,
-#                                   ids_depenses_dupliques
-#   Calcul totaux des dépenses      total_*, proportion_consomme
-#   Consommation annuelle           consommation_annuelle, plot/tableau,
-#                                   alerte D9 (natures sans prévisionnel)
-#   Nom exportation du rapport      slug_projet, nom_rapport
-#   Consommation MAP eOPT & CFI     calcul_consommation_map, consommation_map,
-#                                   synthese_map
-#   Ventilation budgétaire          import_config_ventilation,
-#                                   nom_export_ventilation, import_ventilation
-#   Sidebar                         entrées fichiers, options, alertes,
-#                                   exports (ventilation + rapport PDF)
-#
-# Les PAGES du tableau de bord (Accueil, Consommation par année, Prévisionnel
-# RH, Détail des Dépenses, Ventilation budgétaire, Détails MAP/SIFAC, Aide)
-# sont définies plus bas par les en-têtes markdown flexdashboard (« # Titre »).
-# ==============================================================================
-
 library(flexdashboard)
 library(tidyverse)
 library(DT)
 library(plotly)
 library(shiny)
+library(shinyjs)
 library(shinyWidgets)
 library(kableExtra)
 library(DataEditR)
 
 options(scipen=999) # désactiver notation scientifique
 
-# A19 : shinyjs retiré (library + useShinyjs) — aucune fonction shinyjs
-# n'était appelée dans l'application. À réintroduire si la confirmation de
-# réinitialisation (chantier D) est implémentée.
+useShinyjs(rmd = TRUE)
 
 # Gabarit du rapport PDF utilisé par le downloadHandler « Exporter en PDF ».
-# En développement (index_dev.Rmd) : rapport_dev.Rmd.
-# À la promotion en index.Rmd : repointer cette constante sur rapport.Rmd.
-rapport_gabarit <- "rapport_dev.Rmd"
+rapport_gabarit <- "rapport.Rmd"
 
 `%||%` <- function (a, b) 
 {
@@ -74,33 +34,6 @@ rapport_gabarit <- "rapport_dev.Rmd"
         a
     else b
 }
-
-# B.2 : opérateurs définis en un seul lieu (avant : %p% au milieu des
-# helpers MAP, %add% défini localement dans un renderUI).
-# %p%   : concaténation lisible de paste0, pour les textes UI ;
-# %add% : ajout d'un élément à une liste (construction de HTML fragmenté).
-`%p%` <- function(x, y) paste0(x, y)
-`%add%` <- function(x, y) append(x, list(y))
-
-# B.2 : constantes de couleurs — valeurs auparavant codées en dur et
-# répétées à plusieurs endroits.
-
-# Échelle des graphiques de consommation : mêmes 5 niveaux dans « Consommation
-# par année » et « Consommation par rubrique » (ordre des levels des facteurs
-# prévisionnel, bloqué, réservé, engagé (non payé), payé).
-echelle_conso <- c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566")
-
-# Couleurs sémantiques (value boxes et boîte « Consommation du budget »).
-couleurs_tbb <- list(
-  disponible = "#44AA99",
-  reserve = "#DDCC77",
-  engage = "#EE99AA",
-  paye = "#BB5566",
-  bloque = "#DDDDDD",
-  inconnu = "#AAAAAA"
-)
-
-# Helpers de formatage et d'affichage ------------------------------------------
 
 label_euro_base <- scales::label_dollar(
   accuracy = .01,
@@ -157,40 +90,6 @@ label_euro_gras <- function(x, prefixe = "") {
   )
 }
 
-# B.1 : options des tableaux de données — identiques dans les 5 tableaux du
-# tableau de bord (défilement, exports Buttons csv/excel/pdf/print, toutes les
-# lignes d'un coup). Les mises en forme spécifiques (formatRound /
-# formatStyle) restent ajoutées par appelant.
-datatable_std <- function(data) {
-  datatable(
-    data,
-    options = list(
-      scrollX = TRUE,
-      scrollY = TRUE,
-      autowidth = TRUE,
-      pageLength = 100000,
-      dom = 'Bfrtip',
-      buttons = c('csv', 'excel', 'pdf', 'print')
-    ),
-    rownames = FALSE,
-    extensions = 'Buttons'
-  )
-}
-
-# B.1 : boîte de valeur standard (montants en euros). « - » si le total est
-# absent (label_euro renvoie character(0) pour NULL, attrapé par %||%) —
-# comportement inchangé par respect du « sans perte fonctionnelle » du
-# chantier B (l'harmonisation du tiret vers « — » est notée pour le chantier D).
-value_box_std <- function(valeur, icone, couleur = NULL) {
-  valueBox(
-    valeur |> label_euro() %||% "-",
-    icon = icone,
-    color = couleur
-  )
-}
-
-# Dates ------------------------------------------------------------------------
-
 recoder_dates_excel <- function(x) {
   # cf. https://stackoverflow.com/questions/43230470/how-to-convert-excel-date-format-to-proper-date-in-r
   # A15 (limite documentée) : l'heuristique est appliquée par colonne — si la
@@ -237,16 +136,7 @@ format_date_fr <- function(x, abbrevie = FALSE) {
   out
 }
 
-# Import métadonnées -----------------------------------------------------------
-
-# B.2 : offsets skip des feuilles du fichier de métadonnées (gabarit
-# metadonnees_modele.xlsx). Point fragile (cf. AGENTS.md) : modifier
-# l'en-tête d'une feuille du gabarit oblige à mettre à jour la constante
-# correspondante.
-skip_feuille_metadonnees <- 2
-skip_feuille_repartition <- 2
-skip_feuille_personnel <- 6
-skip_feuille_autres_depenses <- 7
+# Import métadonnées ----------
 
 lecture_metadonnees <- function(fichier) {
   if (is.null(fichier))
@@ -255,7 +145,7 @@ lecture_metadonnees <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "metadonnees",
-      skip = skip_feuille_metadonnees
+      skip = 2
     ),
     error = function(e) {NULL}
   )
@@ -297,7 +187,7 @@ metas_long <- reactive(lecture_metadonnees(input$metadonnees_fichier))
 
 metas <- reactive(transformer_metas(metas_long()))
 
-# Import répartition budgétaire ------------------------------------------------
+# Import répartition budgétaire ------------
 
 lecture_repartition <- function(fichier) {
   if (is.null(fichier))
@@ -307,7 +197,7 @@ lecture_repartition <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "repartition",
-      skip = skip_feuille_repartition
+      skip = 2
     ),
     error = function(e) {NULL}
   )
@@ -383,7 +273,7 @@ tableau_repartition <- reactive({
     mutate(across(where(is.numeric), label_euro))
 })
 
-# Import données RH ------------------------------------------------------------
+# Import données RH -----------------
 
 lecture_personnel <- function(fichier) {
   if (is.null(fichier))
@@ -393,7 +283,7 @@ lecture_personnel <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "personnel",
-      skip = skip_feuille_personnel
+      skip = 6
     ),
     error = function(e) {NULL}
   )
@@ -448,7 +338,7 @@ tableau_personnel <- reactive({
     )
 })
 
-# Import autres dépenses du fichier métadonnées --------------------------------
+# Import autres dépenses du fichier métadonnées --------
 
 lecture_autres_depenses <- function(fichier) {
   if (is.null(fichier))
@@ -458,7 +348,7 @@ lecture_autres_depenses <- function(fichier) {
     readxl::read_excel(
       fichier$datapath,
       sheet = "autres_depenses",
-      skip = skip_feuille_autres_depenses
+      skip = 7
     ),
     error = function(e) {NULL}
   )
@@ -486,7 +376,7 @@ lecture_autres_depenses <- function(fichier) {
 
 autres_depenses <- reactive(lecture_autres_depenses(input$metadonnees_fichier))
 
-# Import MAP -------------------------------------------------------------------
+# Import MAP -------------
 
 cols_map_requises <- c(
   "Exercice",
@@ -526,18 +416,20 @@ cols_map_dates_optionnelles <- c(
   "Fact : Date création"
 )
 
-# A29 : cols_map_num_optionnelles (constante vide, colonnes « Liquidé EJ »
-# planifiées mais jamais activées) supprimée — elle n'ajoutait rien à
-# cols_map_optionnelles_toutes ni à la boucle de peuplement de lecture_map.
+cols_map_num_optionnelles <- c(
+  #"Liquidé EJ année N",
+  #"Liquidé EJ antérieurs"
+)
 
 cols_map_optionnelles_toutes <- c(
   cols_map_optionnelles,
-  cols_map_dates_optionnelles
+  cols_map_dates_optionnelles,
+  cols_map_num_optionnelles
 ) |> sort()
 
 map_trouver_mission_depuis_commande <- function(data, cmde) {
-  tmp <- data |>
-    dplyr::filter(`Cde achat : Num pièce` == cmde) |>
+  tmp <- data %>% 
+    dplyr::filter(`Cde achat : Num pièce` == cmde) %>%
     arrange(desc(`Dépl. : N° déplacement`))
   if (nrow(tmp) >  0)
     tmp$`Dépl. : N° déplacement`[1]
@@ -546,7 +438,7 @@ map_trouver_mission_depuis_commande <- function(data, cmde) {
 }
 
 map_verif_existance_commande <- function(data, cmde) {
-  tmp <- data |>
+  tmp <- data %>% 
     dplyr::filter(`Cde achat : Num pièce` == cmde)
   if (nrow(tmp) >  0)
     cmde
@@ -617,8 +509,10 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
     if (!col %in% names(map))
       map[[col]] <- NA_Date_
   }
-  # A29 : la boucle de peuplement de cols_map_num_optionnelles (constante
-  # vide) a été supprimée.
+  for (col in cols_map_num_optionnelles) {
+    if (!col %in% names(map))
+      map[[col]] <- NA_real_
+  }
   
   map <- map |> 
     # Récupérer les informations missions depuis Résa : Texte
@@ -686,6 +580,8 @@ lecture_map <- function(fichier, nettoyage = TRUE) {
   
   map
 }
+
+"%p%" <- function(x, y) {paste0(x, y)}
 
 description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
   desc <- c("Mission")
@@ -849,12 +745,7 @@ calcul_depenses_map <- function(map) {
       ) |>  
       rowwise() |> 
       mutate(
-        # A35 (corrigé) : l'expression initiale
-        # « description = "Dépenses ", annee, " non identifiées de " %p% nature »
-        # était invalide (arguments non nommés ignorés par mutate) — la
-        # description était tronquée à « Dépenses ». Volonté explicite :
-        # « Dépenses <année> non identifiées de <nature> ».
-        description = paste0("Dépenses ", annee, " non identifiées de ", nature)
+        description = "Dépenses ", annee, " non identifiées de " %p% nature 
       )
   }
   
@@ -901,7 +792,7 @@ depenses_map_non_nettoyees <- reactive({
 depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
 
 
-# Import SIFAC -----------------------------------------------------------------
+# Import SIFAC ------------------
 
 cols_sifac_requises <- c(
   "Numéro de flux",
@@ -995,39 +886,7 @@ depenses_sifac_non_nettoyees <- reactive({
   bind_rows(res)
 })
 
-# Création du fichier des dépenses ---------------------------------------------
-
-# Simplification des dépenses (voir page Aide) : les écritures compensatoires
-# liées aux engagements de l'année N-1 (typiquement le paiement en N d'une
-# commande engagée en N-1) peuvent induire des engagements négatifs. La
-# simplification reporte la part d'engagement négatif sur les blocages de fond
-# puis sur les paiements, sans modifier le montant total de chaque dépense.
-#
-# Extraite verbatim du reactive depenses() (chantier B.0) pour la rendre
-# testable (tests/testthat/test-simplification.R) ; la copie scalaire de la
-# page « Détails MAP » sera unifiée sur cette fonction au chantier B.1 (A33).
-simplifier_depenses <- function(dep) {
-  dep |> 
-    mutate(
-      correction_bloque = case_when(
-        engage < 0 & abs(engage) <= bloque ~ abs(engage),
-        engage < 0 & abs(engage) > bloque ~ bloque,
-        TRUE ~ 0
-      ),
-      engage = engage + correction_bloque,
-      bloque = bloque - correction_bloque
-    ) |>
-    mutate(
-      correction_paye = case_when(
-        engage < 0 & abs(engage) <= paye ~ abs(engage),
-        engage < 0 & abs(engage) > paye ~ paye,
-        TRUE ~ 0
-      ),
-      engage = engage + correction_paye,
-      paye = paye - correction_paye
-    ) |>
-    select(-correction_paye, -correction_bloque)
-}
+# Création du fichier des dépenses ---------------
 
 depenses <- reactive({
   dep_p <- personnel()
@@ -1084,10 +943,7 @@ depenses <- reactive({
     relocate(nature, id, notes, .after = last_col())
   
   # masquer les dépenses nulles -----------
-  # A24 : materialSwitch renvoie un logique (TRUE/FALSE via el.checked côté
-  # JS) — isTRUE() plutôt que la comparaison fragile == "TRUE" (coercition),
-  # et sûr si l'input vaut NULL.
-  if (isTRUE(input$exclure_dep_nulles)) {
+  if (input$exclure_dep_nulles == "TRUE") {
     dep <- dep |> 
       dplyr::filter(montant != 0)
   }
@@ -1095,9 +951,27 @@ depenses <- reactive({
   
   # simplification des dépenses --------
   
-  # A24 : isTRUE() (cf. plus haut)
-  if (isTRUE(input$simplification_ae)) {
-    dep <- simplifier_depenses(dep)
+  if (input$simplication_ae == "TRUE") {
+    dep <- dep |> 
+      mutate(
+        correction_bloque = case_when(
+          engage < 0 & abs(engage) <= bloque ~ abs(engage),
+          engage < 0 & abs(engage) > bloque ~ bloque,
+          TRUE ~ 0
+        ),
+        engage = engage + correction_bloque,
+        bloque = bloque - correction_bloque
+      ) |>
+      mutate(
+        correction_paye = case_when(
+          engage < 0 & abs(engage) <= paye ~ abs(engage),
+          engage < 0 & abs(engage) > paye ~ paye,
+          TRUE ~ 0
+        ),
+        engage = engage + correction_paye,
+        paye = paye - correction_paye
+      ) |>
+      select(-correction_paye, -correction_bloque)
   }
   
   dep
@@ -1119,7 +993,7 @@ ids_depenses_dupliques <- reactive({
     dplyr::pull(id)
 })
 
-# Calcul totaux des dépenses ---------------------------------------------------
+# Calcul totaux des dépenses ---------
 
 total_reserve <- reactive({
   dep <- depenses()
@@ -1190,7 +1064,7 @@ proportion_consomme <- reactive({
   consomme / budget
 })
 
-# Consommation annuelle --------------------------------------------------------
+# Consommation annuelle --------
 
 consommation_annuelle <- reactive({
   dep <- depenses()
@@ -1253,7 +1127,7 @@ plot_conso_annuelle <- reactive({
     facet_grid(cols = vars(annee), switch = "both") +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(
-      values = echelle_conso,
+      values = c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566"),
       drop = FALSE
     ) +
     scale_y_continuous(label = label_euro) +
@@ -1331,17 +1205,7 @@ alertes_natures_sans_previsionnel <- reactive({
   setdiff(consommees, unique(prev$type))
 })
 
-# Nom exportation du rapport ---------------------------------------------------
-
-# Slug ASCII d'un nom de projet pour les noms de fichiers exportés (B.1 :
-# logique commune à nom_rapport et nom_export_ventilation, extraite d'un
-# bloc dupliqué).
-slug_projet <- function(projet) {
-  projet |>
-    stringi::stri_trans_general("Latin-ASCII") |>
-    make.names() |>
-    stringr::str_replace_all(fixed("."), "_")
-}
+# Nom exportation du rapport ----------
 
 nom_rapport <- reactive({
   projet <- metas()$nom
@@ -1350,13 +1214,17 @@ nom_rapport <- reactive({
       "tbb_", lubridate::today(), ".pdf"
     ))
   } else {
+    projet <- projet |> 
+      stringi::stri_trans_general("Latin-ASCII") |> 
+      make.names() |> 
+      stringr::str_replace_all(fixed("."), "_")
     return(paste0(
-      "tbb_", slug_projet(projet), "_", lubridate::today(), ".pdf"
+      "tbb_", projet, "_", lubridate::today(), ".pdf"
     ))
   }
 })
 
-# Consommation MAP par eOPT & CFI ----------------------------------------------
+## Consommation MAP par eOPT & CFI ---------------------
 
 calcul_consommation_map <- function(map) {
   map |> 
@@ -1419,7 +1287,7 @@ synthese_map <- reactive({
     arrange(`Type de Dépense`, `Référence`, Exercice, eOTP)
 })
 
-# Ventilation budgétaire -------------------------------------------------------
+# Ventilation budgétaire ------
 
 import_config_ventilation <- reactive({
   # A13 : toujours retourner un tableau (vide si besoin) — DataEditR n'a pas
@@ -1460,8 +1328,12 @@ nom_export_ventilation <- reactive({
       "ventilation_budgetaire.xlsx"
     ))
   } else {
+    projet <- projet |> 
+      stringi::stri_trans_general("Latin-ASCII") |> 
+      make.names() |> 
+      stringr::str_replace_all(fixed("."), "_")
     return(paste0(
-      "ventilation_budgetaire_", slug_projet(projet), ".xlsx"
+      "ventilation_budgetaire_", projet, ".xlsx"
     ))
   }
 })
@@ -1524,28 +1396,15 @@ renderUI({
       pb <- c(pb, "autres_depenses")
     
     if (!is.null(pb)) {
-      # B.4 : message actionnable — distingué « incorrect ou illisible »,
-      # feuilles nommées, renvoi vers le modèle Excel (colonnes + offsets
-      # d'en-tête « skip »). Le détail par colonne nécessiterait un canal
-      # d'erreurs dédié dans les lecture_* (reporté, cf. PLAN.md B.4).
       res <- c(
         "<p><strong style='color: red;'>",
-        "Le fichier chargé est incorrect ou illisible. ",
+        "Le fichier chargé est incorrect. ",
         "Certaines feuilles et/ou colonnes sont manquantes.</strong><br />",
-        "<em>Peut-être avez-vous chargé le mauvais fichier Excel, ou le ",
-        "fichier est-il corrompu&nbsp;?<br />",
-        "Feuilles manquantes ou problématiques&nbsp;: ",
+        "<em>Peut-être avez-vous chargé le mauvais fichier Excel&nbsp;?<br />",
+        "Liste des feuilles manquantes/problématiques&nbsp;: ",
         paste(pb, collapse = ", "),
-        ".<br />",
-        "Vérifiez le format (.xlsx), les noms des feuilles (metadonnees, ",
-        "repartition, personnel, autres_depenses) et leurs colonnes, calqués ",
-        "sur le ",
-        "<a href='https://github.com/larmarange/tbb/raw/main/metadonnees_modele.xlsx'>modèle Excel</a>&nbsp;: ",
-        "feuille « metadonnees » (id, description, valeur) ; ",
-        "« repartition » (annee, type, montant) ; « personnel » (id, annee, ",
-        "description, reserve, paye) ; « autres_depenses » (id, nature, ",
-        "annee, description, reserve, engage, paye, bloque) — en-têtes et ",
-        "lignes de saut compris.</em></p>"
+        ".",
+        "</em></p>"
       )
     }
   }
@@ -1740,7 +1599,7 @@ renderUI({
 
 ```{r}
 materialSwitch(
-  inputId = "simplification_ae",
+  inputId = "simplication_ae",
   status = "primary",
   value = TRUE,
 )
@@ -1835,10 +1694,28 @@ renderUI({
     downloadButton("rapport", "Exporter en PDF", class = "btn-primary")
 })
 
-# A18 : le bloc export_ventilation qui était dupliqué ici (défini deux fois,
-# la seconde définition primant) a été supprimé ; la définition retenue se
-# trouve dans le chunk précédent, juste après le bouton « Exporter
-# ventilation ».
+export_ventilation <- reactive({
+  configuration <- config_ventilation()
+  ventilation_depenses <- ventilation()
+  
+  if (is.null(ventilation_depenses))
+    return(list(configuration = configuration))
+  
+  list(
+    configuration = configuration,
+    ventilation = ventilation_depenses
+  )
+})
+
+output$export_ventilation <- downloadHandler(
+  filename = nom_export_ventilation(),
+  content = function(file) {
+    writexl::write_xlsx(
+      export_ventilation(),
+      path = file
+    )
+  }
+)
 
 output$rapport <- downloadHandler(
       filename = nom_rapport(),
@@ -1902,7 +1779,10 @@ renderUI({
 
 ```{r}
 renderValueBox(
-  value_box_std(budget_total_hors_fg(), "fa-euro")
+  valueBox(
+    budget_total_hors_fg() |> label_euro() %||% "-",
+    icon = "fa-euro"
+  )
 )
 ```
 
@@ -1913,11 +1793,11 @@ renderValueBox({
   prop <- proportion_consomme()
   consomme <- total_consomme()
   color <- case_when(
-    is.null(prop) ~ couleurs_tbb$inconnu,
-    !is.null(prop) && prop < .5 ~ couleurs_tbb$disponible,
-    !is.null(prop) && prop < .85 ~ couleurs_tbb$reserve,
-    !is.null(prop) && prop < 1 ~ couleurs_tbb$engage,
-    TRUE ~ couleurs_tbb$paye
+    is.null(prop) ~ "#AAAAAA",
+    !is.null(prop) && prop < .5 ~ "#44AA99",
+    !is.null(prop) && prop < .85 ~ "#DDCC77",
+    !is.null(prop) && prop < 1 ~ "#EE99AA",
+    TRUE ~ "#BB5566"
   )
   if (is.null(prop) && is.null(consomme)) {
     value <- "-"
@@ -1944,7 +1824,11 @@ renderValueBox({
 
 ```{r}
 renderValueBox(
-  value_box_std(total_reserve(), "fa-question", couleurs_tbb$reserve)
+  valueBox(
+    total_reserve() |> label_euro() %||% "-",
+    icon = "fa-question",
+    color = "#DDCC77"
+  )
 )
 ```
 
@@ -1952,7 +1836,11 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_engage(), "fa-file-signature", couleurs_tbb$engage)
+  valueBox(
+    total_engage() |> label_euro() %||% "-",
+    icon = "fa-file-signature",
+    color = "#EE99AA"
+  )
 )
 ```
 
@@ -1960,7 +1848,11 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_paye(), "fa-money-bill", couleurs_tbb$paye)
+  valueBox(
+    total_paye() |> label_euro() %||% "-",
+    icon = "fa-money-bill",
+    color = "#BB5566"
+  )
 )
 ```
 
@@ -1968,7 +1860,11 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_bloque(), "fa-ban", couleurs_tbb$bloque)
+  valueBox(
+    total_bloque() |> label_euro() %||% "-",
+    icon = "fa-ban",
+    color = "#DDDDDD"
+  )
 )
 ```
 
@@ -1976,7 +1872,11 @@ renderValueBox(
 
 ```{r}
 renderValueBox(
-  value_box_std(total_disponible(), "fa-wallet", couleurs_tbb$disponible)
+  valueBox(
+    total_disponible() |> label_euro() %||% "-",
+    icon = "fa-wallet",
+    color = "#44AA99"
+  )
 )
 ```
 
@@ -2174,13 +2074,21 @@ renderDataTable({
   config_vent <- config_ventilation()
   
   if (is.null(vent)) {
-    datatable_std(tbl |> rename(`Identifiant` = id)) |> 
-      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-      formatRound(
-        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
-        mark = ""
-      ) |> 
-      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
+    datatable(
+      tbl |> rename(`Identifiant` = id),
+      options = list(
+        scrollX = TRUE,
+        scrollY = TRUE,
+        autowidth = TRUE,
+        pageLength = 100000, 
+        dom = 'Bfrtip',
+        buttons = c('csv', 'excel', 'pdf', 'print')
+      ),
+      rownames = FALSE,
+      extensions = 'Buttons'
+    ) |> 
+      formatRound(columns = 3:7, mark = "") |> 
+      formatStyle(columns = c(1, 3), fontWeight = "bold")  
   } else {
     tbl <- tbl |> 
       left_join(
@@ -2203,13 +2111,21 @@ renderDataTable({
       ) |>
       select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
     
-    datatable_std(tbl) |> 
-      # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-      formatRound(
-        columns = c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"),
-        mark = ""
-      ) |> 
-      formatStyle(columns = c("Année", "Total"), fontWeight = "bold")  
+    datatable(
+      tbl,
+      options = list(
+        scrollX = TRUE,
+        scrollY = TRUE,
+        autowidth = TRUE,
+        pageLength = 100000, 
+        dom = 'Bfrtip',
+        buttons = c('csv', 'excel', 'pdf', 'print')
+      ),
+      rownames = FALSE,
+      extensions = 'Buttons'
+    ) |> 
+      formatRound(columns = 3:7, mark = "") |> 
+      formatStyle(columns = c(1, 3), fontWeight = "bold")  
   }
   
   
@@ -2388,6 +2304,8 @@ renderUI({
   dep <- import_ventilation_depenses()
   if (is.null(dep)) return(res)
   
+  "%add%" <- function(x, y) {append(x, list(y))}
+  
   tbl <- dep |> 
     mutate(
       select = map2(
@@ -2447,39 +2365,6 @@ renderUI({
   res
 })
 
-# B.4 : mapping id_depense -> id_ventilation, en lecture SEULE des
-# selectInputs « ventilation_* » (pas des notes libres). La chaîne aval
-# graphique (depenses_ventilees -> consommation_ventilation -> plot/tableau)
-# en dépend : la saisie d'une note (inputs « notes_ventilation_* ») ne la
-# recalcule plus (cf. C1). Copie fidèle de ventilation() sans la colonne
-# notes — la duplication sera fusionnée lors de la reprise C1/D7 de la page
-# « Ventilation des dépenses ».
-ventilation_mapping <- reactive({
-  if (is.null(depenses())) return(NULL)
-  if (nrow(config_ventilation()) == 0) return(NULL)
-  
-  ventilation <- depenses() |> 
-    rename(id_depense = id) |>
-    select(id_depense) |> 
-    mutate(id_ventilation = NA_character_)
-  
-  for (i in 1:nrow(ventilation)) {
-    ventilation$id_ventilation[i] <- input[["ventilation_" %p% ventilation$id_depense[i]]] %||% ""
-  }
-  
-  # gérer le cas où les champs de ventilation n'ont pas encore été initialisés
-  if (all(ventilation$id_ventilation == "")) {
-    ventilation <- import_ventilation_depenses() |> 
-      select(id_depense, id_ventilation = ventilation)
-  }
-  
-  ventilation |> 
-    mutate(
-      id_ventilation = id_ventilation |> str_extract("\\[(.+)\\]", group = 1)
-    ) |> 
-    replace_na(list(id_ventilation = ""))
-})
-
 ventilation <- reactive({
   if (is.null(depenses())) return(NULL)
   if (nrow(config_ventilation()) == 0) return(NULL)
@@ -2523,10 +2408,7 @@ depenses_ventilees <- reactive({
   dep <- depenses()
   if (is.null(dep)) return(NULL)
   
-  # B.4 : ventilation_mapping() (ids seulement) plutôt que ventilation() —
-  # la chaîne graphique/tableau ne se recalcule plus quand une note libre
-  # (input « notes_ventilation_* ») est saisie (cf. C1)
-  vent <- ventilation_mapping()
+  vent <- ventilation()
   if (is.null(vent)) return(NULL)
   
   dep <- dep |> 
@@ -2614,7 +2496,7 @@ plot_conso_ventilation <- reactive({
     facet_grid(rows = vars(rubrique), switch = "y", drop = FALSE) +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(
-      values = echelle_conso,
+      values = c("#008CBA", "#999999", "#DDCC77", "#EE99AA", "#BB5566"),
       drop = FALSE
     ) +
     scale_x_continuous(label = label_euro) +
@@ -2730,15 +2612,21 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- consommation_map()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl) |> 
-    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-    formatRound(
-      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                  "Payé (CP consommés)", "Blocage de fond"),
-      mark = ""
-    ) |>
-    formatStyle(columns = c("eOTP", "CFI", "Exercice", "Montant total"),
-                fontWeight = "bold")
+  datatable(
+    tbl,
+    options = list(
+      scrollX = TRUE,
+      scrollY = TRUE,
+      autowidth = TRUE,
+      pageLength = 100000, 
+      dom = 'Bfrtip',
+      buttons = c('csv', 'excel', 'pdf', 'print')
+    ),
+    rownames = FALSE,
+    extensions = 'Buttons'
+  ) |> 
+    formatRound(columns = 5:9, mark = "") |> 
+    formatStyle(columns = c(1, 2, 4, 5), fontWeight = "bold")
 })
 ```
 
@@ -2754,14 +2642,21 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- synthese_map()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl) |> 
-    # A21 : colonnes désignées par leur nom (au lieu d'indices positionnels)
-    formatRound(
-      columns = c("Montant total", "Solde réservations", "Engagé (AE consommés)",
-                  "Payé (CP consommés)", "Blocage de fond"),
-      mark = ""
-    ) |>
-    formatStyle(columns = c("Référence", "Montant total"), fontWeight = "bold")
+  datatable(
+    tbl,
+    options = list(
+      scrollX = TRUE,
+      scrollY = TRUE,
+      autowidth = TRUE,
+      pageLength = 100000, 
+      dom = 'Bfrtip',
+      buttons = c('csv', 'excel', 'pdf', 'print')
+    ),
+    rownames = FALSE,
+    extensions = 'Buttons'
+  ) |> 
+    formatRound(columns = 8:12, mark = "") |> 
+    formatStyle(columns = c(2,8), fontWeight = "bold")
 })
 ```
 
@@ -2775,8 +2670,7 @@ renderUI({
   if (is.null(dep)) return(NULL)
   
   # masquer les dépenses nulles -----------
-  # A24 : isTRUE() (cf. depenses())
-  if (isTRUE(input$exclure_dep_nulles)) {
+  if (input$exclure_dep_nulles == "TRUE") {
     dep <- dep |> 
       dplyr::filter(reserve + engage + paye + bloque != 0)
   }
@@ -2821,24 +2715,23 @@ renderUI({
     )
     
     # simplification des dépenses --------
-    # A33 : logique unifiée sur simplifier_depenses() — la même fonction que
-    # le reactive depenses() (engagement négatif reporté sur les blocages de
-    # fond puis sur les paiements ; montant total inchangé). La copie scalaire
-    # précédente (case_when sur scalaires) était identique sémantiquement.
     
-    # A24 : isTRUE() (cf. depenses())
-    if (isTRUE(input$simplification_ae)) {
-      simplifie <- simplifier_depenses(
-        tibble::tibble(
-          reserve = reserve,
-          engage = engage,
-          paye = paye,
-          bloque = bloque
-        )
+    if (input$simplication_ae == "TRUE") {
+      correction_bloque <- case_when(
+        engage < 0 & abs(engage) <= bloque ~ abs(engage),
+        engage < 0 & abs(engage) > bloque ~ bloque,
+        TRUE ~ 0
       )
-      engage <- simplifie$engage
-      bloque <- simplifie$bloque
-      paye <- simplifie$paye
+      engage <- engage + correction_bloque
+      bloque <- bloque - correction_bloque
+      
+      correction_paye <- case_when(
+        engage < 0 & abs(engage) <= paye ~ abs(engage),
+        engage < 0 & abs(engage) > paye ~ paye,
+        TRUE ~ 0
+      )
+      engage <- engage + correction_paye
+      paye <- paye - correction_paye
     }
     
     res <- c(
@@ -2854,12 +2747,12 @@ renderUI({
     tbl_conso <- details_one |> 
       calcul_consommation_map() |> 
       mutate(across(where(is.numeric), label_euro)) |> 
-      knitr::kable(format = "html", align = "lllcrrrrrr") |>
+      knitr::kable(format = "html", align = "lllcrrrrrr") %>%
       kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
     res <- c(res, tbl_conso)
     
     tbl_details <- details_one |> 
-      knitr::kable(format = "html") |>
+      knitr::kable(format = "html") %>%
       kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
     res <- c(
       res,
@@ -2887,7 +2780,19 @@ Cette vue ne tient pas compte de la simplification des dépenses (si activée) n
 renderDataTable({
   tbl <- depenses_sifac()
   if (is.null(tbl)) return(NULL)
-  datatable_std(tbl)
+  datatable(
+    tbl,
+    options = list(
+      scrollX = TRUE,
+      scrollY = TRUE,
+      autowidth = TRUE,
+      pageLength = 100000, 
+      dom = 'Bfrtip',
+      buttons = c('csv', 'excel', 'pdf', 'print')
+    ),
+    rownames = FALSE,
+    extensions = 'Buttons'
+  )
 })
 ```
 
@@ -2897,7 +2802,7 @@ renderDataTable({
 
 **Modèle Excel pour les métadonnées :** [metadonnees_modele.xlsx](https://github.com/larmarange/tbb/raw/main/metadonnees_modele.xlsx)
 
-**Fichiers d'export MAP :** il est possible de charger plusieurs fichiers simultanément dans le tableau de bord. Dans ce cas, les dépenses des différents fichiers s'additionnent. Les lignes de totaux présentes en tête des exports MAP (exercice et nature vides, colonnes numériques égales aux sommes) sont retirées automatiquement à la lecture.
+**Fichiers d'export MAP :** il est possible de charger plusieurs fichiers simultanément dans le tableau de bord. Dans ce cas, les dépenses des différents fichiers s'additionnent.
 
 Voici la liste des colonnes requises pour l'exportation du détail des dépenses. Le mieux est de créer un favori dédié.
 
@@ -2945,12 +2850,3 @@ Ces différentes écritures compensatoires liées aux engagements de l'année N-
 **Exclure les dépenses nulles :**
 
 Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord les dépenses dont le montant total est nul et donc sans impact sur la consommation du budget. Si la simplification des dépenses n'est pas active, cela peut modifier la décomposition entre "engagé", "payé" et "bloqué".
-
-**Alertes et messages du tableau de bord :**
-
-- Lorsqu'un montant ou un pourcentage ne peut être calculé (par exemple parce que le prévisionnel d'une nature de dépenses est nul), «&nbsp;—&nbsp;» est affiché à sa place.
-- Une alerte orange s'affiche sur la page «&nbsp;Consommation par année&nbsp;» pour les natures de dépenses qui présentent une consommation sans aucune ligne de prévisionnel dans la feuille `repartition` du fichier de métadonnées. Leur part consommée est alors indécalculable («&nbsp;—&nbsp;») ; complétez la feuille `repartition` si ces natures doivent être prévisionnées.
-- Une alerte s'affiche dans la sidebar si plusieurs dépenses partagent le même identifiant (par exemple un n° de flux SIFAC présent dans deux fichiers, ou un id saisi deux fois dans le fichier de métadonnées). La ventilation de ces dépenses serait croisée&nbsp;: il faut corriger les fichiers sources. Les dépenses MAP ne sont pas concernées (elles sont regroupées par numéro à l'import).
-- Une alerte s'affiche sur la page de ventilation budgétaire si la somme des prévisionnels des rubriques dépasse le budget prévisionnel total (montant non ventilé négatif).
-- Si un fichier de dépenses n'a pas pu être lu (fichier corrompu ou au format non Excel), un message distinct est affiché dans la sidebar, par opposition au cas — plus fréquent — d'un en-tête incorrect, qui précise la liste des colonnes requises manquantes.
-- Si le fichier de métadonnées est incorrect ou illisible, la sidebar liste les feuilles problématiques (`metadonnees`, `repartition`, `personnel`, `autres_depenses`) et renvoie vers le modèle Excel (colonnes et en-têtes attendus).
