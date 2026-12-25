@@ -61,17 +61,36 @@ css_tbb <- "
 body, .navbar, .btn, .form-control, .form-select {
   font-family: var(--bs-font-sans-serif);
 }
-/* Accents éditoriaux : Crimson Text gras-italique (décisions D.5) */
+/* Accents éditoriaux : Crimson Text gras-italique (décisions D.5).
+   Crimson (serif) a un x-height plus faible qu'Open Sans : à taille égale
+   il paraît plus petit (sous-titre à 16 px = corps de texte, titres de
+   cartes à 14.4 px). On fixe une taille explicite pour une hiérarchie
+   lisible — vaut pour le sous-titre, les titres de cartes et le titre du
+   tiroir d'aide. */
 .accent-crimson {
   font-family: 'Crimson Text', Georgia, 'Times New Roman', serif;
   font-style: italic;
   font-weight: 700;
+  font-size: 1.25rem;
+}
+/* Tuiles / boîtes de contenu : fond BLANC sur la page crème. Bootstrap
+   aligne --bs-card-bg sur le fond du body (crème) → les cartes étaient
+   invisibles à l'œil sur la page. Motif du site Ceped : tuiles blanches,
+   crème réservé au fond de page (contraste). */
+.card {
+  --bs-card-bg: #ffffff;
 }
 /* Marque (navbar) */
 .marque-tbb { display: flex; align-items: center; gap: 0.55rem; }
 .marque-logo { width: 2.1rem; height: 2.1rem; display: block; }
 .marque-nom { font-weight: 600; font-size: 1.02rem; color: inherit; }
 @media (max-width: 576px) { .marque-nom { display: none; } }
+/* Centrage vertical de la marque : bslib enveloppe .navbar-brand dans un
+   .navbar-header en « block », alors que les menus vivent dans un
+   .navbar-collapse flex centré. La marque (inline) collait donc en haut du
+   header, ~15 px au-dessus des menus. On centre le header comme un flex
+   (miroir de .navbar-collapse) pour aligner marque et menus. */
+.navbar-header { display: flex; align-items: center; }
 /* Badge confidentialité (sidebar) — règle absolue, visible (D.5) */
 .badge-confid {
   display: flex; align-items: flex-start; gap: 0.5rem;
@@ -82,10 +101,13 @@ body, .navbar, .btn, .form-control, .form-select {
   font-size: 0.8rem; line-height: 1.35; color: #2f5f5a;
 }
 .badge-confid .bi, .badge-confid svg { flex: 0 0 auto; margin-top: 0.1rem; }
-/* Bandeau confidentialité (page Accueil) */
+/* Bandeau confidentialité (page Accueil). Pas de max-width : le bandeau
+   doit s'aligner sur la carte en dessous (même conteneur, pleine largeur).
+   La limite de largeur de lisibilité ne concerne que la page d'accueil
+   racine (classe distincte .confid dans index.html). */
 .confid-app {
   display: flex; align-items: center; gap: 0.65rem;
-  max-width: 40rem; margin-bottom: 1.25rem; padding: 0.8rem 1.15rem;
+  margin-bottom: 1.25rem; padding: 0.8rem 1.15rem;
   background: rgba(59, 158, 149, 0.10);
   border: 1px solid rgba(59, 158, 149, 0.38); border-radius: 10px;
   color: #2f5f5a; font-size: 0.92rem; line-height: 1.45;
@@ -110,10 +132,35 @@ body, .navbar, .btn, .form-control, .form-select {
   white-space: nowrap;
 }
 .tbb-lien-nav:hover, .tbb-lien-nav:focus { color: #fff; }
+/* Menu actif (nav_menu / nav_panel sélectionné) : BLANC pour le détacher
+   de la marque (crème #f2eee7) et des menus inactifs (crème terni à 55 %).
+   Hiérarchie en 3 niveaux dans la navbar pétrole : actif blanc > marque
+   crème > inactifs crème ternis. Le filet de soulignement actif (border-
+   bottom) vaut currentColor ⇒ il suit le texte et passe lui aussi au blanc. */
+.navbar-nav .nav-link.active { color: #ffffff; }
 /* Sections à venir (placeholders E1–E5) */
 .section-avenir { max-width: 46rem; margin-top: 1rem; }
 /* Badges de statut d'import (sidebar) — statiques au socle, dynamiques en E1 */
 .statut-import { font-size: 0.78rem; color: #6b6560; margin: -0.4rem 0 0.7rem; }
+/* Pied de page (bas de la zone de contenu, sous toutes les pages).
+   Sobre et discret : petite taille, gris, lien turquoise souligné. */
+.pied-app {
+  margin-top: 2rem;
+  padding: 0.9rem 0 0.4rem;
+  border-top: 1px solid rgba(0, 61, 76, 0.12);
+  font-size: 0.8rem;
+  color: #9a938c;
+  text-align: center;
+}
+.pied-app a {
+  color: #6b6560;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(59, 158, 149, 0.45);
+}
+.pied-app a:hover {
+  color: #003d4c;
+  border-bottom-color: #3b9e95;
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -228,6 +275,18 @@ bouton_tiroir <- tags$button(
   "?"
 )
 
+# --- Pied de page -----------------------------------------------
+# Mention discrète en bas de la zone de contenu + lien vers le dépôt
+# GitHub (code source). Rendu via l'argument `footer` de page_navbar.
+repo_tbb <- "https://github.com/larmarange/tbb"
+pied_app <- tags$div(
+  class = "pied-app",
+  "Propulsé par ",
+  tags$a(href = repo_tbb, "TBB", target = "_blank", rel = "noopener"),
+  " · Code source sur ",
+  tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener")
+)
+
 # --- Page Accueil (socle) ---------------------------------------
 page_accueil <- function() {
   tags$div(
@@ -235,7 +294,7 @@ page_accueil <- function() {
     tags$h1("Tableau de Bord Budgétaire"),
     tags$p(
       class = "accent-crimson",
-      "Suivi des conventions de recherche — UMR 196 CEPED"
+      "Outil de suivi budgétaire des conventions de recherche et de la dotation de l'unité"
     ),
     # Confidentialité — rappel proéminent (D.5)
     tags$div(
@@ -299,6 +358,8 @@ ui <- tagList(
     # Panneau du tiroir d'aide : hors du <nav> (voir commentaire sur
     # tiroir_aide) — `header` est rendu dans le body, sous la navbar.
     header         = tiroir_aide,
+    # Pied de page : en bas de la zone de contenu (sous les pages).
+    footer         = pied_app,
     navbar_options = navbar_options(bg = "#003d4c"), # pétrole
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),

@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TBB — Tableau de Bord Budgétaire</title>
+  <!-- Favicon TBB (monogramme pétrole) — asset canonique partagé avec la v2 -->
+  <link rel="icon" type="image/svg+xml" href="v2/www/brand/favicon.svg" />
   <style>
     :root {
       --turquoise: #3b9e95;
@@ -29,6 +31,12 @@
       width: 100%;
       text-align: center;
     }
+    .logo {
+      display: block;
+      width: 80px;
+      height: 80px;
+      margin: 0 auto 1.1rem;
+    }
     h1 {
       color: var(--petrole);
       font-size: 2rem;
@@ -44,7 +52,10 @@
       display: flex;
       align-items: center;
       gap: 0.65rem;
-      max-width: 37rem;
+      /* Aligné sur la rangée de boutons ci-dessous : 2 × 20rem (a.version)
+         + 1,25rem (gap .choix) = 41,25rem. Même largeur + centrage ⇒ les
+         bords gauche/droit de l'encadré tombent right sur ceux des boutons. */
+      max-width: 41.25rem;
       margin: 0 auto 2.25rem;
       padding: 0.8rem 1.15rem;
       background: rgba(59, 158, 149, 0.10);
@@ -127,6 +138,9 @@
 </head>
 <body>
   <main class="carte">
+    <!-- Logo TBB (monogramme pétrole) — asset canonique partagé avec la v2.
+         Le fond crème de la page fait ressortir le carré pétrole. -->
+    <img class="logo" src="v2/www/brand/logo.svg" alt="TBB" />
     <h1>Tableau de Bord Budgétaire</h1>
     <p class="sous-titre">Suivi des conventions de recherche</p>
 
