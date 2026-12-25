@@ -6,7 +6,7 @@ output:
     theme: 
       version: 4
       bootswatch: yeti
-    css: styles.css
+    css: styles_v04.css
 runtime: shiny
 ---
 
@@ -26,7 +26,7 @@ options(scipen=999) # désactiver notation scientifique
 useShinyjs(rmd = TRUE)
 
 # Gabarit du rapport PDF utilisé par le downloadHandler « Exporter en PDF ».
-rapport_gabarit <- "rapport.Rmd"
+rapport_gabarit <- "rapport_v04.Rmd"
 
 `%||%` <- function (a, b) 
 {

@@ -48,17 +48,25 @@ fichiers de production :
 2. Développer et tester dans les fichiers `_dev` (jeux de données de
    `exemples_donnees/`).
 3. Une fois les fonctionnalités stabilisées **et validées** :
-   - archiver `index.Rmd` → `index_vNN.Rmd` **et** `rapport.Rmd` → `rapport_vNN.Rmd`
-     (**même numéro** `NN`, incrémental, ex. `v03`) — `styles.css` n'est pas
-     archivé (l'historique git fait foi) ;
+   - archiver `index.Rmd` → `index_vNN.Rmd`, `rapport.Rmd` → `rapport_vNN.Rmd`
+     **et** `styles.css` → `styles_vNN.css` (**même numéro** `NN`, incrémental,
+     ex. `v03`) — les 3 archives sont créées **avant** la promotion (les
+     fichiers de production sont ensuite écrasés) ;
+   - **rerouter `index_vNN.Rmd` archivé** vers ses versions archivées
+     (`css: styles_vNN.css`, `rapport_gabarit <- "rapport_vNN.Rmd"`) pour
+     qu'il reste autoportant et ne pointe plus vers les fichiers de
+     production remplacés par la promotion (migration des archives v01–v04
+     faite le 25/12/2026 ; `styles_v01`–`v04.css` extraites de l'historique
+     git) ;
    - promouvoir `index_dev.Rmd` → `index.Rmd`, `rapport_dev.Rmd` → `rapport.Rmd`
      **et** `styles_dev.css` → `styles.css` ;
    - **rebrancher** la constante `rapport_gabarit` de `index.Rmd` sur
      `"rapport.Rmd"` (elle pointait sur `"rapport_dev.Rmd"`, qui n'existe plus
      après la promotion) **et** le YAML de `index.Rmd` sur `css: styles.css`
      (même raison : les références `_dev` n'ont plus d'objet après promotion) ;
-   - recréer le couple `_dev` (recopié des versions promues) pour le chantier
-     suivant.
+   - recréer le couple `_dev` (recopié des versions promues, références `_dev`
+     rétablies : `css: styles_dev.css` + commentaires/constante
+     `rapport_gabarit <- "rapport_dev.Rmd"`) pour le chantier suivant.
 
 ## Documentation : maintenir à jour
 
@@ -92,14 +100,20 @@ la mise à jour de la documentation correspondante :
   (« `# Titre ---…` », jusqu'à la 80e colonne) avec sommaire en tête du chunk
   setup ; les sous-commentaires indentés dans les fonctions ne sont pas des
   bannières.
-- `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées. **Ne pas modifier.**
+- `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées, accompagnées
+  de `rapport_vNN.Rmd` et `styles_vNN.css` (leurs versions archivées du gabarit
+  et du CSS) et **reroutées** vers celles-ci (`css: styles_vNN.css`,
+  `rapport_gabarit <- "rapport_vNN.Rmd"`) pour rester autoportantes.
+  **Ne pas modifier** (le reroutage se fait à la création de l'archive, voir
+  workflow).
 - `rapport.Rmd` — gabarit du rapport PDF (production), rendu par le
   `downloadHandler` « Exporter en PDF » avec une liste de `params`. Nécessite LaTeX
   (pdfLaTeX, format landscape).
 - `rapport_dev.Rmd` — copie de développement du gabarit PDF (voir workflow) ;
   `index_dev.Rmd` y est branché via la constante `rapport_gabarit`.
 - `styles.css` — CSS personnalisé du dashboard (**production** ; le dev utilise
-  `styles_dev.css`, voir workflow).
+  `styles_dev.css`, voir workflow) ; archivé en `styles_vNN.css` à chaque
+  promotion.
 - `styles_dev.css` — copie de développement de `styles.css` ; référencée par le
   YAML de `index_dev.Rmd` (`css: styles_dev.css`) ; promue en `styles.css` à
   chaque `vNN`.

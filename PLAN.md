@@ -865,3 +865,23 @@ Retours de l'utilisateur sur l'app de dev (avant promotion v05) :
 - **Filtre « Rubrique » de la ventilation : « Toutes » par défaut** (au
   lieu de « Non ventilées (import) », choisi à C1) — page Aide mise à jour
   dans le même commit.
+
+#### Promotion v05 — chantier C en production — ✅ le 25/12/2026
+
+Promotion v05 effectuée : la production (`index.Rmd` / `rapport.Rmd` /
+`styles.css`) contient désormais l'état **chantier B + C** (C1 ventilation
+filtres + lot, C2–C4 vectorisation, C5 reactable + exports serveur, C6 ggplot
+statique, C8 busy indicators, + correctifs des retours de test) ; archives
+`index_v05.Rmd` + `rapport_v05.Rmd` + `styles_v05.css` (état chantier B).
+
+**Nouvelle convention d'archivage** (demande de l'utilisateur, workflow AGENTS.md
+mis à jour) : `styles.css` est désormais archivé (`styles_vNN.css`) et chaque
+archive `index_vNN.Rmd` est **reroutée** vers ses versions archivées
+(`css: styles_vNN.css`, `rapport_gabarit <- "rapport_vNN.Rmd"`) pour rester
+autoportante. Migration rétroactive : `index_v01`–`v04` reroutés
+(`styles_v01`–`v04.css` extraits de l'historique git — v01=v02 et v03=v04,
+`styles.css` n'ayant pas changé entre les paires ; `index_v04` pointait aussi
+sur `rapport.Rmd` → rerouté vers `rapport_v04.Rmd`). `manifest.json`
+régénéré (7 fichiers de déploiement — ni archives, ni `_dev`, ni
+`exemples_donnees` ; `plotly` absent, `shinyjs` présent à juste titre :
+dépendance transitive de `DataEditR`).

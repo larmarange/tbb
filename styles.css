@@ -75,3 +75,74 @@
 tr:has(.groupe_ventilation) td {
   font-weight: bold;
 }
+
+/* C5 : les outputs d'une même section flexdashboard sont des éléments flex
+   d'une row (`dashboard-row-flex`, `flex-direction: row`). Par défaut
+   `min-width: auto` (valeur initiale des éléments flex) les empêche de
+   rétrécir sous la largeur de leur contenu : un tableau reactable large
+   débordait alors de la page (scroll horizontal). `min-width: 0` autorise
+   le rétrécissement — le tableau s'ajuste à la largeur disponible (reactable
+   se resynchronise via son ResizeObserver). */
+.dashboard-row-flex > .shiny-html-output {
+  min-width: 0;
+}
+
+/* Retours de test (déc. 2026) : dans les sections `data-orientation=rows`,
+   une sortie placée directement dans la row — sans level3/chart-wrapper,
+   comme le tableau « Détail des Dépenses » — est un élément flex sans
+   flex-grow : le tableau reactable restait à sa largeur de contenu au lieu
+   de s'étendre à 100 % de la page. `flex: 1 1 0` (+ `min-width: 0` pour
+   autoriser le rétrécissement sous la largeur du contenu) le fait remplir
+   la row ; reactable redistribue ensuite ses colonnes via son
+   ResizeObserver. */
+.dashboard-row > .shiny-html-output {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Retours de test (déc. 2026) : les downloadButton portent la classe
+   `shiny-bound-output` ; la règle flexdashboard
+   `.chart-stage .shiny-bound-output { width/height: 100% !important }`
+   (conçue pour les graphiques) les étirait donc à pleine largeur sur les
+   pages dont la sortie est dans un .chart-stage (Détails MAP, Détails
+   SIFAC). On remet les boutons d'export à leur taille naturelle —
+   généralisation de la règle dédiée à #export_ventilation ci-dessus. */
+.chart-stage a.shiny-download-link {
+  width: auto !important;
+  height: auto !important;
+}
+
+/* Retours de test (déc. 2026) : police un peu plus petite dans tous les
+   tableaux reactable (tableaux denses, libellés longs — meilleure
+   lisibilité et plus de contenu visible sans défilement). */
+.reactable .rt-th,
+.reactable .rt-td {
+  font-size: 0.85em;
+}
+
+/* C5/D4 : bouton « Imprimer » des tableaux (window.print()) — impression
+   navigateur épurée : masque la navigation et la sidebar pour le PDF / le
+   papier. Seule la page courante du tableau paginé est imprimée ; pour
+   l'intégralité des données, utiliser les exports CSV / Excel / ODS. */
+@media print {
+  .navbar,
+  #section-sidebar,
+  .sidebar-panel {
+    display: none !important;
+  }
+
+  body,
+  .container-fluid,
+  .dashboard-page-wrapper,
+  .section.level1 {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* éviter de couper les lignes du tableau en bas de page */
+  .reactable .rt-tr {
+    page-break-inside: avoid;
+  }
+}
