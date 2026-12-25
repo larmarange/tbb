@@ -25,16 +25,16 @@ Légende : 🔴 bug confirmé (crash / défaut visible) · 🟠 bug latent / fra
 
 ## Chantier A — Audit et correctifs
 
-### A.1 Bugs confirmés 🔴
+### A.1 Bugs confirmés 🔴 — ✅ traités le 25/12/2026 (voir suivi en fin de fichier)
 
 | # | Localisation | Problème | Impact | Correction proposée |
 |---|--------------|----------|--------|---------------------|
-| A1 | `index.Rmd` ~1737-1747 ; `rapport.Rmd` ~63-65 | `label_euro(NA)` lève une erreur (`round_any`) — **vérifié en R** | Bloc « Informations générales » de l'accueil et **export PDF** plantent si `frais_gestion` est absent | Labeler NA-safe (retour `"-"`) ou validation à l'import |
-| A2 | `index.Rmd` ~105-116 (`transformer_metas`) | `across(c(budget, frais_gestion))` et `across(c(debut, fin))` lèvent une erreur si colonne absente — **vérifié en R** | Fichier de métadonnées incomplet → erreur app au lieu d'un message clair | `any_of()` + validation explicite des ids |
-| A3 | `rapport.Rmd` ~78 | Doubles backticks en trop : `...decimal.mark = ",")``)` | Artefact markdown visible dans le PDF (ligne « Consommation totale ») | Supprimer les backticks en trop |
-| A4 | `index.Rmd` ~2054 | `liste_ventilations()` retourne `c("a", "b")` si pas de config | Restes de debug : faux choix « a »/« b » dans le menu déroulant | Retourner `c("")` ou gère proprement le cas vide |
-| A5 | `index.Rmd` ~502, 516 ; `rapport.Rmd` ~4, 44 | `format(..., "%b"/"%B")` dépend de la locale serveur — **vérifié** : en locale C → « Mar » | Mois en anglais dans les descriptions et le PDF si le serveur n'est pas en fr_FR | Format français indépendant de la locale (vecteur de mois manuel) |
-| A6 | `index.Rmd` ~1623, ~2369 vs ~1057 | `scales::percent()` incohérent : sans `decimal.mark = ","` à certains endroits | « 12.3 % » affiché au lieu de « 12,3 % » selon les tableaux | Helper unique `label_pourcent()` |
+| A1 ✅ | `index.Rmd` ~1737-1747 ; `rapport.Rmd` ~63-65 | `label_euro(NA)` lève une erreur (`round_any`) — **vérifié en R** | Bloc « Informations générales » de l'accueil et **export PDF** plantent si `frais_gestion` est absent | Labeler NA-safe (retour `"-"`) ou validation à l'import |
+| A2 ✅ | `index.Rmd` ~105-116 (`transformer_metas`) | `across(c(budget, frais_gestion))` et `across(c(debut, fin))` lèvent une erreur si colonne absente — **vérifié en R** | Fichier de métadonnées incomplet → erreur app au lieu d'un message clair | `any_of()` + validation explicite des ids |
+| A3 ✅ | `rapport.Rmd` ~78 | Doubles backticks en trop : `...decimal.mark = ",")``)` | Artefact markdown visible dans le PDF (ligne « Consommation totale ») | Supprimer les backticks en trop |
+| A4 ✅ | `index.Rmd` ~2054 | `liste_ventilations()` retourne `c("a", "b")` si pas de config | Restes de debug : faux choix « a »/« b » dans le menu déroulant | Retourner `c("")` ou gère proprement le cas vide |
+| A5 ✅ | `index.Rmd` ~502, 516 ; `rapport.Rmd` ~4, 44 | `format(..., "%b"/"%B")` dépend de la locale serveur — **vérifié** : en locale C → « Mar » | Mois en anglais dans les descriptions et le PDF si le serveur n'est pas en fr_FR | Format français indépendant de la locale (vecteur de mois manuel) |
+| A6 ✅ | `index.Rmd` ~1623, ~2369 vs ~1057 | `scales::percent()` incohérent : sans `decimal.mark = ","` à certains endroits | « 12.3 % » affiché au lieu de « 12,3 % » selon les tableaux | Helper unique `label_pourcent()` |
 
 ### A.2 Bugs latents / fragilités 🟠
 
@@ -269,3 +269,37 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | # | Décision | Statut |
 |---|----------|--------|
 | D10 | Corrections `AGENTS.md` | **Fait** (commit `3cd6bbe`) |
+
+## Suivi d'avancement
+
+### Chantier A.1 — ✅ terminé le 25/12/2026 (dans `index_dev.Rmd` + `rapport_dev.Rmd`)
+
+Workflow parallèle mis en place : `rapport_dev.Rmd` (copie de `rapport.Rmd`),
+`index_dev.Rmd` branché dessus via la constante `rapport_gabarit` ; à la
+validation, archivage `index_vNN` + `rapport_vNN` (même numéro) puis promotion
+des deux `_dev` (voir `AGENTS.md`).
+
+Correctifs appliqués et validés (logique testée en R, dont sous locale C ;
+43 + 11 chunks R parsés sans erreur) :
+
+- **A1** : `label_euro` NA-safe dans `index_dev.Rmd` et `rapport_dev.Rmd`
+  (NA → « — » ; NULL → `character(0)`, préservé pour `%||%`) ; ancien labeler
+  conservé sous `label_euro_base`.
+- **A2** : `transformer_metas` utilise `any_of()` sur `budget`/`frais_gestion`
+  et `debut`/`fin`.
+- **A3** : doubles backticks supprimés dans `rapport_dev.Rmd` (ligne
+  « Consommation totale »).
+- **A4** : `liste_ventilations()` retourne `c("")` au lieu de `c("a", "b")`.
+- **A5** : helper `format_date_fr()` (vecteurs `mois_fr`/`mois_fr_court`,
+  indépendant de `LC_TIME`, « 1er septembre 2019 ») dans les deux fichiers ;
+  remplace `format(..., "%e %b %Y")` (descriptions DPLT/commandes) et
+  `format(..., "%d %B %Y")` (fiche signalétique). La date du PDF est passée
+  au gabarit via le nouveau paramètre `date_rapport` (le R inline du YAML
+  s'évalue avant le chunk setup).
+- **A6** : helper unique `label_pourcent()` ; les 4 appels
+  `scales::percent()` dispersés de `index_dev.Rmd` remplacés.
+
+À noter : les bugs correspondants restent présents dans `index.Rmd` /
+`rapport.Rmd` (production) jusqu'à la « version nettoyée » (archivage v03 +
+promotion), puis le refactoring (chantier B) reprendra dans un `index_dev.Rmd`
+neuf.

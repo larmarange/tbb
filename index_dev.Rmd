@@ -25,6 +25,11 @@ options(scipen=999) # désactiver notation scientifique
 
 useShinyjs(rmd = TRUE)
 
+# Gabarit du rapport PDF utilisé par le downloadHandler « Exporter en PDF ».
+# En développement (index_dev.Rmd) : rapport_dev.Rmd.
+# À la promotion en index.Rmd : repointer cette constante sur rapport.Rmd.
+rapport_gabarit <- "rapport_dev.Rmd"
+
 `%||%` <- function (a, b) 
 {
     if (!is.null(a) && length(a) > 0) 
@@ -32,12 +37,28 @@ useShinyjs(rmd = TRUE)
     else b
 }
 
-label_euro <- scales::label_dollar(
+label_euro_base <- scales::label_dollar(
   accuracy = .01,
   prefix = "",
   suffix = " €",
   decimal.mark = ","
 )
+
+# A1 : labeler NA-safe — « — » pour les valeurs manquantes (scales::label_dollar
+# plante sur NA). Conserve le retour character(0) pour NULL/vide, utilisé avec
+# %||% dans les valueBox.
+label_euro <- function(x) {
+  if (length(x) == 0) return(character(0))
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- label_euro_base(x[ok])
+  out
+}
+
+# A6 : helper unique des pourcentages (format français, décimale « , */).
+label_pourcent <- function(x) {
+  scales::percent(x, accuracy = .1, decimal.mark = ",")
+}
 
 label_euro_bis <- scales::label_dollar(
   accuracy = .01,
@@ -69,6 +90,31 @@ recoder_dates_excel <- function(x) {
       as.Date()
   }
   x
+}
+
+# A5 : noms de mois en français, indépendamment de la locale système
+# (format() avec %b / %B dépend de LC_TIME : mois anglais sous la locale C,
+# ce qui peut arriver en déploiement).
+mois_fr <- c("janvier", "février", "mars", "avril", "mai", "juin",
+             "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+mois_fr_court <- c("janv.", "févr.", "mars", "avr.", "mai", "juin",
+                   "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+# Date au format français : format_date_fr(x, abbrevie = TRUE) donne par exemple
+# « 1 sept 2019 » ; format_date_fr(x) donne « 1 septembre 2019 ».
+# Gère Date, POSIXct et NA (retourne NA pour les NA).
+format_date_fr <- function(x, abbrevie = FALSE) {
+  out <- rep(NA_character_, length(x))
+  ok <- !is.na(x)
+  if (!any(ok)) return(out)
+  d <- as.Date(x[ok])
+  m <- if (abbrevie) mois_fr_court else mois_fr
+  jour <- as.integer(format(d, "%d"))
+  jour <- ifelse(jour == 1L, "1er", as.character(jour))
+  out[ok] <- paste0(jour, " ", m[as.integer(format(d, "%m"))], " ",
+                    format(d, "%Y"))
+  out
 }
 
 # Import métadonnées ----------
@@ -103,14 +149,15 @@ transformer_metas <- function(metas_long) {
       values_from = valeur
     ) |>
     mutate(
-      # conversion des valeurs numériques
+      # conversion des valeurs numériques (A2 : any_of évite une erreur si la
+      # colonne est absente du fichier de métadonnées)
       across(
-        c(budget, frais_gestion),
+        any_of(c("budget", "frais_gestion")),
         as.numeric
       ),
-      # conversion des dates
+      # conversion des dates (A2 : idem)
       across(
-        c(debut, fin),
+        any_of(c("debut", "fin")),
         recoder_dates_excel
       )
     )
@@ -499,7 +546,7 @@ description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
   
   date <- NULL
   if (!is.na(debut) && !is.na(fin))
-    date <- format(debut, "%e %b %Y") %p% " à " %p% format(fin, "%e %b %Y")
+    date <- format_date_fr(debut, abbrevie = TRUE) %p% " à " %p% format_date_fr(fin, abbrevie = TRUE)
   lieu <- NULL
   if (pays != "-") lieu <- "@ " %p% pays
   date_lieu <- paste(date, lieu) |> str_trim()
@@ -513,7 +560,7 @@ description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
 
 description_cmde <- function(date, fournisseur, texte_correspondance, poste, fact_entete, compte_general) {
   if (!is.na(date)) {
-    date <- format(date, "%e %b %Y")
+    date <- format_date_fr(date, abbrevie = TRUE)
   } else {
     date <- NULL
   }
@@ -1054,7 +1101,7 @@ tableau_consommation_annuelle <- reactive({
     tbl <- tbl |> 
       mutate(
         `Part consommée` = (`Total consommé` / `Prévisionnel`) |>
-          scales::percent(accuracy = .1, decimal.mark = ","),
+          label_pourcent(),
         `Disponible` = `Prévisionnel` - `Total consommé`
       )
   
@@ -1538,12 +1585,13 @@ output$rapport <- downloadHandler(
         # Copy the report file to a temporary directory before processing it, in
         # case we don't have write permissions to the current working dir (which
         # can happen when deployed).
-        tempReport <- file.path(tempdir(), "rapport.Rmd")
-        file.copy("rapport.Rmd", tempReport, overwrite = TRUE)
+        tempReport <- file.path(tempdir(), rapport_gabarit)
+        file.copy(rapport_gabarit, tempReport, overwrite = TRUE)
 
         # Set up parameters to pass to Rmd document
         params <- list(
           nom =  metas()$nom,
+          date_rapport = format_date_fr(Sys.Date()),
           metas = metas(),
           budget_total_hors_fg = budget_total_hors_fg(),
           total_reserve = total_reserve(),
@@ -1620,7 +1668,7 @@ renderValueBox({
   } else {
     value <- paste(
       consomme |> label_euro(),
-      "(" %p% (prop |> scales::percent(accuracy = .1)) %p% ")"
+      "(" %p% (prop |> label_pourcent()) %p% ")"
     )
   }
   valueBox(
@@ -1710,7 +1758,7 @@ renderUI({
   format_meta <- function(meta, libelle, date = FALSE) {
     meta <- metas()[[meta]]
     if (is.null(meta)) return("")
-    if (date) meta <- format(meta, format = "%d %B %Y")
+    if (date) meta <- format_date_fr(meta)
     one <- paste0(
       "<strong>",
       libelle,
@@ -1742,9 +1790,9 @@ renderUI({
     "<strong>Frais de gestion&nbsp;:</strong> ",
     fg |> label_euro(),
     " <span style='font_size: .8em;'>(",
-    (fg / budget) |> scales::percent(accuracy = .1, decimal.mark = ","),
+    (fg / budget) |> label_pourcent(),
     " du total hors FG&nbsp;; ",
-    (fg / (budget + fg)) |> scales::percent(accuracy = .1, decimal.mark = ","),
+    (fg / (budget + fg)) |> label_pourcent(),
     " du total)</span>",
     "<br />"
   ))
@@ -2051,7 +2099,7 @@ noms_ventilation <- function(id_ventilation, rubrique, groupe) {
 }
 
 liste_ventilations <- reactive({
-  if (nrow(config_ventilation()) == 0) return(c("a", "b"))
+  if (nrow(config_ventilation()) == 0) return(c(""))
   l <- config_ventilation() |> 
     mutate(
       ventilation = noms_ventilation(id_ventilation, rubrique, groupe)
@@ -2364,9 +2412,8 @@ tableau_consommation_ventilation <- reactive({
   
   tbl |> 
     mutate(
-      `Part consommée` = scales::percent(
-        `Total consommé` / `Prévisionnel`,
-        accuracy = .1
+      `Part consommée` = label_pourcent(
+        `Total consommé` / `Prévisionnel`
       ),
       Disponible = `Prévisionnel` - `Total consommé`
     ) |> 

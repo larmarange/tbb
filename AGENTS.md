@@ -30,13 +30,27 @@ Contrainte valable pour tout le code (y compris `index_dev.Rmd`).
 
 ## Workflow de développement
 
-1. Créer `index_dev.Rmd` à partir de `index.Rmd` pour développer les nouvelles
-   fonctionnalités / nouvelles versions.
-2. Développer et tester dans `index_dev.Rmd` (jeux de données de
+Le développement se fait dans une **paire** de fichiers `_dev`, parallèle aux
+fichiers de production :
+
+| Production       | Développement      | Rôle                              |
+|------------------|--------------------|-----------------------------------|
+| `index.Rmd`      | `index_dev.Rmd`    | application Shiny flexdashboard   |
+| `rapport.Rmd`    | `rapport_dev.Rmd`  | gabarit du rapport PDF            |
+
+`index_dev.Rmd` est branché sur `rapport_dev.Rmd` via la constante `rapport_gabarit`
+(définie en tête du chunk setup).
+
+1. Créer `index_dev.Rmd` et `rapport_dev.Rmd` à partir des versions de production.
+2. Développer et tester dans les fichiers `_dev` (jeux de données de
    `exemples_donnees/`).
-3. Une fois les fonctionnalités stabilisées : archiver le `index.Rmd` en cours en
-   `index_vNN.Rmd` (numéro incrémental, ex. `index_v03.Rmd`) puis promouvoir
-   `index_dev.Rmd` en nouveau `index.Rmd`.
+3. Une fois les fonctionnalités stabilisées **et validées** :
+   - archiver `index.Rmd` → `index_vNN.Rmd` **et** `rapport.Rmd` → `rapport_vNN.Rmd`
+     (**même numéro** `NN`, incrémental, ex. `v03`) ;
+   - promouvoir `index_dev.Rmd` → `index.Rmd` **et** `rapport_dev.Rmd` → `rapport.Rmd` ;
+   - **rebrancher** la constante `rapport_gabarit` de `index.Rmd` sur
+     `"rapport.Rmd"` (elle pointait sur `"rapport_dev.Rmd"`, qui n'existe plus
+     après la promotion).
 
 ## Documentation : maintenir à jour
 
@@ -67,8 +81,11 @@ la mise à jour de la documentation correspondante :
 - `index_dev.Rmd` — copie de travail pour le développement des nouvelles
   fonctionnalités/versions (à créer à partir de `index.Rmd` au début d'un cycle).
 - `index_v01.Rmd`, `index_v02.Rmd`, … — anciennes versions archivées. **Ne pas modifier.**
-- `rapport.Rmd` — gabarit du rapport PDF, rendu par le `downloadHandler` "Exporter
-  en PDF" avec une liste de `params`. Nécessite LaTeX (pdfLaTeX, format landscape).
+- `rapport.Rmd` — gabarit du rapport PDF (production), rendu par le
+  `downloadHandler` « Exporter en PDF » avec une liste de `params`. Nécessite LaTeX
+  (pdfLaTeX, format landscape).
+- `rapport_dev.Rmd` — copie de développement du gabarit PDF (voir workflow) ;
+  `index_dev.Rmd` y est branché via la constante `rapport_gabarit`.
 - `styles.css` — CSS personnalisé du dashboard.
 - `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées.
 - `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier).
