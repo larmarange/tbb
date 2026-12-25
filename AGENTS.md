@@ -245,6 +245,19 @@ Détails SIFAC, Aide.
   dans deux `renderUI` distincts → boutons comprimés (~80 px) et tableau qui
   déborde (constaté en C5, écran large). Pour **empiler** verticalement,
   regrouper dans **une seule sortie** (`renderUI` + `tagList`).
+- **selectize.js et `<option value="">`** : les options à valeur vide sont
+  mal gérées (libellé perdu, option masquée de la liste déroulante). Pour les
+  selects de la ventilation (C1), utiliser des **sentinelles non vides**
+  (« `__toutes__` », « `__vide__` », « `__non_ventilees__` ») et les traiter
+  explicitement côté serveur.
+- **Shiny conserve `input$` après le démontage** d'un élément DOM (vérifié par
+  test, C1) : la valeur n'est écrasée que par le **remontage** (valeur par
+  défaut renvoyée par le binding). D'où, pour des inputs recréés dans un
+  `renderUI` (ventilation filtrée) : ré-initialiser via `isolate(input$...)`
+  (sans créer de dépendance, sinon re-rendu à chaque frappe) avec repli sur la
+  valeur importée. Et **pas d'`actionButton` dans `renderUI`** (compteur
+  réinitialisé à chaque recréation → déclenchement rejoué) : préférer un
+  `tags$button` + `onclick="Shiny.setInputValue(..., Math.random())"`.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

@@ -2541,13 +2541,49 @@ liste_ventilations <- reactive({
   c("", l)
 })
 
+# C1/D7 : filtrage des dépenses affichées pour la saisie de la ventilation.
+# Fonction pure (les filtres vides/NULL/sentinelle "__toutes__" = pas de
+# filtre). Seules les lignes retenues montent leurs inputs de saisie
+# (réduction du nombre d'inputs montés) ; `rubrique` vaut
+# "__non_ventilees__" pour les lignes sans ventilation importée. La
+# comparaison se fait sur la ventilation **importée** (pas la saisie en
+# cours) : le filtre ne doit pas se recalculer à chaque changement d'un
+# input de saisie (sinon démontage/remontage à chaque frappe).
+# Sentinelles « __toutes__ » / « __vide__ » (valeurs non vides) : selectize.js
+# gère mal les <option value=""> (libellé perdu, option masquée dans la liste
+# déroulante) — d'où des valeurs non vides pour « Tout » / « Aucune ».
+filtrer_lignes_ventilation <- function(dep, annee, nature, rubrique, recherche) {
+  if (is.null(dep) || nrow(dep) == 0) return(dep)
+  res <- dep
+  if (!is.null(annee) && nzchar(annee) && annee != "__toutes__") {
+    res <- res[as.character(res$annee) == annee, , drop = FALSE]
+  }
+  if (!is.null(nature) && nzchar(nature) && nature != "__toutes__") {
+    res <- res[!is.na(res$nature) & res$nature == nature, , drop = FALSE]
+  }
+  if (!is.null(rubrique) && nzchar(rubrique) && rubrique != "__toutes__") {
+    if (rubrique == "__non_ventilees__") {
+      res <- res[is.na(res$ventilation) | !nzchar(res$ventilation), , drop = FALSE]
+    } else {
+      res <- res[!is.na(res$ventilation) & res$ventilation == rubrique, , drop = FALSE]
+    }
+  }
+  if (!is.null(recherche) && nzchar(recherche)) {
+    # recherche littérale et insensible à la casse : ignore.case est ignoré
+    # par grepl(fixed = TRUE) -> on passe tout en minuscules
+    texte <- tolower(paste(res$id_depense, res$description, sep = " "))
+    res <- res[grepl(tolower(recherche), texte, fixed = TRUE), , drop = FALSE]
+  }
+  res
+}
+
 import_ventilation_depenses <- reactive({
   if (is.null(depenses())) return(NULL)
   if (nrow(config_ventilation()) == 0) return(NULL)
   
   depenses() |> 
     rename(id_depense = id) |>
-    select(id_depense, annee, description, montant) |> 
+    select(id_depense, annee, nature, description, montant) |> 
   left_join(import_ventilation(), by = "id_depense") |> 
   left_join(
     config_ventilation() |> select(id_ventilation, rubrique, groupe),
@@ -2559,6 +2595,11 @@ import_ventilation_depenses <- reactive({
   select(-id_ventilation, -groupe, -rubrique)
 })
 
+# C1/D7 : filtres + affectation par lot + table de saisie.
+# Les inputs de saisie ne sont montés que pour les lignes filtrées ; les
+# valeurs persistent dans input$ entre les démontages (comportement Shiny
+# vérifié) et sont ré-initialisées au montage depuis input$ (repli : valeur
+# importée) — aucune saisie perdue en changeant de filtre.
 renderUI({
   res <- list(HTML(
     "Aucune dépense chargée."
@@ -2568,7 +2609,84 @@ renderUI({
   dep <- import_ventilation_depenses()
   if (is.null(dep)) return(res)
   
-  tbl <- dep |> 
+  annees <- sort(unique(as.character(dep$annee)))
+  natures <- sort(unique(dep$nature))
+  # choix des selects de ventilation (lignes + lot) : « (aucune) » + rubriques.
+  # Valeurs non vides (sentinelles) — cf. commentaire de
+  # filtrer_lignes_ventilation ; « __vide__ » = pas de ventilation (la chaîne
+  # réactive extrait l'identifiant entre crochets : « __vide__ » -> aucun
+  # identifiant -> ventilation vide, comme avant).
+  rubs <- liste_ventilations()[-1]
+  choices_ventilation <- c(setNames("__vide__", "(aucune)"), setNames(rubs, rubs))
+
+  # contrôles de filtre et d'affectation par lot (recréés à chaque rendu avec
+  # leurs valeurs courantes — input$ fait foi)
+  res <- list(
+    HTML("<div style='display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 5px;'>"),
+    selectInput(
+      "vent_f_annee", "Année",
+      choices = c(setNames("__toutes__", "Toutes"), setNames(annees, annees)),
+      selected = input$vent_f_annee %||% "__toutes__",
+      width = "140px"
+    ),
+    selectInput(
+      "vent_f_nature", "Nature",
+      choices = c(setNames("__toutes__", "Toutes"), setNames(natures, natures)),
+      selected = input$vent_f_nature %||% "__toutes__",
+      width = "200px"
+    ),
+    selectInput(
+      "vent_f_rubrique", "Rubrique",
+      choices = c(
+        setNames("__toutes__", "Toutes"),
+        setNames("__non_ventilees__", "Non ventilées (import)"),
+        setNames(rubs, rubs)
+      ),
+      selected = input$vent_f_rubrique %||% "__non_ventilees__",
+      width = "260px"
+    ),
+    textInput(
+      "vent_f_recherche", "Recherche (identifiant / description)",
+      value = input$vent_f_recherche %||% "",
+      width = "240px"
+    ),
+    HTML("</div>"),
+    HTML("<div style='display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 5px;'>"),
+    selectInput(
+      "vent_lot_rubrique", "Rubrique du lot",
+      choices = choices_ventilation,
+      selected = input$vent_lot_rubrique %||% "__vide__",
+      width = "260px"
+    ),
+    # boutons « lot » : <button> brut + onclick (pas actionButton : recréé à
+    # chaque rendu de renderUI, son compteur serait réinitialisé et le
+    # déclenchement rejoué) ; l'input caché reçoit une valeur unique à chaque
+    # clic -> observeEvent déclenché sans effet de re-rendu.
+    tags$button(
+      type = "button", class = "btn btn-primary",
+      onclick = "Shiny.setInputValue('vent_lot_appli', Math.random());",
+      "Appliquer aux lignes affichées"
+    ),
+    tags$button(
+      type = "button", class = "btn btn-default",
+      onclick = "Shiny.setInputValue('vent_lot_vider', Math.random());",
+      "Vider la ventilation des lignes affichées"
+    ),
+    HTML("</div>")
+  )
+  
+  filt <- filtrer_lignes_ventilation(
+    dep, input$vent_f_annee, input$vent_f_nature,
+    input$vent_f_rubrique, input$vent_f_recherche
+  )
+  
+  res <- res %add% HTML(paste0(
+    "<p><strong>", nrow(filt), "</strong> ligne(s) affichée(s) sur ", nrow(dep),
+    ". Changer de filtre ne perd pas la saisie ; le filtre « Rubrique » porte sur ",
+    "la ventilation importée (la saisie en cours reste affichée).</p>"
+  ))
+  
+  tbl <- filt |> 
     mutate(
       select = map2(
         id_depense,
@@ -2576,8 +2694,11 @@ renderUI({
         ~ selectInput(
           inputId = "ventilation_" %p% .x,
           label = NULL,
-          choices = liste_ventilations(),
-          selected = .y,
+          choices = choices_ventilation,
+          # isolate() : lire la valeur persistée au montage sans créer de
+          # dépendance (sinon chaque changement d'un input de saisie
+          # re-rendrait toute la page et ferait perdre le focus en saisie)
+          selected = isolate(input[[paste0("ventilation_", .x)]]) %||% .y,
           width = "100%"
         )
       ),
@@ -2587,13 +2708,13 @@ renderUI({
         ~ textInput(
           inputId = "notes_ventilation_" %p% .x,
           label = NULL,
-          value = .y,
+          value = isolate(input[[paste0("notes_ventilation_", .x)]]) %||% .y,
           width = "100%"
         )
       )
     )
-
-  res <- list(HTML(
+  
+  res <- res %add% HTML(
     "<strong>Important :</strong> afin de ne pas perdre votre saisie, cliquez sur le <strong>bouton d'exportation</strong> (colonne de gauche). Le fichier Excel généré peut-être être ré-importé dans la colonne de gauche.<br />",
     "<strong style=\"color:red;\">Attention :</strong> tout import d'un fichier de ventilation ou modification de la configuration effacera les modifications non sauvegardées de la ventilation des dépenses.<br />",
     "<strong style=\"color:green;\">Astuce :</strong> si le défilement ne s'active pas correctement, vous pouvez cliquez deux fois sur le bouton <i>Exclure les dépenses nulles</i> pour forcer la page à afficher l'ascenseur de défilement.",
@@ -2605,9 +2726,9 @@ renderUI({
     "<th>Rubrique de ventilation</th>",
     "<th>Notes libres</th>",
     "</tr></thead><tbody>"
-  ))
+  )
   
-  for (i in 1:nrow(tbl)) {
+  for (i in seq_len(nrow(tbl))) {
     res <- res %add%
       HTML("<tr>") %add%
       HTML(paste0("<td><em>", tbl$id_depense[i], "</em></td>")) %add%
@@ -2627,30 +2748,59 @@ renderUI({
   res
 })
 
+# C1/D7 : affectation par lot — applique (ou vide) la rubrique sur les lignes
+# actuellement montées (c'est-à-dire affichées après filtrage). updateSelectInput
+# met à jour le DOM ; les bindings renvoient les valeurs au serveur, la chaîne
+# réactive (graphique / tableau / export) suit normalement.
+ids_lignes_affichees <- reactive({
+  dep <- import_ventilation_depenses()
+  if (is.null(dep)) return(character(0))
+  filtrer_lignes_ventilation(
+    dep, input$vent_f_annee, input$vent_f_nature,
+    input$vent_f_rubrique, input$vent_f_recherche
+  ) |> pull(id_depense)
+})
+
+observeEvent(input$vent_lot_appli, {
+  ids <- ids_lignes_affichees()
+  if (length(ids) == 0) return()
+  # la valeur du select est déjà une valeur de choix (« __vide__ » ou un
+  # identifiant entre crochets) : on la répercute telle quelle
+  rubrique <- input$vent_lot_rubrique %||% "__vide__"
+  for (id in ids) {
+    updateSelectInput(session, paste0("ventilation_", id), selected = rubrique)
+  }
+}, ignoreInit = TRUE)
+
+observeEvent(input$vent_lot_vider, {
+  ids <- ids_lignes_affichees()
+  if (length(ids) == 0) return()
+  for (id in ids) {
+    updateSelectInput(session, paste0("ventilation_", id), selected = "__vide__")
+  }
+}, ignoreInit = TRUE)
+
 # B.4 : mapping id_depense -> id_ventilation, en lecture SEULE des
 # selectInputs « ventilation_* » (pas des notes libres). La chaîne aval
 # graphique (depenses_ventilees -> consommation_ventilation -> plot/tableau)
 # en dépend : la saisie d'une note (inputs « notes_ventilation_* ») ne la
-# recalcule plus (cf. C1). Copie fidèle de ventilation() sans la colonne
-# notes — la duplication sera fusionnée lors de la reprise C1/D7 de la page
-# « Ventilation des dépenses ».
+# recalcule plus (cf. C1).
+# C1/D7 : repli PAR LIGNE sur la ventilation importée quand l'input n'a jamais
+# été monté (input == NULL) — indispensable depuis le démontage des lignes non
+# filtrées (seules les lignes affichées montent leurs inputs) ; une valeur
+# vidée par l'utilisateur (« ») est respectée telle quelle.
 ventilation_mapping <- reactive({
   if (is.null(depenses())) return(NULL)
   if (nrow(config_ventilation()) == 0) return(NULL)
   
-  ventilation <- depenses() |> 
-    rename(id_depense = id) |>
+  dep <- import_ventilation_depenses()
+  ventilation <- dep |> 
     select(id_depense) |> 
     mutate(id_ventilation = NA_character_)
   
-  for (i in 1:nrow(ventilation)) {
-    ventilation$id_ventilation[i] <- input[["ventilation_" %p% ventilation$id_depense[i]]] %||% ""
-  }
-  
-  # gérer le cas où les champs de ventilation n'ont pas encore été initialisés
-  if (all(ventilation$id_ventilation == "")) {
-    ventilation <- import_ventilation_depenses() |> 
-      select(id_depense, id_ventilation = ventilation)
+  for (i in seq_len(nrow(ventilation))) {
+    v <- input[["ventilation_" %p% ventilation$id_depense[i]]]
+    ventilation$id_ventilation[i] <- if (is.null(v)) dep$ventilation[i] else v
   }
   
   ventilation |> 
@@ -2664,23 +2814,19 @@ ventilation <- reactive({
   if (is.null(depenses())) return(NULL)
   if (nrow(config_ventilation()) == 0) return(NULL)
   
-  ventilation <- depenses() |> 
-    rename(id_depense = id) |>
+  dep <- import_ventilation_depenses()
+  ventilation <- dep |> 
     select(id_depense) |> 
     mutate(
       id_ventilation = NA_character_,
       notes = NA_character_
     )
   
-  for (i in 1:nrow(ventilation)) {
-    ventilation$id_ventilation[i] <- input[["ventilation_" %p% ventilation$id_depense[i]]] %||% ""
-    ventilation$notes[i] <- input[["notes_ventilation_" %p% ventilation$id_depense[i]]] %||% ""
-  }
-  
-  # gérer le cas où les champs de ventilation n'ont pas encore été initialisés
-  if (all(ventilation$id_ventilation == "")) {
-    ventilation <- import_ventilation_depenses() |> 
-      select(id_depense, id_ventilation = ventilation, notes)
+  for (i in seq_len(nrow(ventilation))) {
+    v <- input[["ventilation_" %p% ventilation$id_depense[i]]]
+    n <- input[["notes_ventilation_" %p% ventilation$id_depense[i]]]
+    ventilation$id_ventilation[i] <- if (is.null(v)) dep$ventilation[i] else v
+    ventilation$notes[i] <- if (is.null(n)) dep$notes[i] else n
   }
   
   ventilation |> 
@@ -3175,6 +3321,13 @@ Ces différentes écritures compensatoires liées aux engagements de l'année N-
 **Exclure les dépenses nulles :**
 
 Pour simplifier l'affichage, cette option permet d'exclure du tableau de bord les dépenses dont le montant total est nul et donc sans impact sur la consommation du budget. Si la simplification des dépenses n'est pas active, cela peut modifier la décomposition entre "engagé", "payé" et "bloqué".
+
+**Saisie de la ventilation des dépenses :**
+
+- La page «&nbsp;Ventilation des dépenses&nbsp;» n'affiche que les lignes retenues par les **filtres** (année, nature, rubrique, recherche sur l'identifiant ou la description) : seules les lignes affichées ont leurs champs de saisie montés, ce qui garde la page rapide. Par défaut, le filtre «&nbsp;Rubrique&nbsp;» affiche les dépenses **non ventilées** selon le fichier de ventilation importé.
+- **Affectation par lot** : choisir une rubrique («&nbsp;Rubrique du lot&nbsp;») puis «&nbsp;Appliquer aux lignes affichées&nbsp;» l'applique à toutes les lignes affichées ; «&nbsp;Vider la ventilation des lignes affichées&nbsp;» retire la ventilation de ces lignes.
+- Changer de filtre ne perd pas la saisie en cours (les valeurs sont conservées puis rétablies à l'affichage) ; le filtre «&nbsp;Rubrique&nbsp;» porte sur la ventilation **importée** : les lignes ventilées pendant la session restent affichées.
+- La sauvegarde reste l'**export Excel** (bouton de la sidebar), ré-importable ensuite.
 
 **Alertes et messages du tableau de bord :**
 

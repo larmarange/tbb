@@ -145,7 +145,7 @@ Hotspots classés (à confirmer par profilage une fois l'app lancée) :
 
 | # | Hotspot | Localisation | Problème | Piste |
 |---|---------|--------------|----------|-------|
-| C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | ✅ décision **D7 prise** (filtrer + affectation par lot) — à implémenter ; découplage notes/graphique déjà fait (B.4) |
+| C1 | **Page ventilation des dépenses** | ~2081-2180 | 1 `selectInput` + 1 `textInput` **par dépense** (centaines d'inputs) ; `ventilation()` boucle sur tous les inputs → **chaque changement** (dont la saisie d'une note) recalcule toute la chaîne aval (graphique + tableau) | ✅ traité (décision **D7** : filtres + affectation par lot — voir suivi C1) ; découplage notes/graphique déjà fait (B.4) |
 | C2 | **Page Détails MAP** | ~2450-2553 | Boucle par dépense : filtre sur table entière (O(n²)), un `kable` par dépense, concaténation HTML par `c()` en boucle (O(n²)) | ✅ traité (pré-calculs + `split()` + liste, ×7 — voir suivi C2) ; reste : détails à la demande (modale) → D |
 | C3 | **Parsing MAP** | ~453-466 | `rowwise()` + `map_trouver_mission_depuis_commande()` qui rescanne toute la table par ligne → O(n²) | ✅ traité (vectorisation, voir suivi C3) |
 | C4 | **Double parsing** | ~674-693, 730-784 | Fichiers MAP/SIFAC parsés **deux fois** (`_brutes` + `_non_nettoyees`) | ✅ traité (lecture unique partagée, voir suivi C4) |
@@ -749,6 +749,51 @@ débordant du conteneur (827 px). **Correctif** : regrouper boutons + tableau
 dans **une seule sortie `renderUI`** (`tagList` : `tags$div` des boutons, puis
 reactable) pour les 4 tableaux → empilement pleine largeur quelle que soit la
 largeur de l'écran. (Piège consigné dans AGENTS.md « Pièges connus ».)
+
+#### C1 Ventilation des dépenses — filtres + affectation par lot (D7) — ✅ traité le 25/12/2026
+
+Décision **D7** implémentée (filtre pour réduire les inputs montés +
+affectation par lot ; Excel source de vérité conservé) :
+
+- **Filtres** (année / nature / rubrique / recherche id+description) : seules
+  les lignes retenues montent leurs `selectInput`/`textInput` de saisie.
+  Défaut : rubrique « Non ventilées (import) » (jeu dotation : 155 lignes au
+  lieu de 477, soit 310 inputs au lieu de 954). Comparaison sur la ventilation
+  **importée** (pas la saisie en cours) pour ne pas re-rendre la page à chaque
+  changement d'un input.
+- **Persistance vérifiée par test** (app Shiny minimale dédiée) : Shiny
+  **conserve `input$` après le démontage** de l'élément DOM ; la valeur n'est
+  écrasée que par le **remontage** (valeur par défaut renvoyée par le
+  binding). D'où : ré-initialisation au montage via `isolate(input$...)`
+  (repli : valeur importée) — `isolate()` évite qu'une dépendance aux inputs
+  de saisie ne re-rende toute la page à chaque frappe (perte de focus).
+- **Affectation par lot** : « Rubrique du lot » + boutons « Appliquer aux
+  lignes affichées » / « Vider… » → `updateSelectInput()` sur les ids montés.
+  Boutons `<button>` brut + `onclick="Shiny.setInputValue(..., Math.random())"`
+  (pas `actionButton` : recréé à chaque rendu, son compteur réinitialisé
+  rejouerait le déclenchement).
+- **Repli par ligne sur l'import** dans `ventilation()` /
+  `ventilation_mapping()` (input `NULL` = jamais monté → valeur importée) :
+  corrige une perte silencieuse introduite par le démontage partiel (les
+  ventilations importées des lignes non affichées disparaîtraient du
+  graphique / de l'export). Une valeur vidée par l'utilisateur (« ») est
+  respectée (l'ancien repli « tout vide → import » est supprimé).
+- `import_ventilation_depenses()` : colonne `nature` ajoutée (filtre).
+- **Sentinelles « __toutes__ » / « __vide__ »** (valeurs non vides) pour les
+  options « Tout » / « (aucune) » : selectize.js gère mal les
+  `<option value="">` (libellé perdu, option masquée de la liste déroulante —
+  constaté en validation navigateur). `filtrer_lignes_ventilation()` traite ces
+  sentinelles comme « pas de filtre ».
+- Tests : `test-ventilation.R` (fonction pure `filtrer_lignes_ventilation`,
+  dont sentinelle « __toutes__ ») — suite **176 tests au vert**.
+- Documentation : page Aide (nouvelle section « Saisie de la ventilation des
+  dépenses »), AGENTS.md/PLAN.md.
+- Validation navigateur (jeu dotation, app dev 7800) : filtre année → table
+  filtrée + compteur ; non-perte de saisie en changeant le filtre rubrique
+  (aller-retour) ; « Appliquer aux lignes affichées » → les 155 lignes passent
+  à la rubrique du lot **et le graphique suit** ; « Vider… » → lignes remises à
+  vide **et graphique suit** (axe 1 44 662,54 € → 766,10 € = seul l'import
+  subsiste, ce qui prouve le repli par ligne sur les lignes non montées).
 
 #### C7 Caching — ❌ écarté tel quel (règle absolue), couvert par C4
 
