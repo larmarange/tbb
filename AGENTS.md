@@ -204,6 +204,12 @@ consignées dans `PLAN.md`, chantier D).
 
 ## Formats Excel attendus
 
+> **⚠️ Contrats figés** : cette structure **ne doit pas changer** — y compris
+> dans la v2 (chantier D). Les fonctions `lecture_*` sont portées à
+> l'identique ; feuilles, colonnes et offsets `skip` sont un contrat avec
+> l'amont (IRD / CEPED). Toute évolution de format supposerait de revoir
+> d'abord ce contrat (décision consignée dans PLAN.md, D.5).
+
 Les fonctions `lecture_*` valident feuilles/colonnes et retournent `NULL` en cas
 d'échec ; la sidebar affiche alors un message d'erreur. Les offsets `skip =` sont
 fragiles : modifier l'en-tête d'un gabarit oblige à mettre à jour le code.

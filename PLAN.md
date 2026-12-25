@@ -225,6 +225,32 @@ Le chantier D est une **refonte complète** : migration de flexdashboard vers
 **Shiny bslib**, dans un nouveau sous-répertoire `v2/` (la v1 flexdashboard est
 gelée comme version stable). Feuille de décisions complète.
 
+> **⚠️ Contrainte figée (transversale à tout le chantier D)** : **la structure
+> des fichiers Excel importés ne peut pas changer.** C'est un contrat avec
+> l'amont (services budgétaires IRD / CEPED), pas une variable de design :
+> feuilles, noms de colonnes et offsets `skip` restent **strictement
+> identiques** à la v1 (cf. « Formats Excel attendus » dans AGENTS.md).
+> Conséquences :
+>
+> - les fonctions `lecture_*` (métadonnées, MAP, SIFAC, ventilation) sont
+>   **portées à l'identique** dans la v2 — mêmes offsets, mêmes validations,
+>   mêmes messages — aux étapes E1 à E4 ;
+> - les listes de colonnes (`cols_map_requises`, `cols_map_optionnelles_toutes`,
+>   `cols_sifac_requises`) restent la **source unique de vérité** (page Aide) ;
+> - `metadonnees_modele.xlsx` et la fiche procédure demeurent valables tels
+>   quels ;
+> - **aucune « amélioration » de format** n'est permise en v2, même si elle
+>   paraît évidente : un nouveau format casserait les circuits existants.
+
+> **📝 Note — format ODS (v2)** : possibilité d'importer les fichiers
+> **métadonnées** et **ventilation** en **ODS** — *structure identique* à la
+> version Excel (mêmes feuilles, colonnes, offsets `skip` ; le contrat figé
+> ci-dessus n'est pas modifié, seul le conteneur s'élargit). L'**export de la
+> ventilation** devient sélectionnable **au choix entre Excel (`writexl`) et
+> ODS (`readODS` — déjà dépendance pour l'export des tableaux)**, structure
+> toujours identique. À implémenter en **E1** (métadonnées) et **E4**
+> (ventilation) ; MAP et SIFAC restent au format Excel.
+
 **Framework et dépôt**
 
 | Sujet | Décision |
@@ -265,10 +291,10 @@ gelée comme version stable). Feuille de décisions complète.
 | Étape | Périmètre |
 |-------|-----------|
 | **D.0** | Socle : `v2/app_dev.R` (thème bslib Ceped + polices Open Sans/Crimson embarquées + navbar + sidebar repliable + offcanvas + lien « Version stable » → `v1/`) ; adaptation du harnais testthat à `app.R` ; dépendance `bslib` (README/AGENTS/install_packages.R dans le même commit) ; logo TBB (pistes SVG). |
-| **E1** | Core : pipeline réactif, Accueil, totaux, consommation annuelle. |
+| **E1** | Core : pipeline réactif, Accueil, totaux, consommation annuelle — **avec portage à l'identique des fonctions `lecture_*`** (format Excel inchangé, contrainte figée ci-dessus ; **métadonnées importables aussi en ODS**, note ci-dessus). |
 | **E2** | MAP (détails + chips). |
 | **E3** | SIFAC (détails + chips). |
-| **E4** | Ventilation (configuration, affectation, conso par rubrique ; édition des rubriques). |
+| **E4** | Ventilation (configuration, affectation, conso par rubrique ; édition des rubriques ; **import ODS + export au choix Excel/ODS**, note ci-dessus). |
 | **E5** | Rapport (Quarto/Typst). |
 
 Chaque étape est validée par les tests avant la suivante ; **promotion v06 seulement
