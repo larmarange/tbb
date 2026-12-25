@@ -272,6 +272,19 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 
 ## Suivi d'avancement
 
+### Promotion v03 — ✅ 25/12/2026
+
+Chantier A (A.1 + A.2) validé par l'utilisateur (test de l'app en dev avec les
+deux jeux d'exemple). Promotion effectuée :
+
+- `index.Rmd` → archivé en `index_v03.Rmd` ; `rapport.Rmd` → `rapport_v03.Rmd` ;
+- `index_dev.Rmd` → promu en `index.Rmd` ; `rapport_dev.Rmd` → promu en
+  `rapport.Rmd` ;
+- constante `rapport_gabarit` de `index.Rmd` rebranchée sur `"rapport.Rmd"` ;
+- un nouveau couple `index_dev.Rmd` / `rapport_dev.Rmd` (recopié des versions
+  promues, `rapport_gabarit` rebranché sur `"rapport_dev.Rmd")` ouvre le
+  chantier B.
+
 ### Chantier A.1 — ✅ terminé le 25/12/2026 (dans `index_dev.Rmd` + `rapport_dev.Rmd`)
 
 Workflow parallèle mis en place : `rapport_dev.Rmd` (copie de `rapport.Rmd`),

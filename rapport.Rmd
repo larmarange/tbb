@@ -1,10 +1,11 @@
 ---
 title: "`r params$nom`"
 output: pdf_document
-date: "Tableau de Bord Budgétaire - `r format(Sys.time(), '%d %B %Y')`"
+date: "Tableau de Bord Budgétaire - `r if (is.na(params$date_rapport)) format(Sys.Date(), '%d %B %Y') else params$date_rapport`"
 classoption: landscape
 params:
   nom: NA
+  date_rapport: NA
   metas: NA
   budget_total_hors_fg: NA
   total_reserve: NA
@@ -27,12 +28,40 @@ library(tidyverse)
 library(knitr)
 library(kableExtra)
 
-label_euro <- scales::label_dollar(
+label_euro_base <- scales::label_dollar(
   accuracy = .01,
   prefix = "",
   suffix = " €",
   decimal.mark = ","
 )
+
+# A1 : labeler NA-safe — « — » pour les valeurs manquantes (scales::label_dollar
+# plante sur NA, ce qui faisait échouer l'export PDF si frais_gestion absent).
+label_euro <- function(x) {
+  if (length(x) == 0) return(character(0))
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- label_euro_base(x[ok])
+  out
+}
+
+# A5 : noms de mois en français, indépendamment de la locale système
+# (format() avec %B dépend de LC_TIME : mois anglais sous la locale C).
+mois_fr <- c("janvier", "février", "mars", "avril", "mai", "juin",
+             "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+# Date au format français : « 1er septembre 2019 ». Gère Date, POSIXct et NA.
+format_date_fr <- function(x) {
+  out <- rep(NA_character_, length(x))
+  ok <- !is.na(x)
+  if (!any(ok)) return(out)
+  d <- as.Date(x[ok])
+  jour <- as.integer(format(d, "%d"))
+  jour <- ifelse(jour == 1L, "1er", as.character(jour))
+  out[ok] <- paste0(jour, " ", mois_fr[as.integer(format(d, "%m"))], " ",
+                    format(d, "%Y"))
+  out
+}
 ```
 
 # Fiche signalétique
@@ -41,7 +70,7 @@ label_euro <- scales::label_dollar(
 format_meta <- function(meta, libelle, date = FALSE) {
     meta <- params$metas[[meta]]
     if (is.null(meta) || is.na(meta)) return("")
-    if (date) meta <- format(meta, format = "%d %B %Y")
+    if (date) meta <- format_date_fr(meta)
     paste0(
       "- **",
       libelle,
@@ -75,7 +104,7 @@ prop_consomme <- total_consomme / params$budget_total_hors_fg
 - **Engagé (non payé) :** `r params$total_engage |> label_euro()`
 - **Payé :** `r params$total_paye |> label_euro()`
 - **Bloqué :** `r params$total_bloque |> label_euro()`
-- **Consommation totale :** `r total_consomme |> label_euro()` (`r prop_consomme |> scales::percent(accuracy = .1, decimal.mark = ",")``)
+- **Consommation totale :** `r total_consomme |> label_euro()` (`r prop_consomme |> scales::percent(accuracy = .1, decimal.mark = ",")`)
 - **DISPONIBLES : `r params$total_disponible |> label_euro()`**
 
 
