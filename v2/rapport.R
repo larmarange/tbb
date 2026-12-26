@@ -20,9 +20,16 @@
 #     métadonnée `mainfont` + option de format `font-paths` (vérifié :
 #    Typst les intègre au PDF) ; les woff2 de v2/www/fonts/ sont
 #     inutilisables par Typst (il exige TTF/OTF) ;
-#   - mise en page : A4, sommaire (« Table des matières » — lang fr),
-#     sections numérotées (« 1.1 »), titre = nom du projet, sous-titre =
-#     « Rapport généré le <date> ».
+#   - mise en page (retours utilisateur du 26/12/2026) : A4, marges
+#     réduites, TEMPLATE Typst personnalisé (v2/rapport/rapport-template.typ
+#     — option `template:` du format) : surtitre « Tableau de Bord
+#     Budgétaire » (favicon, graisse LIGHT), titre = nom du projet,
+#     sous-titre « Rapport généré le <date> » en REGULAR plus petit,
+#     en-tête de page « Tableau de Bord Budgétaire · <projet> », pied de
+#     page « x / XX » (10 px) ; PAS de sommaire (retiré — demande
+#     utilisateur du 26/12/2026), sections numérotées (« 1.1 »), texte
+#     aligné à gauche ; tuiles de la Synthèse en raw Typst
+#     (rapport_typst_tuiles de rapport_tableaux.R).
 #
 # Fonctions :
 #   - construire_donnees_rapport() : assemble les tibble du rapport depuis
@@ -89,6 +96,22 @@ echapper_yaml <- function(chaine) {
 #                  list(annuel = list(fichier = "…", legende = "…"),
 #                       ventilation = list(...)) ;
 #   date_rapport : Date du sous-titre (Sys.Date() par défaut).
+
+# Valeur de la tuile « Consommation du budget » du rapport — même rendu
+# que valeur_box_conso() de l'app (montant + taux entre parenthèses) ;
+# label_euro / label_pourcent sont disponibles (même environnement une
+# fois ce fichier source() par app_dev.R / le harnais de tests).
+valeur_box_conso_rapport <- function(consomme, prop) {
+  if (is.null(consomme))
+    consomme <- NA_real_
+  if (is.null(prop)) {
+    if (is.na(consomme))
+      return("—")
+    return(label_euro(consomme))
+  }
+  paste0(label_euro(consomme), " (", label_pourcent(prop), ")")
+}
+
 construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
                                        affectations = NULL, config_vent = NULL,
                                        conso_vent = NULL, non_ventile = NULL,
@@ -100,25 +123,32 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
   disponible <- total_disponible(depenses, repartition)
   proportion <- proportion_consomme(depenses, repartition)
 
-  # --- Tuiles « Budget » + « Composantes de la dépense » (Synthèse) ----
-  # Table 2 colonnes (indicateur / valeur déjà formatée). Gardes alignées
-  # sur les tuiles de l'app (métadonnées OU dépenses) + repli : un budget
-  # seul (feuille repartition) suffit à alimenter la tuile « Budget total ».
+  # --- Tuiles de l'onglet « Synthèse » (Budget + Composantes) ----------
+  # Tibble (groupe / label / valeur déjà formatée) — rendu en TUILES
+  # (raw Typst, rapport_typst_tuiles de rapport_tableaux.R) à la place
+  # d'un tableau (retours utilisateur du 26/12/2026 : « reprendre les
+  # tuiles de l'onglet Synthèse »). Gardes alignées sur les tuiles de
+  # l'app (métadonnées OU dépenses) + repli : un budget seul (feuille
+  # repartition) suffit à alimenter la tuile « Budget total ». La valeur
+  # de la tuile « Consommation du budget » combine montant et taux
+  # (valeur_box_conso_rapport — comme valeur_box_conso() de l'app).
   synthese <- NULL
   if (!is.null(metas) || !is.null(depenses) || !is.null(budget_total)) {
-    lignes <- list()
+    lignes_budget <- list()
     if (!is.null(budget_total))
-      lignes <- c(lignes, list(c("Budget total (hors frais de gestion)",
-                                 label_euro(budget_total))))
+      lignes_budget <- c(lignes_budget,
+                         list(c("Budget total (hors frais de gestion)",
+                                label_euro(budget_total))))
     if (!is.null(disponible))
-      lignes <- c(lignes, list(c("Disponible", label_euro(disponible))))
-    if (!is.null(consomme))
-      lignes <- c(lignes, list(c("Consommation", label_euro(consomme))))
-    if (!is.null(proportion))
-      lignes <- c(lignes, list(c("Taux de consommation",
-                                 label_pourcent(proportion))))
+      lignes_budget <- c(lignes_budget,
+                         list(c("Disponible", label_euro(disponible))))
+    if (!is.null(consomme) || !is.null(proportion))
+      lignes_budget <- c(lignes_budget, list(c(
+        "Consommation du budget",
+        valeur_box_conso_rapport(consomme, proportion))))
+    lignes_comp <- list()
     if (!is.null(depenses))
-      lignes <- c(lignes, list(
+      lignes_comp <- list(
         c("Réservé", label_euro(sum(depenses$reserve, na.rm = TRUE))),
         # Espace INSÉCABLE dans « Engagé (non payé) » (contrat — cf.
         # app_dev.R) : la chaîne est construite par échappement.
@@ -126,12 +156,20 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
           label_euro(sum(depenses$engage, na.rm = TRUE))),
         c("Payé", label_euro(sum(depenses$paye, na.rm = TRUE))),
         c("Bloqué", label_euro(sum(depenses$bloque, na.rm = TRUE)))
-      ))
-    if (length(lignes) > 0)
+      )
+    groupes <- list()
+    if (length(lignes_budget) > 0)
+      groupes <- c(groupes, list("Budget" = lignes_budget))
+    if (length(lignes_comp) > 0)
+      groupes <- c(groupes, list("Composantes de la dépense" = lignes_comp))
+    if (length(groupes) > 0) {
+      lignes <- unlist(groupes, recursive = FALSE, use.names = FALSE)
       synthese <- tibble::tibble(
-        indicateur = vapply(lignes, function(l) l[1], character(1)),
+        groupe = rep(names(groupes), vapply(groupes, length, integer(1))),
+        label = vapply(lignes, function(l) l[1], character(1)),
         valeur = vapply(lignes, function(l) l[2], character(1))
       )
+    }
   }
 
   # --- Tuile « Consommation du budget » (Synthèse) ---------------------
@@ -187,8 +225,9 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
     vent_conso_annuelle = vent_conso_annuelle_tbl,
     depenses = depenses_tbl,
     statuts_depenses = statuts_depenses,
-    # Proportion numérique de la « Taux de consommation » (rendue en
-    # couleur feu tricolore par rapport_gt_2col) — NULL si budget inconnu.
+    # Proportion numérique pour la tuile « Consommation du budget »
+    # (couleur feu tricolore via rapport_typst_tuiles) — NULL si budget
+    # inconnu.
     taux_conso = proportion,
     # Noms des fichiers de graphes (PNG déjà écrits par le downloadHandler
     # dans le même dossier que le .qmd) — NULL si aucun graphe.
@@ -210,9 +249,13 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
 #   résout par rapport au fichier d'entrée).
 generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 
+  # Titre = nom du projet — SANS repli vers « Tableau de bord budgétaire » :
+  # sans nom (pas de métadonnées), AUCUNE métadonnée `title` n'est émise et
+  # le template affiche le surtitre « Tableau de Bord Budgétaire » seul en
+  # page de titre (l'en-tête de page se passe alors du « · projet »).
   titre <- donnees$titre
-  if (is.null(titre) || !nzchar(trimws(titre)))
-    titre <- "Tableau de bord budgétaire"
+  if (!is.null(titre) && !nzchar(trimws(titre)))
+    titre <- NULL
   sous_titre <- donnees$sous_titre
 
   # Chunk d'ouverture : chargement des constructeurs gt + données
@@ -256,10 +299,13 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
   }
 
   # Ajout d'une figure Typst (bloc brut — largeur 100 % de la colonne,
-  # légende numérotée « Figure N. » par le template).
+  # légende numérotée « Figure N. » par le template). `titre_n2` = NULL :
+  # pas de titre de niveau 2 — la figure introduit la section de niveau 1
+  # (retours utilisateur du 26/12/2026).
   ajouter_graphe <- function(lignes, titre_n2, graphe) {
-    c(lignes, paste0("## ", titre_n2), "",
-      "```{=typst}",
+    if (!is.null(titre_n2))
+      lignes <- c(lignes, paste0("## ", titre_n2), "")
+    c(lignes, "```{=typst}",
       "#figure(",
       sprintf("  image(\"%s\", width: 100%%),", graphe$fichier),
       sprintf("  caption: [%s]", graphe$legende),
@@ -267,6 +313,8 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
       "```", "")
   }
 
+  # PAS de table des matières (retirée à la demande de l'utilisateur du
+  # 26/12/2026 — « non utile ») : toc: false (YAML) et aucun bloc #outline.
   corps <- c(
     # Inset des cellules réduit (le template Typst impose 6 pt de marge
     # interne par cellule — 12 pt perdus par colonne, fatals aux tableaux
@@ -278,10 +326,23 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
   )
 
   # --- Section « Synthèse » --------------------------------------------
+  # PAS de titre de niveau 2 : les tuiles introduisent la section
+  # (retours utilisateur du 26/12/2026 — ex-« Synthèse budgétaire »,
+  # tableau remplacé par les tuiles de l'onglet Synthèse).
+  # `knitr::asis_output` OBLIGATOIRE : un `cat()` normal ferait échapper
+  # les lignes `#…` (préfixe `## `) et envelopperait les clôtures
+  # ```{=typst} dans une clôture de code à 4 backticks (knitr protège le
+  # markdown des sorties de chunk — vérifié) : le bloc brut ne serait pas
+  # reconnu par pandoc.
   sec <- character(0)
   if (!is.null(donnees$synthese))
-    sec <- ajouter_tableau(sec, "Synthèse budgétaire",
-                           "rapport_gt_2col(synthese, labels = c(\"Indicateur\", \"Valeur\"), taux = taux_conso)")
+    sec <- c(sec,
+             "```{r}",
+             "#| echo: false",
+             "knitr::asis_output(paste(rapport_typst_tuiles(synthese, taux_conso),",
+             "                        collapse = \"\\n\"))",
+             "```",
+             "")
   if (!is.null(donnees$conso_budget))
     sec <- ajouter_tableau(sec, "Consommation du budget",
                            "rapport_gt_conso_budget(conso_budget)")
@@ -295,7 +356,7 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
   sec <- character(0)
   graphes <- donnees$graphes
   if (!is.null(graphes$annuel))
-    sec <- ajouter_graphe(sec, "Graphe de synthèse", graphes$annuel)
+    sec <- ajouter_graphe(sec, NULL, graphes$annuel)
   if (!is.null(donnees$repartition))
     sec <- ajouter_tableau(sec, "Prévisionnel annuel",
                            "rapport_gt_annees(repartition)")
@@ -310,7 +371,7 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
   # --- Section « Ventilation budgétaire » ------------------------------
   sec <- character(0)
   if (!is.null(graphes$ventilation))
-    sec <- ajouter_graphe(sec, "Graphe de synthèse", graphes$ventilation)
+    sec <- ajouter_graphe(sec, NULL, graphes$ventilation)
   if (!is.null(donnees$vent_conso_budget))
     sec <- ajouter_tableau(
       sec, "Consommation du budget",
@@ -327,12 +388,13 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
   # PDF test) — bascule explicite de la page en PAYSAGE avant le titre,
   # puis retour en portrait après le tableau (#set page : Typst démarre
   # une nouvelle page à chaque changement de géométrie — vérifié).
-  # Marges réduites à 1 in pour gagner de la largeur utile.
+  # Marges réduites comme le portrait (retours utilisateur du
+  # 26/12/2026) pour gagner de la largeur utile.
   if (!is.null(donnees$depenses))
     corps <- c(corps,
                "```{=typst}",
                "#set page(width: 297mm, height: 210mm,",
-               "          margin: (x: 1in, y: 1in))",
+               "          margin: (x: 0.75in, y: 0.8in))",
                "```",
                "",
                "# Détail des dépenses",
@@ -341,13 +403,15 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
                                "rapport_gt_depenses(depenses, statuts_depenses)"),
                "```{=typst}",
                "#set page(width: 210mm, height: 297mm,",
-               "          margin: (x: 1in, y: 1.1in))",
+               "          margin: (x: 0.75in, y: 0.9in))",
                "```",
                "")
 
   yml <- c(
     "---",
-    sprintf("title: %s", echapper_yaml(titre)),
+    # Titre émis SEULEMENT s'il y a un nom de projet (sinon le template
+    # affiche le surtitre seul — cf. plus haut).
+    if (!is.null(titre)) sprintf("title: %s", echapper_yaml(titre)),
     sprintf("subtitle: %s", echapper_yaml(sous_titre)),
     # Police du corps ET des titres — métadonnée mappée sur `font:` et
     # `heading-family:` du template Typst par typst-show.typ (vérifié).
@@ -355,22 +419,28 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
     "mainfont: \"Open Sans\"",
     "lang: fr",
     "papersize: a4",
-    # Marges réduites (défaut du template : 1,25 in) — gagnent ~37 pt de
-    # largeur utile, nécessaires aux tableaux denses en portrait ;
+    # Marges réduites (défaut du template : 1,25 in ; 1 in / 1,1 in avant
+    # les retours utilisateur du 26/12/2026 — « réduire un peu ») ;
     # métadonnée `margin` du template Typst (vérifié : appliquée dès la
     # première page, SANS saut de page — contrairement à un bloc brut
     # `#set page()` en corps de document).
     "margin:",
-    "  x: 1in",
-    "  y: 1.1in",
-    "toc: true",
-    "toc-depth: 2",
+    "  x: 0.75in",
+    "  y: 0.9in",
+    # Sommaire RETIRÉ (demande utilisateur du 26/12/2026 — « non utile ») ;
+    # toc: false de toute façon (le #outline de Quarto n'accepte pas de
+    # taille — devenu sans objet).
+    "toc: false",
     # Numérotation hiérarchique des sections (« 1 », « 1.1 » — vérifié).
     "section-numbering: \"1.1\"",
     "format:",
     "  typst:",
     # Réertoire des TTF (Open Sans) — relatif au .qmd (dossier/).
     "    font-paths: polices",
+    # Template Typst personnalisé (bloc titre, en-tête/pied de page,
+    # bordures des tableaux — v2/rapport/rapport-template.typ, copié dans
+    # le dossier du .qmd par le downloadHandler).
+    "    template: rapport-template.typ",
     "---",
     ""
   )

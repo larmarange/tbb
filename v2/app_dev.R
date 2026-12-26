@@ -48,8 +48,9 @@ library(reactable)
 # harnais). `local = TRUE` évalue dans l'environnement appelant : les
 # fonctions atterrissent dans le même env que celles de app_dev.R
 # (vérifié — harnais tbb_v2_charger()). `dossier_v2` : répertoire absolu
-# de ce fichier — ressources du rapport (rapport_tableaux.R, polices/)
-# référencées par le downloadHandler.
+# de ce fichier — ressources du rapport (rapport_tableaux.R, polices/,
+# rapport/rapport-template.typ, www/brand/favicon.svg) référencées par le
+# downloadHandler.
 {
   chemin_rapport <- "rapport.R"
   if (!file.exists(chemin_rapport))
@@ -10046,6 +10047,14 @@ server <- function(input, output, session) {
       file.copy(list.files(file.path(dossier_v2, "polices"),
                            full.names = TRUE),
                 file.path(dossier, "polices"))
+      #    Template Typst personnalisé (bloc titre, en-tête/pied de page,
+      #    bordures des tableaux — référencé par `template:` dans le YAML
+      #    du .qmd) + favicon (surtitre de la page de titre —
+      #    image("favicon.svg") se résout relatif au dossier du .qmd).
+      file.copy(file.path(dossier_v2, "rapport", "rapport-template.typ"),
+                dossier)
+      file.copy(file.path(dossier_v2, "www", "brand", "favicon.svg"),
+                dossier)
 
       # 2. Graphes PNG 300 dpi — MÊMES fonctions pures que les renderPlot
       #    de l'app (plot_conso_annuelle / plot_conso_ventilation) ;

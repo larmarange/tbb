@@ -180,6 +180,50 @@ test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
   expect_s3_class(tab$rapport_gt_depenses(dep_rapport()), "gt_tbl")
 })
 
+test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
+  # Retours utilisateur du 26/12/2026 : le pétrole « c'est fort » — fond
+  # beige du thème (bg de theme_tbb) + texte noir. Vérifié via le HTML
+  # intermédiaire de gt (hex en MAJCUSCULES).
+  tab <- tab_rapport()
+  g <- tab$rapport_gt_2col(
+    tibble::tibble(a = "x", b = "1 €"), labels = c("Indicateur", "Valeur"))
+  html <- paste(gt::as_raw_html(g), collapse = "")
+  expect_true(grepl("#F9F7F3", html, fixed = TRUE))
+  expect_false(grepl("background-color: #003D4C", html, fixed = TRUE))
+})
+
+test_that("v2 rapport : tuiles Typst de la Synthèse", {
+  tab <- tab_rapport()
+  expect_identical(tab$rapport_typst_tuiles(NULL), character(0))
+
+  # Mapping des fonds (couleurs de marque + composantes).
+  expect_identical(tab$rapport_fond_tuile("Disponible"), "#3b9e95")
+  expect_identical(tab$rapport_fond_tuile("Payé"), "#228833")
+  expect_identical(tab$rapport_fond_tuile("Inconnu"), "#BBBBBB")
+
+  syn <- tibble::tibble(
+    groupe = c("Budget", "Budget", "Composantes de la dépense"),
+    label = c("Budget total (hors frais de gestion)", "Disponible",
+              "Réservé"),
+    valeur = c("284 814,36 €", "5 399,77 €", "369,73 €")
+  )
+  l <- tab$rapport_typst_tuiles(syn, taux = 0.98)
+  # Bloc COMPLET : clôtures ```{=typst} + une grille par groupe.
+  expect_identical(l[[1]], "```{=typst}")
+  expect_identical(l[length(l)], "```")
+  txt <- paste(l, collapse = "\n")
+  expect_equal(sum(grepl("#grid(", l, fixed = TRUE)), 2)
+  expect_true(grepl("#003d4c", txt, fixed = TRUE))   # pétrole (marque)
+  expect_true(grepl("#3b9e95", txt, fixed = TRUE))   # teal (Disponible)
+  expect_true(grepl("#CCBB44", txt, fixed = TRUE))   # jaune (Réservé)
+  # Échappement Typst : # et @ neutralisés.
+  syn2 <- tibble::tibble(groupe = "Budget", label = "Coûts #1 @x",
+                         valeur = "1 €")
+  expect_true(grepl("Coûts \\#1 \\@x",
+                    paste(tab$rapport_typst_tuiles(syn2), collapse = "\n"),
+                    fixed = TRUE))
+})
+
 # --- Générateur .qmd ----------------------------------------------------
 
 test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
@@ -197,16 +241,23 @@ test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
   )
   q <- file.path(d, "rapport.qmd")
 
-  # Tout NULL : aucune section, titre par défaut, PAS de bloc paysage.
+  # Tout NULL : aucune section, PAS de titre (plus de repli « Tableau de
+  # bord budgétaire » — le template affiche le surtitre seul), pas de
+  # bloc paysage, PAS de table des matières (retirée — 26/12/2026).
   env$generer_qmd_rapport(donnees_min, q, d)
-  txt <- paste(readLines(q, warn = FALSE), collapse = "\n")
-  expect_true(grepl("Tableau de bord budgétaire", txt, fixed = TRUE))
+  lignes_q <- readLines(q, warn = FALSE)
+  txt <- paste(lignes_q, collapse = "\n")
+  expect_false(any(grepl("^title:", lignes_q)))
   expect_false(grepl("Détail des dépenses", txt, fixed = TRUE))
   expect_false(grepl("297mm", txt, fixed = TRUE))
-  # YAML : police + sommaire + numérotation.
+  expect_false(grepl("#outline", txt, fixed = TRUE))
+  # YAML : police + numérotation + template personnalisé + marges réduites.
   expect_true(grepl('mainfont: "Open Sans"', txt, fixed = TRUE))
   expect_true(grepl("section-numbering: \"1.1\"", txt, fixed = TRUE))
   expect_true(grepl("font-paths: polices", txt, fixed = TRUE))
+  expect_true(grepl("template: rapport-template.typ", txt, fixed = TRUE))
+  expect_true(grepl("toc: false", txt, fixed = TRUE))
+  expect_true(grepl("x: 0.75in", txt, fixed = TRUE))
 
   # Avec dépenses : section « Détail des dépenses » + bascule PAYSAGE.
   dep <- tibble::tibble(Année = 2025, Description = "d", Total = 1)
@@ -218,8 +269,10 @@ test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
   expect_true(grepl("297mm", txt2, fixed = TRUE))   # paysage
   expect_true(grepl("210mm", txt2, fixed = TRUE))   # retour portrait
   expect_true(grepl("Projet X", txt2, fixed = TRUE))
+  expect_true(grepl('title: "Projet X"', txt2, fixed = TRUE))
 
-  # Avec graphes : blocs Typst #figure.
+  # Avec graphes : blocs Typst #figure — SANS titre de niveau 2 (la figure
+  # introduit la section — retours utilisateur du 26/12/2026).
   donnees3 <- utils::modifyList(donnees2, list(graphes = list(
     annuel = list(fichier = "g.png", legende = "Légende test.")
   )))
@@ -227,6 +280,20 @@ test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
   txt3 <- paste(readLines(q, warn = FALSE), collapse = "\n")
   expect_true(grepl("#figure(", txt3, fixed = TRUE))
   expect_true(grepl('image("g.png", width: 100%)', txt3, fixed = TRUE))
+  expect_false(grepl("## Graphe de synthèse", txt3, fixed = TRUE))
+
+  # Avec synthese : chunk tuiles (asis_output — le cat() normal ferait
+  # échapper le bloc brut) et PAS de titre « Synthèse budgétaire ».
+  donnees4 <- utils::modifyList(donnees2, list(
+    synthese = tibble::tibble(
+      groupe = "Budget", label = "Disponible", valeur = "5 399,77 €"),
+    taux_conso = 0.98
+  ))
+  env$generer_qmd_rapport(donnees4, q, d)
+  txt4 <- paste(readLines(q, warn = FALSE), collapse = "\n")
+  expect_true(grepl("knitr::asis_output(paste(rapport_typst_tuiles", txt4,
+                    fixed = TRUE))
+  expect_false(grepl("## Synthèse budgétaire", txt4, fixed = TRUE))
 })
 
 # --- Assemblage des données ---------------------------------------------
@@ -284,6 +351,8 @@ test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
   dir.create(file.path(d, "polices"))
   file.copy(list.files(file.path(rac, "v2", "polices"), full.names = TRUE),
             file.path(d, "polices"))
+  file.copy(file.path(rac, "v2", "rapport", "rapport-template.typ"), d)
+  file.copy(file.path(rac, "v2", "www", "brand", "favicon.svg"), d)
 
   donnees <- env$construire_donnees_rapport(
     metas = list(nom = "Projet « Compilation »"),

@@ -822,41 +822,75 @@ consignées dans `PLAN.md`, chantier D).
   la page « Explications » de la v1 ; sources/fichiers ; options).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build —
-  **phase 2** : TTF Open Sans pour le rapport PDF, cf. E5).
+  **phase 2** : TTF Open Sans **300 Light** / 400 / 700 / italique pour le
+  rapport PDF, cf. E5).
 - `www/modele/` — copie embarquée du modèle de métadonnées
   (`metadonnees_modele.xlsx` + `.ods`, **duplication** de la racine — à
   recopier à chaque modification ; voir la note racine ci-dessus).
 - **Rapport PDF (chantier E5, Quarto + Typst)** — le rapport global du
   projet est désormais généré en **Quarto/Typst** (décision D11) et non
-  plus en LaTeX. Trois fichiers :
+  plus en LaTeX. Quatre fichiers :
   - `v2/rapport.R` — générateur : `construire_donnees_rapport()` (liste
     de données sérialisée — tibbles + métadonnées, via
-    `serialiser_objet_r()` / `dput(control = "all")`),
+    `serialiser_objet_r()` / `dput(control = "all")` ; la Synthèse est un
+    tibble **groupe/label/valeur** pour les tuiles),
     `generer_qmd_rapport()` (écrit le `.qmd` : YAML complet —
     `mainfont: "Open Sans"`, `font-paths: polices` (option format typst),
-    `papersize: a4`, `toc: true`, `toc-depth: 2`,
-    `section-numbering: "1.1"`, marges `x: 1in, y: 1.1in` en MÉTADONNÉE
-    YAML — seule façon de les appliquer dès la page 1 sans saut de page),
+    `papersize: a4`, **`toc: false`** (table des matières RETIRÉE —
+    demande utilisateur du 26/12/2026), `section-numbering: "1.1"`,
+    marges `x: 0.75in, y: 0.9in` en MÉTADONNÉE YAML (réduites —
+    retours utilisateur du 26/12/2026 ; seule façon de les appliquer
+    dès la page 1 sans saut de page), **`template:
+    rapport-template.typ`**, `title:` émis SEULEMENT s'il y a un nom de
+    projet (sans repli),
     sections conditionnelles + bascule **PAYSAGE** (bloc brut fenced
     ```` {=typst} ```` `#set page(width: 297mm, height: 210mm, …)` avant
-    « Détail des dépenses », retour portrait après),
+    « Détail des dépenses », retour portrait après — marges synchronisées
+    sur le portrait),
     `compiler_rapport()` (`system2` — **`quarto render --to typst`** ;
     `--to pdf` force LaTeX, à ne PAS utiliser), `nom_fichier_rapport()`.
     Les données sont **sérialisées en code R** dans le .qmd (pas de
     lecture de fichier de données — règle absolue respectée : tout vit
-    dans `tempdir()` de la session).
+    dans `tempdir()` de la session). Les TITRES de niveau 2 des TOUTES
+    PREMIÈRES sous-sections (« Synthèse budgétaire », « Graphe de
+    synthèse » ×2) sont supprimés : leur contenu introduit la section de
+    niveau 1 (retours utilisateur du 26/12/2026).
   - `v2/rapport_tableaux.R` — constructeurs **gt** purs (décision E5 :
     `gt` validé car Quarto rejette les widgets reactable) : helpers
     `rapport_formater_montants` / `rapport_formater_textes` (NA → « — » +
     **points de rupture invisibles U+200B** — cf. « Pièges connus ») /
-    `rapport_cols_width` (formules `col ~ pct(x)`), palette et styles
-    synchronisés avec l'app, 6 constructeurs : `rapport_gt_2col` (tuiles
-    Synthèse ; paramètre `taux` — valeur de la ligne « Taux de
-    consommation » en couleur feu tricolore), `rapport_gt_conso_budget`,
+    `rapport_cols_width` (formules `col ~ pct(x)`) / `rapport_largeurs_defaut`
+    (100 % : libellé + reste à parts égales — sans cols_width, Typst rend
+    `columns: n` = largeurs AUTO sur le contenu, tableaux non pleine
+    largeur), palette et styles synchronisés avec l'app — **en-têtes de
+    colonnes fond BEIGE de l'app** (`rapport_fond_entete = "#f9f7f3"`,
+    texte noir gras — retours utilisateur du 26/12/2026 : le pétrole
+    « c'est fort ») —, 6 constructeurs gt (`rapport_gt_2col` — encore
+    utilisé par « Informations générales » ; `rapport_gt_conso_budget`,
     `rapport_gt_annees`, `rapport_gt_conso_exercice` (police px(11),
     largeurs mesurées), `rapport_gt_depenses` (11 colonnes, section
-    paysage).
-  - `v2/rapport/polices/` — TTF Open Sans (400 / 700 / italique),
+    paysage, police px(10) et **Description élargie à 23 %** — retours
+    utilisateur du 26/12/2026) + **tuiles** `rapport_typst_tuiles()`
+    (grilles Typst des value boxes de la Synthèse — `rapport_fond_tuile`
+    mappe libellé → fond : marque / teinte claire du feu tricolore /
+    couleurs pleines des composantes, `rapport_echapper_typst` neutralise
+    `#` `@` `[` `]` `\`) — le bloc est émis par un chunk R
+    **`knitr::asis_output`** (cf. « Pièges connus »).
+  - `v2/rapport/rapport-template.typ` — **template PANDOC COMPLET** du
+    rapport (copie du template par défaut de Quarto pour le format typst,
+    `share/formats/typst/pandoc/typst.template`, dans laquelle le `conf`
+    par défaut est remplacé par le nôtre) : option de format
+    `template:` — un fichier PARTIEL (juste `conf`) donne un document
+    vide (pas de `$body$` substitué — vérifié ; cf. « Pièges connus »).
+    Adaptations (retours utilisateur du 26/12/2026) : texte aligné à
+    GAUCHE (défaut : justifié) ; bloc titre avec **surtitre
+    « Tableau de Bord Budgétaire » (favicon + graisse LIGHT** — TTF 300),
+    titre gras, sous-titre REGULAR plus petit ; **en-tête de page**
+    « Tableau de Bord Budgétaire · <projet> » ; **pied de page « x / XX »**
+    (10 px) ; **bordures haute/basse des tableaux** (tan `#a98d76`).
+    Le favicon est copié dans le dossier de compilation par le
+    downloadHandler (`image("favicon.svg")` se résout relatif au .qmd).
+  - `v2/rapport/polices/` — TTF Open Sans (**300** / 400 / 700 / italique),
     téléchargés par `scripts/get_fonts.R` (phase 2) — embarqués dans le
     dossier de compilation (`font-paths`).
   Intégration dans `app_dev.R` : `source("v2/rapport.R")` robuste
@@ -868,16 +902,17 @@ consignées dans `PLAN.md`, chantier D).
   `tbb-lien-nav` (PAS `nav-link` — plugin Tab Bootstrap) avec garde
   metas()/depenses() (lien absent sans données : `<li>` vide, invisible) ;
   `output$rapport_pdf` = downloadHandler
-  complet (copie des ressources + polices dans `tempdir()/rapport_pdf`,
-  `ggsave` des 2 graphes en PNG 300 dpi avec hauteur dynamique
-  `min(8.5, 0.573·n + 0.31)` in × 6,5 in, construction du .qmd,
-  compilation, copie du PDF). Sections du rapport : Synthèse (tuiles +
-  conso du budget + informations générales), Vue annuelle (graphe,
-  prévisionnel annuel, conso annuelle, conso par exercice/CFI/eOTP),
-  Ventilation budgétaire (graphe + 2 tableaux), Détail des dépenses
-  (paysage, toutes les lignes — Nature/Identifiant/Notes rendus
-  visibles, décision E5). Titre = nom du projet, sous-titre « Rapport
-  généré le <date> ».
+  complet (copie des ressources + polices + **template + favicon** dans
+  `tempdir()/rapport_pdf`, `ggsave` des 2 graphes en PNG 300 dpi avec
+  hauteur dynamique `min(8.5, 0.573·n + 0.31)` in × 6,5 in, construction
+  du .qmd, compilation, copie du PDF). Sections du rapport : Synthèse
+  (**tuiles** Budget + Composantes en raw Typst, consommation du budget,
+  informations générales), Vue annuelle (graphe, prévisionnel annuel,
+  conso annuelle, conso par exercice/CFI/eOTP), Ventilation budgétaire
+  (graphe + 2 tableaux), Détail des dépenses (paysage, toutes les lignes
+  — Nature/Identifiant/Notes rendus visibles, décision E5). Titre = nom
+  du projet (absent sans métadonnées — le surtitre tient lieu de titre),
+  sous-titre « Rapport généré le <date> ».
 - **Bouton « Imprimer » de la modale de détail (E5.4)** —
   décision utilisateur du 26/12/2026 : **impression navigateur** (PAS de
   compilation serveur ; libellé/icône alignés sur les autres boutons
@@ -1276,7 +1311,8 @@ Détails SIFAC, Aide.
     backticks). 1 px = 0,75 pt.
   - **Blocs bruts Quarto : fenced ```` {=typst} ```` obligatoire** (le
     format `{=typst}` seul en tête de ligne sans clôture ne rend pas).
-  - **Métadonnée `margin:` YAML** (`margin: {x: 1in, y: 1.1in}`) — seule
+  - **Métadonnée `margin:` YAML** (réduite à `{x: 0.75in, y: 0.9in}` —
+    retours utilisateur du 26/12/2026) — seule
     façon d'appliquer les marges dès la PAGE 1 : un bloc brut
     `#set page()` en corps provoque un SAUT DE PAGE.
   - **`section-numbering: "1.1"`** (métadonnée YAML) pour la numérotation
@@ -1291,6 +1327,26 @@ Détails SIFAC, Aide.
     tient). Attention : gt échappe les soulignés en « \_ » (markup
     Typst — sinon « _…_ » = ITALIQUE) ; l'insertion se fait côté DONNÉES
     (avant gt).
+  - **Le template `template:` est un template PANDOC COMPLET** (v2,
+    26/12/2026) : l'option remplace `typst.template` ENTIÈREMENT — un
+    fichier partiel (juste `conf`) produit un document **vide** (pas de
+    substitution du corps — vérifié : page blanche, `.typ` = le template
+    lui-même). Parer : copier le template par défaut
+    (`/opt/quarto/share/formats/typst/pandoc/typst.template`) et remplacer
+    le bloc `$if(template)$…$endif$` par sa propre définition `conf`.
+    Attention aussi : les commentaires `.typ` ne doivent JAMAIS contenir
+    de `$…$` littéral (pandoc les substitue — ex. le nom du corps injecté
+    dans un commentaire).
+  - **knitr ÉCHAPPE la sortie des chunks R** (v2, 26/12/2026 — tuiles
+    Typst) : un `cat()` de lignes `#…` + clôtures ```` {=typst} ````
+    sort avec le préfixe `## ` ET enveloppé dans une clôture de code à 4
+    backticks — pandoc ne reconnaît plus le bloc brut (rendu en code
+    source). Parer avec **`knitr::asis_output()`** (testé : le bloc passe
+    brut dans le `.typ`).
+  - **gt sans `cols_width` = largeurs AUTO** (pas pleine largeur) : Typst
+    rend `columns: n` calé sur le contenu. Pour les tableaux « 2
+    colonnes » du rapport, `rapport_largeurs_defaut` émet des pct (libellé
+    + reste à parts égales).
   - **`test_dir()` change le cwd en `tests/testthat/`** — le test
     sous-processus de compilation (test-v2-pages.R) fait `setwd(dirname(f))`
     pour retrouver `v2/rapport.R` ; en prod Shiny le cwd = répertoire de

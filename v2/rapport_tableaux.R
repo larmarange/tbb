@@ -13,9 +13,9 @@
 # tbl_depenses, tableau_conso_budget_rubrique,
 # tableau_conso_annuelle_rubrique — cf. app_dev.R) et retournent des
 # objets gt. Les mises en forme reproduisent les tableaux de l'app
-# (en-tête pétrole, « Total » en gras, négatifs en rouge, surbrillance
-# des composantes, lignes de groupe tan, feu tricolore de la « Part
-# consommée », tags de statut) — PALETTE ET SEUILS À SYNCER AVEC
+# (en-tête beige de l'app, « Total » en gras, négatifs en rouge,
+# surbrillance des composantes, lignes de groupe tan, feu tricolore de la
+# « Part consommée », tags de statut) — PALETTE ET SEUILS À SYNCER AVEC
 # app_dev.R (couleurs_depenses, couleurs_conso, teinte_cellule,
 # fg_lisible, style_rouge_negatif, creer_style_ligne_groupe,
 # creer_style_part_consommee).
@@ -38,7 +38,10 @@
 
 rapport_police <- "Open Sans"
 
-rapport_couleur_entete <- "#003d4c"  # pétrole de marque (en-têtes de colonnes)
+# Fond des en-têtes de colonnes : BEIGE du fond de l'app (bg du thème
+# theme_tbb — retours utilisateur du 26/12/2026 : le pétrole « c'est
+# fort » ; beige + texte noir, comme les cartes de l'app).
+rapport_fond_entete <- "#f9f7f3"
 rapport_rouge <- "#B24C59"           # rouge danger (couleurs_depenses$bloque)
 rapport_gris_zero <- "#9a938c"       # zéros grisés (style_rouge_negatif)
 rapport_tan_groupe <- "#8f6f56"      # titre des lignes de groupe (tan assombri)
@@ -173,7 +176,8 @@ formater_pourcent <- function(x) {
 
 # --- Bases gt et styles réutilisables --------------------------------
 
-# Base commune : en-têtes de colonnes pétrole + texte blanc gras, police
+# Base commune : en-têtes de colonnes fond BEIGE de l'app + texte noir
+# gras (retours utilisateur du 26/12/2026 — ex-pétrole + blanc), police
 # Open Sans (embarquée), tableau pleine largeur, padding resserré.
 # `taille` en PIXELS (gt n'exporte pas de helper pt — 1 px = 0,75 pt :
 # px(12) = 9 pt, px(10,5) ≈ 8 pt).
@@ -181,8 +185,8 @@ rapport_gt_base <- function(tbl, taille = gt::px(12)) {
   gt::gt(tbl) |>
     gt::tab_style(
       style = list(
-        gt::cell_fill(color = rapport_couleur_entete),
-        gt::cell_text(weight = "bold", color = "#ffffff")
+        gt::cell_fill(color = rapport_fond_entete),
+        gt::cell_text(weight = "bold", color = "#000000")
       ),
       locations = gt::cells_column_labels(gt::everything())
     ) |>
@@ -406,6 +410,22 @@ rapport_cols_width <- function(g, tbl, largeurs) {
   do.call(gt::cols_width, c(list(g), formules))
 }
 
+# Largeurs PAR DÉFAUT (total 100 %) : première colonne (libellé) + reste
+# réparti à parts égales. Sans cols_width, Typst rend `columns: n` — des
+# colonnes AUTOMATIQUES calées sur le contenu, donc des tableaux qui ne
+# remplissent pas la page (constat + retours utilisateur du 26/12/2026 :
+# « forcer tous les tableaux en 100 % de largeur ») ; des colonnes en %
+# occupent toute la largeur du texte.
+rapport_largeurs_defaut <- function(g, tbl, part_label) {
+  n <- ncol(tbl)
+  if (n < 2)
+    return(g)
+  reste <- (100 - part_label) / (n - 1)
+  largeurs <- c(part_label, rep(reste, n - 1))
+  names(largeurs) <- names(tbl)
+  rapport_cols_width(g, tbl, largeurs)
+}
+
 # --- Constructeurs de tableaux ---------------------------------------
 
 # Table 2 colonnes (label / valeur) — tuiles « Budget » et « Informations
@@ -425,6 +445,7 @@ rapport_gt_2col <- function(tbl, labels = NULL, taux = NULL) {
   cols <- names(tbl)
   g <- rapport_gt_base(tbl) |>
     gt::cols_align(align = "right", columns = unname(utils::tail(cols, 1)))
+  g <- rapport_largeurs_defaut(g, tbl, 68)
 
   if (!is.null(taux) && !is.na(taux)) {
     lbl <- tbl[[1]]
@@ -467,6 +488,7 @@ rapport_gt_conso_budget <- function(tbl, type_ligne = NULL) {
 
   g <- rapport_gt_base(tbl_fmt) |>
     gt::cols_align(align = "right", columns = unname(cols_align))
+  g <- rapport_largeurs_defaut(g, tbl_fmt, 28)
 
   if (!is.null(type_ligne)) {
     # Ventilation : ligne « Total » (type_ligne == "total") en gras +
@@ -504,6 +526,7 @@ rapport_gt_annees <- function(tbl, type_ligne = NULL) {
   tbl_fmt <- rapport_formater_montants(tbl, cols_nums)
   g <- rapport_gt_base(tbl_fmt) |>
     gt::cols_align(align = "right", columns = unname(cols_nums))
+  g <- rapport_largeurs_defaut(g, tbl_fmt, 24)
 
   if ("Total" %in% cols_nums)
     g <- rapport_gras_colonne(g, "Total", tbl)
@@ -528,8 +551,9 @@ rapport_gt_conso_exercice <- function(tbl, statuts = NULL) {
   cols_euro <- intersect(c("Total", rapport_composantes), names(tbl))
 
   tbl_fmt <- rapport_formater_montants(tbl, cols_euro)
-  # Police REDUITE (8,25 pt — comme le détail des dépenses en paysage) :
-  # table dense de 9 colonnes en portrait A4.
+  # Police REDUITE (8,25 pt — table dense de 9 colonnes en portrait A4 ;
+  # le détail des dépenses, en paysage, est passé à 7,5 pt — retours
+  # utilisateur du 26/12/2026).
   g <- rapport_gt_base(tbl_fmt, taille = gt::px(11)) |>
     gt::cols_align(align = "right", columns = unname(cols_euro))
 
@@ -571,7 +595,9 @@ rapport_gt_depenses <- function(tbl, statuts = NULL) {
   # « NA » n'y sort jamais ; le rapport les rend visibles, décision E5).
   tbl_fmt <- rapport_formater_textes(tbl_fmt)
 
-  g <- rapport_gt_base(tbl_fmt, taille = gt::px(10.5)) |>
+  # Police ENCORE PLUS RÉDUITE (7,5 pt — retours utilisateur du
+  # 26/12/2026 : « peut-on encore réduire le font-size »).
+  g <- rapport_gt_base(tbl_fmt, taille = gt::px(10)) |>
     gt::cols_align(align = "right", columns = unname(cols_euro))
 
   g <- rapport_gras_colonne(g, c("Année", "Total"), tbl)
@@ -579,14 +605,109 @@ rapport_gt_depenses <- function(tbl, statuts = NULL) {
   g <- rapport_style_montants(g, tbl, cols_euro)
   g <- rapport_style_tags_statut(g, statuts, tbl)
 
-  # Largeurs de colonnes (section PAYSAGE — cf. v2/rapport.R) : les
-  # colonnes de texte (Description / Nature / Notes / Ventilation)
-  # absorbent l'espace ; les colonnes numériques sont réduites au
-  # minimum lisible (« 11 788,56 € » tient sur une ligne).
-  largeurs <- c(`Année` = 6, Description = 14, Total = 9, `Réservé` = 8,
-                setNames(8.5, rapport_col_engage), Payé = 8, Bloqué = 8,
-                `Nature de la dépense` = 10, Identifiant = 9.5, Notes = 10,
-                Ventilation = 9)
+  # Largeurs de colonnes (section PAYSAGE — cf. v2/rapport.R) : la
+  # description ABSORBE l'espace (retours utilisateur du 26/12/2026 :
+  # « plus de largeur pour description ») ; les colonnes numériques sont
+  # réduites au minimum lisible en 7,5 pt (« 1 162,25 € » ≈ 44 pt tient
+  # sur une ligne). Total = 100 %.
+  largeurs <- c(`Année` = 5, Description = 23, Total = 8.5, `Réservé` = 7,
+                setNames(8, rapport_col_engage), Payé = 7, Bloqué = 7,
+                `Nature de la dépense` = 9, Identifiant = 9, Notes = 9,
+                Ventilation = 7.5)
   g <- rapport_cols_width(g, tbl, largeurs)
   g
+}
+
+# --- Tuiles de l'onglet « Synthèse » (raw Typst) -----------------------
+
+# Les tuiles de la Synthèse de l'app (value boxes bslib — vb_budget /
+# vb_composantes) sont rendues dans le rapport en RAW Typst (un #grid de
+# blocs colorés) et non en tableau gt (retours utilisateur du
+# 26/12/2026 : « reprendre les tuiles de l'onglet Synthèse au lieu d'un
+# tableau »). Le .qmd émet le bloc via un chunk R `knitr::asis_output`
+# (OBLIGATOIRE — un cat() normal ferait échapper les lignes `#` et
+# envelopperait les clôtures ; cf. v2/rapport.R) — les clôtures
+# ```{=typst} font partie du retour, pandoc en fait un bloc brut.
+
+# Couleurs de marque (sync app_dev.R — couleurs_depenses) : pétrole pour
+# « Budget total (hors frais de gestion) », teal de la marque pour
+# « Disponible ».
+rapport_couleurs_marque <- c(
+  "Budget total (hors frais de gestion)" = "#003d4c",
+  "Disponible" = "#3b9e95"
+)
+
+# Échappe une chaîne pour du contenu Typst (dans [...]) : antislash,
+# crochets, # et @ (sinon interpretés comme markup / expression).
+rapport_echapper_typst <- function(x) {
+  x <- gsub("\\", "\\\\", x, fixed = TRUE)
+  x <- gsub("[", "\\[", x, fixed = TRUE)
+  x <- gsub("]", "\\]", x, fixed = TRUE)
+  x <- gsub("#", "\\#", x, fixed = TRUE)
+  x <- gsub("@", "\\@", x, fixed = TRUE)
+  x
+}
+
+# Fond d'une tuile selon son libellé — même palette que les value boxes
+# de l'app : couleurs de marque, TEINTE CLAIRE du feu tricolore pour la
+# consommation, couleurs PLEINES des composantes (fg_lisible pour le
+# texte — cf. value_box_depense de app_dev.R).
+rapport_fond_tuile <- function(label, taux = NULL) {
+  if (label %in% names(rapport_couleurs_marque))
+    return(unname(rapport_couleurs_marque[label]))
+  if (label %in% names(rapport_couleurs_composantes))
+    return(unname(rapport_couleurs_composantes[label]))
+  if (identical(label, "Consommation du budget"))
+    return(rapport_teinte_cellule(rapport_couleur_conso(taux)))
+  rapport_couleurs_conso$inconnu
+}
+
+# UNE tuile : bloc coloré (label 7,5 pt gras + valeur 12 pt gras, saut de
+# ligne forcé entre les deux). `label` / `valeur` échappés.
+rapport_tuile_typst <- function(label, valeur, fond) {
+  fg <- rapport_fg_lisible(fond)
+  paste(
+    paste0("  block(fill: rgb(\"", fond, "\"), radius: 4pt, width: 100%,",
+           " inset: (top: 7pt, bottom: 8pt, left: 10pt, right: 10pt))["),
+    paste0("    #set text(fill: rgb(\"", fg, "\"))"),
+    paste0("    #text(size: 7.5pt, weight: \"bold\")[",
+           rapport_echapper_typst(label), "] \\"),
+    "    #v(2pt)",
+    paste0("    #text(size: 12pt, weight: \"bold\")[",
+           rapport_echapper_typst(valeur), "]"),
+    "  ],",
+    sep = "\n"
+  )
+}
+
+# Groupe de tuiles du rapport : tibble `synthese` (groupe / label / valeur
+# — construire_donnees_rapport) → une grille Typst par groupe, précédée
+# du titre de groupe (même libellé que les h5 de l'app). Retour COMPLET
+# (clôtures ```{=typst} incluses) pour un chunk R `knitr::asis_output` ;
+# character(0) si rien à rendre. `taux` : proportion numérique (0–1) pour
+# la couleur feu tricolore de la tuile « Consommation du budget ».
+rapport_typst_tuiles <- function(synthese, taux = NULL) {
+  if (is.null(synthese) || nrow(synthese) == 0)
+    return(character(0))
+  blocs <- character(0)
+  for (grp in unique(synthese$groupe)) {
+    rows <- synthese[synthese$groupe == grp, , drop = FALSE]
+    n <- nrow(rows)
+    tuiles <- vapply(seq_len(n), function(i)
+      rapport_tuile_typst(rows$label[i], rows$valeur[i],
+                          rapport_fond_tuile(rows$label[i], taux)),
+      character(1))
+    blocs <- c(blocs,
+      paste0("#text(size: 9.5pt, weight: \"bold\", fill: rgb(\"#3d3935\"))[",
+             rapport_echapper_typst(grp), "]"),
+      "#v(4pt)",
+      "#grid(",
+      paste0("  columns: (", paste(rep("1fr", n), collapse = ", "), "),"),
+      "  column-gutter: 8pt,",
+      "  row-gutter: 8pt,",
+      tuiles,
+      ")",
+      "#v(10pt)")
+  }
+  c("```{=typst}", blocs, "```")
 }

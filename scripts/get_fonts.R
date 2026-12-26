@@ -12,8 +12,8 @@
 # Phase 2 (rapport PDF, chantier E5) : Typst n'embarque que du TTF/OTF —
 # les woff2 de la phase 1 lui sont inutilisables. L'API Google Fonts renvoie
 # du TTF (un fichier par poids, jeu complet) avec un User-Agent NON
-# navigateur (vérifié déc. 2026) ; les TTF d'Open Sans (400, 700, italique
-# 400) sont téléchargés dans v2/rapport/polices/ et embarqués dans le PDF
+# navigateur (vérifié déc. 2026) ; les TTF d'Open Sans (300 Light, 400, 700,
+# italique 400) sont téléchargés dans v2/rapport/polices/ et embarqués dans le PDF
 # via la métadonnée `mainfont` + l'option de format `font-paths`
 # (v2/rapport.R).
 #
@@ -149,7 +149,7 @@ print(setNames(format(file.info(file.path(dest, fich))$size, big.mark = " "), fi
 
 css_url_ttf <- paste0(
   "https://fonts.googleapis.com/css2?",
-  "family=Open+Sans:ital,wght@0,400;0,700;1,400&",
+  "family=Open+Sans:ital,wght@0,300;0,400;0,700;1,400&",
   "display=swap"
 )
 css_path_ttf <- file.path(tempdir(), "gf-ttf.css")
@@ -169,6 +169,9 @@ if (length(blocs_ttf) == 0)
   stop("Aucun bloc @font-face (TTF) trouvé dans le CSS.")
 
 want_ttf <- list(
+  # 300 (Light) : surtitre du rapport PDF (« Tableau de Bord Budgétaire »,
+  # léger — retours utilisateur du 26/12/2026 ; v2/rapport/rapport-template.typ).
+  list(style = "normal", weight = "300", fichier = "OpenSans-300.ttf"),
   list(style = "normal", weight = "400", fichier = "OpenSans-400.ttf"),
   list(style = "normal", weight = "700", fichier = "OpenSans-700.ttf"),
   list(style = "italic", weight = "400", fichier = "OpenSans-Italic-400.ttf")
