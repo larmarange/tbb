@@ -603,6 +603,12 @@ compiler_rapport <- function(dossier, timeout = 600) {
     stdout = TRUE, stderr = TRUE, timeout = timeout
   )
   statut <- attr(sortie, "status")
+  # Trace de la sortie de compilation dans le log Shiny — diagnostic à
+  # distance (avertissements Quarto/Typst inclus : police non résolue,
+  # avertissements de rendu…). Uniquement la trace technique de Quarto,
+  # AUCUNE donnée utilisateur (règle absolue AGENTS.md).
+  message("[TBB] Rapport — sortie de la compilation Quarto :\n",
+          paste(sortie, collapse = "\n"))
   if (!is.null(statut) && statut != 0)
     stop("Échec de la compilation Quarto/Typst (statut ", statut, ") :\n",
          paste(sortie, collapse = "\n"))
