@@ -1975,7 +1975,10 @@ server <- function(input, output, session) {
         class = "vb-grille",
         value_box_depense(
           "Réservé", label_euro(total_reserve() %||% NA_real_),
-          "circle-question", couleurs_depenses$reserve
+          # hourglass-start (solide, comme les autres tuiles composantes) :
+          # « réservation en attente d'exécution » — évite la confusion avec
+          # l'icône d'aide (circle-question) utilisée ailleurs.
+          "hourglass-start", couleurs_depenses$reserve
         ),
         value_box_depense(
           "Engagé (non payé)", label_euro(total_engage() %||% NA_real_),
