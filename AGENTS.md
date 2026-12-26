@@ -434,27 +434,45 @@ par fichier, mémoire de session).
 ## Architecture des données (reactives)
 
 ```
-personnel / autres_depenses / depenses_map / depenses_sifac
+lignes brutes — personnel / autres_depenses (métadonnées) /
+depenses_map_brutes (MAP) / SIFAC (E3)
         \        |             /            /
-         → depenses()  (fusion ; ids préfixés rh_ / dep_ / map_ / sifac_,
-                        montant = reserve + engage + paye + bloque,
-                        options : exclure_dep_nulles, simplication_ae ;
-                        colonnes auxiliaires ae/cp/bf/sr pour les dépenses MAP —
-                        sommes BRUTES des AE/CP/blocages de fond/solde
-                        réservations (après simplification cp ≠ paye et
-                        bf ≠ bloque ; sr redondante avec reserve — jamais
-                        modifiée à ce jour — conservée par sécurité et
-                        symétrie), conservées en mémoire mais jamais
-                        affichées ni exportées (exclues de tbl_depenses, cf.
-                        cols_tbl_depenses) ; NA pour les autres sources —
-                        décision du 26/12/2026)
-        → total_reserve / total_engage / total_paye / total_bloque
-          / total_consomme / total_disponible / proportion_consomme
-        → consommation_annuelle, plot/tableau conso annuelle
-        → ventilation_mapping() → depenses_ventilees → consommation_ventilation
-          (B.4 : la chaîne graphique dépend du mapping seul ; ventilation()
-          avec notes reste pour l'export et le tableau « Détail des Dépenses »)
+         → tableau_intermediaire()   granularité (id, année, nature, cfi, eotp),
+                                     AVANT simplification : somme reserve/engage/
+                                     paye/bloque + auxiliaires ae/cp/bf/sr ;
+                                     description/notes rattachées au niveau dépense
+                                     (MAP : construites depuis la 1ʳᵉ ligne de
+                                     chaque dépense) ; cfi/eotp sans valeur (MAP « - »,
+                                     SIFAC vide, métadonnées) -> « — » ; nature RH
+                                     = « Personnel » (PLAN.md S7)
+                |
+                +→ depenses_depuis_intermediaire()   par id : min(année),
+                |  mode(nature) (1ʳᵉ alphabétique si égalité), 1ʳᵉ description/note,
+                |  montant = reserve+engage+paye+bloque, options
+                |  exclure_dep_nulles/simplification_ae
+                |        |
+                |        → depenses()   (= tableau des dépenses ; ÉQUIVALENT à
+                |          l'ancien assembler_depenses() — écart numérique nul,
+                |          vérifié dotations + PRINCESSE ; ids préfixés
+                |          rh_/dep_/map_/sifac_)
+                |        → total_reserve / total_engage / total_paye / total_bloque
+                |          / total_consomme / total_disponible / proportion_consomme
+                |        → consommation_annuelle, plot/tableau conso annuelle
+                |        → ventilation_mapping() → depenses_ventilees → consommation_ventilation
+                |          (B.4 : la chaîne graphique dépend du mapping seul ; ventilation()
+                |          avec notes reste pour l'export et le tableau « Détail des Dépenses »)
+                |
+                +→ tableau_agrege()   par compte : (année, nature, cfi, eotp),
+                     sommes numériques, montant recalculé, perd id/description/note
+                     (PLAN.md S8) — socle de la vue « par CFI/eOTP/exercice/nature »
 ```
+
+Auxiliaires MAP `ae`/`cp`/`bf`/`sr` (sommes BRUTES des AE consommés / CP
+consommés / blocages de fond / soldes réservations ; après simplification
+`cp ≠ paye` et `bf ≠ bloque` ; `sr` redondante avec `reserve` — jamais modifiée
+à ce jour — conservée par sécurité et symétrie) : conservées en mémoire
+(`depenses()`) mais **jamais affichées ni exportées** (exclues de `tbl_depenses`,
+cf. `cols_tbl_depenses`) ; NA pour les sources non-MAP — décision du 26/12/2026.
 
 Pages du dashboard : Accueil (`#accueil`), Consommation par année (`#conso-annuelle`),
 Prévisionnel RH (`#rh`), Détail des Dépenses (`#depenses`), Ventilation budgétaire

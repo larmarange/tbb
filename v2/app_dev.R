@@ -1854,6 +1854,187 @@ calcul_depenses_map <- function(map) {
            ae, cp, bf, sr, notes)
 }
 
+# --- Représentation intermédiaire et agrégats ----------------------
+#
+# Conception du 26/12/2026 (PLAN.md S5–S8) : un tableau INTERMÉDIAIRE en
+# granularité (id, année, nature, cfi, eotp), AVANT simplification, sert de
+# socle à deux agrégats :
+#   - le tableau DES DÉPENSES (par id : min(année), mode(nature) — première si
+#     égalité —, 1re description/note, sommes numériques, montant recalculé) ;
+#   - le tableau AGRÉGÉ par compte (année, nature, cfi, eotp).
+# Le tableau dépenses dérivé est ÉQUIVALENT au chemin actuel
+# assembler_depenses() (vérifié sur les jeux dotations et PRINCESSE, avec et
+# sans simplification — écarts numériques nuls).
+#
+# Multi-exercices : à l'agrégation par dépense on retient min(année) ; dans les
+# tableaux détaillés/agrégés les exercices restent DISTINGUÉS (PRINCESSE : une
+# commande 2019/2020 éclate en deux lignes intermédiaires). SIFAC : toute la
+# source est « Fonctionnement » (S5) ; l'année vient de la date d'engagement de
+# chaque ligne (S6). eOTP/cfi sans valeur (MAP « - », SIFAC vide, métadonnées)
+# -> tiret cadratin « — » (S7).
+
+# Tiret cadratin « — » pour les valeurs vides (NA, chaîne vide ou « - »).
+tiret_si_vide <- function(x) {
+  x <- as.character(x)
+  x[is.na(x) | trimws(x) %in% c("", "-")] <- "\u2014"
+  x
+}
+
+# Mode d'un vecteur : valeur la plus fréquente ; égalité -> première (ordre
+# alphabétique, déterministe). N'est PAS base::mode() (classe R d'un objet).
+mode_valeur <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) == 0)
+    return(NA_character_)
+  tb <- table(x)
+  names(tb)[order(-as.numeric(tb), names(tb))][1]
+}
+
+# Somme en préservant NA : NA si tout NA (auxiliaires ae/cp/bf/sr des sources
+# non-MAP — ni 0 ni inventé), sinon somme des valeurs non NA.
+somme_na <- function(x) {
+  if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
+}
+
+# Tableau intermédiaire : agrégation des lignes brutes des sources par
+# (id, année, nature, cfi, eotp) ; ids PRÉFIXÉS par la source (rh_/dep_/map_).
+# Champs numériques sommés : reserve, engage, paye, bloque + auxiliaires
+# ae/cp/bf/sr (MAP : sommes brutes des composantes ; SIFAC : ae=engagé,
+# cp=payé, bf=sr=NA — E3 ; métadonnées : NA). `description` et `notes` —
+# unitaires par dépense — sont rattachées AU NIVEAU DE LA DÉPENSE : pour MAP,
+# calcul_depenses_map() construit la description depuis la première ligne de
+# chaque dépense (les champs varient dans un id — ex. « Fact : Texte en-tête »),
+# d'où un rattachement par id (et non par sous-groupe) pour rester équivalent.
+tableau_intermediaire <- function(dep_p, dep_ad, dep_map_brut,
+                                  dep_sifac_brut = NULL) {
+  vides <- c("reserve", "engage", "paye", "bloque", "ae", "cp", "bf", "sr")
+  vides_na <- c("ae", "cp", "bf", "sr")
+
+  # Personnel (RH) : nature « Personnel », cfi = eotp = « — », engage/bloqué nuls.
+  p <- if (is.null(dep_p) || nrow(dep_p) == 0) {
+    tibble::tibble()
+  } else {
+    t <- dep_p |>
+      mutate(id = paste0("rh_", id), nature = "Personnel",
+             annee = as.numeric(annee), cfi = "\u2014", eotp = "\u2014",
+             engage = 0, bloque = 0) |>
+      tidyr::replace_na(list(reserve = 0, paye = 0))
+    for (v in vides_na) t[[v]] <- NA_real_
+    t |> select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
+  }
+
+  # Autres dépenses (métadonnées) : cfi = eotp = « — », nature native.
+  a <- if (is.null(dep_ad) || nrow(dep_ad) == 0) {
+    tibble::tibble()
+  } else {
+    t <- dep_ad |>
+      mutate(id = paste0("dep_", id), annee = as.numeric(annee),
+             cfi = "\u2014", eotp = "\u2014") |>
+      tidyr::replace_na(list(reserve = 0, engage = 0, paye = 0, bloque = 0))
+    for (v in vides_na) t[[v]] <- NA_real_
+    t |> select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
+  }
+
+  # MAP : agrégat fin (id, année, nature, cfi, eotp) depuis les lignes brutes ;
+  # description/notes rattachées par id depuis calcul_depenses_map().
+  mp <- if (is.null(dep_map_brut) || nrow(dep_map_brut) == 0) {
+    tibble::tibble()
+  } else {
+    fin <- dep_map_brut |>
+      mutate(annee = as.numeric(Exercice), nature = `Nature de dépenses`,
+             cfi = tiret_si_vide(`CF - Code`), eotp = tiret_si_vide(`eOTP : Code`)) |>
+      group_by(id, annee, nature, cfi, eotp) |>
+      summarise(reserve = sum(`Solde réservations`, na.rm = TRUE),
+                ae = sum(`AE consommés`, na.rm = TRUE),
+                paye = sum(`CP consommés`, na.rm = TRUE),
+                bloque = sum(`Blocage de fond`, na.rm = TRUE),
+                .groups = "drop") |>
+      mutate(engage = ae - paye - bloque,  # NON arrondi (arrondi au niveau dépense)
+             cp = paye, bf = bloque, sr = reserve)
+    dep <- calcul_depenses_map(dep_map_brut)
+    dn <- if (is.null(dep)) {
+      tibble::tibble(id = character(), description = character(),
+                     notes = character())
+    } else {
+      dep |> select(id, description, notes)
+    }
+    fin |>
+      left_join(dn, by = "id") |>
+      mutate(id = paste0("map_", id)) |>
+      select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
+  }
+
+  # SIFAC (E3) : dep_sifac_brut encore NULL — nature « Fonctionnement »,
+  # ae = engagé, cp = payé, bf = sr = NA, cfi = Centre fin., eotp = « — »,
+  # année = year(Date initiale de l'engagement) par ligne (S5–S6).
+
+  out <- bind_rows(p, a, mp)
+  if (nrow(out) == 0)
+    return(NULL)
+  out
+}
+
+# Dépenses dérivées de l'intermédiaire : agrégation par id — min(année),
+# mode(nature) (première si égalité), 1re description/note, sommes numériques
+# (auxiliaires ae/cp/bf/sr préservés en NA si tout NA) — puis montant
+# recalculé (reserve + engage + paye + bloque) et mêmes options
+# exclure_nulles/simplifier que assembler_depenses(). `engage` arrondi à 2
+# décimales comme calcul_depenses_map(). ÉQUIVALENT au chemin actuel (vérifié
+# sur dotations + PRINCESSE, avec et sans simplification — écarts nuls).
+depenses_depuis_intermediaire <- function(inter, exclure_nulles = FALSE,
+                                          simplifier = FALSE) {
+  if (is.null(inter) || nrow(inter) == 0)
+    return(NULL)
+  dep <- inter |>
+    group_by(id) |>
+    summarise(
+      annee = min(annee, na.rm = TRUE),
+      nature = mode_valeur(nature),
+      description = first(description),
+      notes = first(notes),
+      reserve = sum(reserve, na.rm = TRUE),
+      engage = sum(engage, na.rm = TRUE),
+      paye = sum(paye, na.rm = TRUE),
+      bloque = sum(bloque, na.rm = TRUE),
+      ae = somme_na(ae), cp = somme_na(cp),
+      bf = somme_na(bf), sr = somme_na(sr),
+      .groups = "drop") |>
+    mutate(engage = round(engage, 2)) |>
+    tidyr::replace_na(list(reserve = 0, engage = 0, paye = 0, bloque = 0)) |>
+    mutate(montant = reserve + engage + paye + bloque) |>
+    arrange(annee, nature, id)
+  if (isTRUE(exclure_nulles))
+    dep <- dep |> dplyr::filter(!est_virtuellement_nul(montant))
+  if (isTRUE(simplifier))
+    dep <- dep |> simplifier_depenses()
+  dep |>
+    select(nature, annee, id, description, reserve, engage, paye, bloque,
+           ae, cp, bf, sr, notes, montant)
+}
+
+# Tableau agrégé par compte : (année, nature, cfi, eotp) ; sommes numériques,
+# montant recalculé ; perd id/description/note. Vue « par CFI/eOTP/exercice/
+# nature » (analogue au « Détails MAP » de la v1 — calcul_consommation_map —
+# mais pour TOUTES les sources : métadonnées en cfi = eotp = « — »). Avant
+# simplification (socle intermédiaire) : les reports d'engagement (années
+# négatives) y restent visibles, comme dans le détail.
+tableau_agrege <- function(inter) {
+  if (is.null(inter) || nrow(inter) == 0)
+    return(NULL)
+  inter |>
+    group_by(annee, nature, cfi, eotp) |>
+    summarise(
+      reserve = sum(reserve, na.rm = TRUE),
+      engage = sum(engage, na.rm = TRUE),
+      paye = sum(paye, na.rm = TRUE),
+      bloque = sum(bloque, na.rm = TRUE),
+      ae = somme_na(ae), cp = somme_na(cp),
+      bf = somme_na(bf), sr = somme_na(sr),
+      .groups = "drop") |>
+    mutate(montant = reserve + engage + paye + bloque) |>
+    arrange(annee, nature, cfi, eotp)
+}
+
 # --- Chips d'import (E2) : gestion d'état pure ----------------------
 # L'état des puces (fichiers ajoutés/retirés) est porté par de petites
 # FONCTIONS PURES — les observateurs Shiny ne font que les appeler et
@@ -4298,14 +4479,24 @@ server <- function(input, output, session) {
   # SIFAC (E3) et ventilation (E4) : puces + statuts câblés, mais
   # pipelines (nettoyage, calcul, affectation) pas encore branchés.
 
-  # Fusion des dépenses : corps du reactive v1 `depenses()`, extrait en
-  # fonction pure pour les tests (E1.3). SIFAC (E3) reste absent (NULL).
+  # Fusion des dépenses : TABLEAU INTERMÉDIAIRE (granularité id × année ×
+  # nature × cfi × eotp, AVANT simplification) puis tableau DES DÉPENSES dérivé
+  # (par id : min(année), mode(nature), 1re description/note, montant recalculé).
+  # Chemin ÉQUIVALENT à l'ancien assembler_depenses() (équivalence prouvée —
+  # tests/testthat/test-v2-intermediaire.R, dotations + PRINCESSE, avec et sans
+  # simplification). SIFAC (E3) reste absent (NULL). `depenses_map()` subsiste
+  # pour le statut d'import MAP ; tableau_intermediaire() recalcule la
+  # description/notes MAP depuis les lignes brutes (rattachement au niveau
+  # dépense — cf. commentaire de la fonction).
   depenses <- reactive({
-    assembler_depenses(
+    inter <- tableau_intermediaire(
       dep_p = personnel(),
       dep_ad = autres_depenses(),
-      dep_map = depenses_map(),
-      dep_sifac = NULL,      # E3
+      dep_map_brut = depenses_map_brutes(),
+      dep_sifac_brut = NULL      # E3
+    )
+    depenses_depuis_intermediaire(
+      inter,
       exclure_nulles = isTRUE(input$exclure_dep_nulles),
       simplifier = isTRUE(input$simplification_ae)
     )

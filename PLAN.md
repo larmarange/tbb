@@ -363,6 +363,15 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | S3 | `BLOCAGE DE FONDS` SIFAC | **Piste d'amélioration future — PAS E3** : la rubrique `Rubrique de la pièce = "BLOCAGE DE FONDS"` (10 lignes, chacune un flux isolé à `payé = 0`, total 1 057,79 € sur le jeu dotations) est l'équivalent fonctionnel du `Blocage de fond` MAP. E3 retient **`bf` = NA** (comportement v1 strict, `bloque = 0`) ; à réétudier si la réalité comptable l'exige (ferait diverger de la v1). |
 | S4 | Migration **SIFAC+ (2027)** | L'université passera à **SIFAC+ en 2027** → **nouveaux formats d'export** à étudier pour adapter TBB (colonnes, structure des fichiers). À creuser avant 2027 ; revérifier la sémantique engagé/payé ↔ AE/CP (S2) sur les nouveaux formats. |
 
+### ✅ Pris le 26 décembre 2026 (tableau intermédiaire et agrégats)
+
+| # | Décision | Choix retenu |
+|---|----------|--------------|
+| S5 | Nature SIFAC | **Toute la source = « Fonctionnement »** (comportement v1, pas de nature fine — `Libellé Compte général` / `Domaine fonct.` écartés). |
+| S6 | Dépenses multi-exercices | À l'agrégation par dépense/flux on retient **`min(année)`** (comme MAP/v1) ; dans les **tableaux détaillés/agrégés les exercices restent distingués** (PRINCESSE : une commande 2019/2020 éclate en deux lignes intermédiaires, re-fusionnée en 32 dépenses par `min`). SIFAC : année = `year(Date initiale de l'engagement)` **par ligne** (sans regarder les autres lignes du flux). |
+| S7 | **Tableau intermédiaire** (`tableau_intermediaire`) | Granularité **`(id, année, nature, cfi, eotp)`**, **avant simplification** : agrège les lignes brutes des 4 sources, somme `reserve/engage/paye/bloque` + auxiliaires `ae/cp/bf/sr`, garde `description`+`notes` **rattachées au niveau dépense** (la description MAP est construite depuis la 1ʳᵉ ligne de chaque dépense — les champs varient dans un id). `cfi`/`eotp` sans valeur (MAP « - », SIFAC vide, **les 2 onglets métadonnées**) → **tiret cadratin « — »**. Métadonnées : nature RH = **« Personnel »**. |
+| S8 | Deux agrégats dérivés | **Tableau DES DÉPENSES** (`depenses_depuis_intermediaire`, par `id` : `min(année)`, `mode(nature)` — **première en ordre alphabétique si égalité** —, 1ʳᵉ description/note, sommes numériques, **`montant` recalculé**, options `exclure_nulles`/`simplifier`) — **équivalent à `assembler_depenses()`** (vérifié : écart numérique nul sur dotations + PRINCESSE, avec et sans simplification ; **`depenses()` est branché sur ce chemin**, tests `test-v2-intermediaire.R`) ; et **tableau AGRÉGÉ par compte** (`tableau_agrege`, par `(année, nature, cfi, eotp)`, sommes numériques, `montant` recalculé, perd id/description/note — socle de la future vue « par CFI/eOTP/exercice/nature »). |
+
 ### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
 
 | # | Décision | Recommandation | Chantier |
