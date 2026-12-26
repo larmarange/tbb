@@ -3144,6 +3144,661 @@ valider_ventilation <- function(fichier) {
        donnees = list(configuration = config, ventilation = ventilation))
 }
 
+# =============================================================
+# Ventilation budgétaire (E4) — état, détection, exports ------
+# =============================================================
+# Chantier E4 (PLAN.md) : la ventilation devient un pipeline à part
+# entière — configuration des rubriques éditable dans l'app (modales,
+# décision E4.1), affectation des dépenses (filtres + lots + modale,
+# décision E4.2), consommation par rubrique, export Excel/ODS au format
+# FIGÉ (contrat AGENTS.md — feuilles et colonnes inchangées).
+#
+# Principe (décisions E4.1–E4.5, 26/12/2026) :
+#   - l'ÉTAT de la ventilation vit en mémoire (reactiveValues côté
+#     serveur) : configuration des rubriques + affectations
+#     id_depense -> id_ventilation (+ notes libres). Initialisé depuis
+#     le fichier importé, ré-initialisé à chaque ré-import (notification
+#     si une saisie en mémoire est écrasée — décision E4.4) ;
+#   - AUCUN input$ par ligne de dépense (la v1 en montait des centaines
+#     — toute la famille de pièges documentée dans AGENTS.md disparaît) ;
+#   - les affectations « ORPHELINES » (décision E4.5) — dépense non
+#     retrouvée dans le tableau des dépenses (fichiers de dépenses non
+#     chargés) ou rubrique inconnue (supprimée de la configuration) —
+#     ne sont JAMAIS supprimées automatiquement : détectées,
+#     signalées, consultables, supprimables uniquement par
+#     l'utilisateur (« Tout supprimer » + confirmation) ;
+#   - quand le fichier de dépenses manquant est chargé, les affectations
+#     orphelines redeviennent normales SANS action (l'état est indexé
+#     par id_depense ; la jointure d'affichage les retrouve).
+#
+# Les fonctions ci-dessous sont PURES (testables hors session —
+# stratégie E1) ; l'état mutable vit côté serveur.
+# =============================================================
+
+# --- Configuration des rubriques -------------------------------
+
+# État vide aux colonnes du contrat (démarrage sans fichier).
+config_ventilation_vide <- function() {
+  tibble::tibble(
+    id_ventilation = character(), rubrique = character(),
+    groupe = character(), previsionnel = numeric(), notes = character()
+  )
+}
+
+# État d'affectation vide (mêmes colonnes que la feuille « ventilation »).
+affectations_vide <- function() {
+  tibble::tibble(
+    id_depense = character(), id_ventilation = character(),
+    notes = character()
+  )
+}
+
+# Garantit l'existence des colonnes du contrat dans un data.frame de
+# configuration (une feuille importée peut en omettre — la validation
+# les exige déjà, mais l'état peut aussi venir des modales). NA TYPÉS
+# (character / numeric) : un `NA` nu sur un tibble 0 ligne créerait une
+# colonne LOGIQUE — collision de types dans bind_rows (bug constaté).
+config_avec_colonnes <- function(config) {
+  if (is.null(config))
+    return(config_ventilation_vide())
+  n <- nrow(config)
+  for (col in cols_feuille_configuration)
+    if (!col %in% names(config))
+      config[[col]] <- if (col == "previsionnel")
+        rep(numeric(), n) else rep(NA_character_, n)
+  config
+}
+
+# Normalisation de la configuration POUR L'AVAIL (affectation, graphe,
+# table, export) — port du reactive config_ventilation() de la v1 :
+# exclusion des lignes sans identifiant, prévisionnel numérique arrondi
+# à 2 décimales, déduplication par identifiant (première ligne
+# conservée), tri par groupe. Les colonnes hors contrat du fichier sont
+# conservées (pass-through, comme la v1).
+normaliser_config_ventilation <- function(config) {
+  config <- config_avec_colonnes(config)
+  id <- trimws(as.character(config$id_ventilation))
+  config <- config[!is.na(id) & nzchar(id), , drop = FALSE]
+  config$id_ventilation <- trimws(as.character(config$id_ventilation))
+  config$previsionnel <- round(
+    suppressWarnings(as.numeric(config$previsionnel)), digits = 2
+  )
+  config <- config[!duplicated(config$id_ventilation), , drop = FALSE]
+  config[order(config$groupe, na.last = TRUE), , drop = FALSE]
+}
+
+# Alertes de configuration (port v1, A14) — `config` = état BRUT
+# (lignes incomplètes comprises) :
+#   - non_ventile : budget prévisionnel total (hors frais de gestion)
+#     moins la somme des prévisionnels des rubriques ; NULL si pas de
+#     budget (métadonnées non chargées) ;
+#   - sur_ventilation : TRUE si non_ventile < 0 (la somme des
+#     prévisionnels dépasse le budget) ;
+#   - ids_manquants : lignes sans identifiant mais avec rubrique ou
+#     prévisionnel (la modale E4.1 bloque ces lignes à la saisie ; un
+#     fichier importé peut en contenir) ;
+#   - doublons : identifiants en double (dédupliqués par
+#     normaliser_config_ventilation mais signalés — fichier importé).
+alertes_config_ventilation <- function(config, budget_total) {
+  config <- config_avec_colonnes(config)
+  non_ventile <- NULL
+  if (!is.null(budget_total)) {
+    prev <- suppressWarnings(as.numeric(config$previsionnel))
+    non_ventile <- budget_total - sum(prev, na.rm = TRUE)
+  }
+  id <- trimws(as.character(config$id_ventilation))
+  id_vide <- is.na(id) | !nzchar(id)
+  ids_manquants <- sum(id_vide &
+    (!is.na(config$rubrique) | !is.na(config$previsionnel)))
+  ids <- id[!id_vide]
+  list(
+    non_ventile = non_ventile,
+    sur_ventilation = !is.null(non_ventile) && non_ventile < 0,
+    ids_manquants = as.integer(ids_manquants),
+    doublons = unique(ids[duplicated(ids)])
+  )
+}
+
+# Validation d'une rubrique saisie dans la modale (décision E4.1) :
+# identifiant OBLIGATOIRE et UNIQUE (bloquant — contrairement à la v1
+# qui se contentait d'avertir), rubrique obligatoire. `ids_existants` :
+# identifiants de toutes les lignes de l'état ; `id_modifie` :
+# identifiant d'origine lors d'une ÉDITION (la ligne ne se compare qu'
+# aux AUTRES).
+valider_rubrique <- function(id, rubrique, ids_existants = character(),
+                             id_modifie = NULL) {
+  id <- trimws(as.character(id %||% ""))
+  rub <- trimws(as.character(rubrique %||% ""))
+  if (!nzchar(id))
+    return(list(ok = FALSE, raison = "L'identifiant est obligatoire."))
+  if (!nzchar(rub))
+    return(list(ok = FALSE, raison = "La rubrique est obligatoire."))
+  ids_existants <- as.character(ids_existants)
+  autres <- ids_existants[!is.na(ids_existants) & nzchar(ids_existants)]
+  autres <- setdiff(autres, as.character(id_modifie %||% ""))
+  if (id %in% autres)
+    return(list(ok = FALSE,
+                raison = paste0("L'identifiant « ", id, " » existe déjà.")))
+  list(ok = TRUE, raison = NULL)
+}
+
+# Ajout / remplacement d'une ligne de configuration (modale E4.1).
+# `ligne` : les 5 colonnes du contrat ; `id_modifie` : identifiant
+# d'origine (édition) — la ligne est REMPLACÉE (colonnes du contrat
+# uniquement ; le surplus hors contrat de la ligne existante est
+# conservé), sinon AJOUTÉE. Changer l'identifiant d'une rubrique
+# existante rend orphelines les affectations qui y pointaient
+# (détection E4.5 — aucun nettoyage automatique).
+maj_ligne_config <- function(config, ligne, id_modifie = NULL) {
+  config <- config_avec_colonnes(config)
+  # Colonnes du contrat absentes de `ligne` (garde défensive — la
+  # modale les fournit toutes) : NA typés.
+  for (col in cols_feuille_configuration)
+    if (!col %in% names(ligne))
+      ligne[[col]] <- if (col == "previsionnel") NA_real_ else NA_character_
+  # Colonnes hors contrat de l'état (feuille importée) : absentes de la
+  # modale, elles reçoivent des NA DU MÊME TYPE que la colonne existante
+  # (piège logique/numérique — cf. config_avec_colonnes) ; puis
+  # alignement sur l'ordre de l'état.
+  for (col in setdiff(names(config), names(ligne))) {
+    type_col <- config[[col]]
+    # NA SCALAIRE typé (recyclé sur les lignes de `ligne` — la
+    # hauteur de `config` n'y fait rien).
+    ligne[[col]] <- if (is.numeric(type_col)) {
+      NA_real_
+    } else if (is.logical(type_col)) {
+      NA
+    } else {
+      NA_character_
+    }
+  }
+  ligne <- ligne[names(config)]
+  if (!is.null(id_modifie)) {
+    idx <- which(as.character(config$id_ventilation) ==
+                   as.character(id_modifie))
+    if (length(idx)) {
+      for (col in cols_feuille_configuration)
+        config[idx[1], col] <- ligne[[col]]
+      return(config)
+    }
+  }
+  bind_rows(config, ligne)
+}
+
+# Suppression de lignes de configuration par INDICE (1-based) — la
+# sélection de la table porte sur des indices (les lignes sans
+# identifiant, importées incomplètes, sont supprimables aussi).
+retirer_lignes_config <- function(config, index_lignes) {
+  if (is.null(config) || !nrow(config))
+    return(config_ventilation_vide())
+  index_lignes <- as.integer(index_lignes)
+  index_lignes <- index_lignes[!is.na(index_lignes)]
+  if (!length(index_lignes))
+    return(config)
+  config[-index_lignes, , drop = FALSE]
+}
+
+# --- Affectations (état en mémoire) -----------------------------
+
+# État initial depuis la feuille « ventilation » du fichier importé :
+# colonnes du contrat, lignes sans id_depense écartées (lignes vides du
+# modèle), tout en character (les identifiants numériques du fichier
+# sont coercés), déduplication par id_depense (DERNIÈRE ligne conservée —
+# sémantique « la dernière saisie l'emporte » ; la v1 dupliquait la
+# dépense en cas d'id en double). LES ORPHELINES SONT CONSERVÉES
+# (décision E4.5 — aucune suppression automatique).
+affectations_depuis_fichier <- function(vent) {
+  if (is.null(vent))
+    return(affectations_vide())
+  # NA typés (character) — cf. config_avec_colonnes (piège logique).
+  n <- nrow(vent)
+  for (col in cols_feuille_ventilation)
+    if (!col %in% names(vent))
+      vent[[col]] <- rep(NA_character_, n)
+  vent <- vent[!is.na(vent$id_depense) &
+                 nzchar(trimws(as.character(vent$id_depense))), ,
+               drop = FALSE]
+  vent$id_depense <- trimws(as.character(vent$id_depense))
+  iv <- trimws(as.character(vent$id_ventilation))
+  vent$id_ventilation <- if_else(is.na(iv) | !nzchar(iv), NA_character_, iv)
+  nt <- as.character(vent$notes)
+  vent$notes <- if_else(is.na(nt), NA_character_, trimws(nt))
+  vent <- vent[, cols_feuille_ventilation, drop = FALSE]
+  vent[!duplicated(vent$id_depense, fromLast = TRUE), , drop = FALSE]
+}
+
+# Détection des affectations ORPHELINES (décision E4.5) :
+#   - cas A « dépense non retrouvée » : id_depense absent du tableau
+#     des dépenses (typiquement : fichier de dépenses non chargé) ;
+#   - cas B « rubrique inconnue » : id_ventilation non vide mais absent
+#     de la configuration (rubrique supprimée ou identifiant modifié).
+# Les lignes « note seule » (id_ventilation vide) ne sont signalées que
+# si la dépense est manquante (cas A). Retour : sous-table des
+# affectations + colonne `raison`, ou NULL si aucune orpheline. NB :
+# `ids_depenses` NULL/vides => toutes les lignes sont en cas A (le
+# serveur n'affiche l'alerte que si des dépenses sont chargées).
+detecter_affectations_orphelines <- function(affectations, ids_depenses,
+                                             ids_config) {
+  if (is.null(affectations) || !nrow(affectations))
+    return(NULL)
+  id_chr <- as.character(affectations$id_depense)
+  id_v <- trimws(as.character(affectations$id_ventilation))
+  id_v <- if_else(is.na(id_v) | !nzchar(id_v), NA_character_, id_v)
+  dep_manquante <- !(id_chr %in% as.character(ids_depenses %||%
+                                               character()))
+  rub_inconnue <- !is.na(id_v) &
+    !(id_v %in% as.character(ids_config %||% character()))
+  raison <- if_else(
+    dep_manquante & rub_inconnue,
+    "dépense non retrouvée ; rubrique inconnue",
+    if_else(dep_manquante, "dépense non retrouvée",
+            if_else(rub_inconnue, "rubrique inconnue (supprimée ?)", ""))
+  )
+  keep <- dep_manquante | rub_inconnue
+  if (!any(keep))
+    return(NULL)
+  out <- affectations[keep, , drop = FALSE]
+  out$raison <- raison[keep]
+  out
+}
+
+# Retrait des orphelines de l'état — action EXPLICITE de l'utilisateur
+# (décision E4.5 : bouton « Tout supprimer » de la modale, avec
+# confirmation). Jointure par id_depense (l'état est unique par id).
+retirer_orphelines <- function(affectations, orphelines) {
+  if (is.null(affectations) || !nrow(affectations) ||
+      is.null(orphelines) || !nrow(orphelines))
+    return(affectations)
+  anti_join(affectations, orphelines, by = "id_depense")
+}
+
+# Mise à jour de l'état (affectation par lot ou modale individuelle) :
+#   - `ids` : identifiants des dépenses concernées ;
+#   - `id_ventilation` : nouvelle valeur (NA = non ventilée) ; NULL pour
+#     NE PAS toucher la colonne — l'affectation par lot ne modifie pas
+#     les notes libres (comme la v1) ;
+#   - `notes` : nouvelle valeur ; NULL pour ne pas toucher.
+# Les ids absents de l'état sont AJOUTÉS (lignes neuves) ; les ids
+# vides/NA sont ignorés.
+affectations_maj <- function(affectations, ids, id_ventilation = NULL,
+                             notes = NULL) {
+  if (is.null(id_ventilation) && is.null(notes))
+    return(affectations)
+  ids <- unique(as.character(ids))
+  ids <- ids[!is.na(ids) & nzchar(ids)]
+  if (!length(ids))
+    return(affectations)
+  if (is.null(affectations))
+    affectations <- affectations_vide()
+  idx <- match(ids, affectations$id_depense)
+  present <- !is.na(idx)
+  if (!is.null(id_ventilation))
+    affectations$id_ventilation[idx[present]] <- id_ventilation
+  if (!is.null(notes))
+    affectations$notes[idx[present]] <- notes
+  nouveaux <- ids[!present]
+  if (length(nouveaux)) {
+    affectations <- bind_rows(
+      affectations,
+      tibble::tibble(
+        id_depense = nouveaux,
+        id_ventilation = id_ventilation %||% NA_character_,
+        notes = notes %||% NA_character_
+      )
+    )
+  }
+  affectations
+}
+
+# Libellés des rubriques pour les selects (« [id] rubrique », convention
+# v1 noms_ventilation — le groupe n'entrait pas dans le libellé). NA si
+# identifiant vide.
+noms_ventilation <- function(id_ventilation, rubrique) {
+  id <- trimws(as.character(id_ventilation))
+  res <- paste0("[", id_ventilation, "] ", rubrique)
+  res[is.na(id) | !nzchar(id)] <- NA_character_
+  res
+}
+
+# Filtrage des lignes de la page d'affectation — port de
+# filtrer_lignes_ventilation (C1/D7 v1, déjà testée dans
+# test-ventilation.R), adapté à l'état v2 : le filtre rubrique porte
+# sur l'IDENTIFIANT de rubrique (plus besoin d'extraire un id d'un
+# libellé). Sentinelles non vides (piège selectize, AGENTS.md) :
+# « __tous__ » / « __non_ventilees__ » ; NULL / "" = pas de filtre. La
+# recherche est littérale et insensible à la casse (id + description).
+filtrer_lignes_affectation <- function(dep, annee, nature, rubrique,
+                                       recherche) {
+  if (is.null(dep) || !nrow(dep))
+    return(dep)
+  res <- dep
+  if (!is.null(annee) && nzchar(annee) && annee != "__tous__")
+    res <- res[as.character(res$annee) == annee, , drop = FALSE]
+  if (!is.null(nature) && nzchar(nature) && nature != "__tous__")
+    res <- res[!is.na(res$nature) & res$nature == nature, , drop = FALSE]
+  if (!is.null(rubrique) && nzchar(rubrique) && rubrique != "__tous__") {
+    iv <- trimws(as.character(res$id_ventilation))
+    iv <- if_else(is.na(iv) | !nzchar(iv), NA_character_, iv)
+    if (rubrique == "__non_ventilees__")
+      res <- res[is.na(iv), , drop = FALSE]
+    else
+      res <- res[!is.na(iv) & iv == rubrique, , drop = FALSE]
+  }
+  if (!is.null(recherche) && nzchar(recherche)) {
+    texte <- tolower(paste(res$id_depense, res$description, sep = " "))
+    res <- res[grepl(tolower(recherche), texte, fixed = TRUE), ,
+               drop = FALSE]
+  }
+  res
+}
+
+# Table de la page d'affectation : dépenses + état courant (affectation
+# + note libre) + libellé de rubrique. `dep` = depenses(). Colonnes :
+# id_depense, annee, nature, description, montant, id_ventilation
+# (MASQUÉE — filtrage), notes, Ventilation (affichage : « — » si non
+# ventilée, « ⚠ [id] (inconnue) » si la rubrique n'existe plus).
+table_affectation <- function(dep, affectations, config) {
+  if (is.null(dep))
+    return(NULL)
+  aff <- affectations %||% affectations_vide()
+  cfg <- config_avec_colonnes(config)
+  dep |>
+    transmute(
+      id_depense = as.character(id),
+      annee = annee,
+      nature = nature,
+      description = description,
+      montant = montant
+    ) |>
+    left_join(
+      aff[, c("id_depense", "id_ventilation", "notes"), drop = FALSE],
+      by = "id_depense"
+    ) |>
+    left_join(
+      cfg[, c("id_ventilation", "rubrique"), drop = FALSE],
+      by = "id_ventilation"
+    ) |>
+    mutate(
+      id_ventilation = {
+        iv <- trimws(as.character(id_ventilation))
+        if_else(is.na(iv) | !nzchar(iv), NA_character_, iv)
+      },
+      notes = if_else(is.na(notes), NA_character_, notes),
+      Ventilation = case_when(
+        is.na(id_ventilation) ~ "—",
+        !is.na(rubrique) & nzchar(trimws(as.character(rubrique))) ~
+          trimws(as.character(rubrique)),
+        TRUE ~ paste0("⚠ ", id_ventilation, " (inconnue)")
+      )
+    ) |>
+    select(id_depense, annee, nature, description, montant,
+           id_ventilation, notes, Ventilation)
+}
+
+# --- Consommation par rubrique (ports v1, fonctions pures) -----
+
+# Dépenses jointes à l'état de ventilation (socle de la consommation
+# par rubrique) : id_ventilation de l'état, normalisé — une affectation
+# vers une rubrique absente de la configuration devient NA (comme la
+# v1, qui factorait sur les niveaux de la config) : ces dépenses
+# tombent dans « Non ventilées ».
+depenses_ventilees <- function(dep, affectations, config) {
+  if (is.null(dep) || !nrow(dep))
+    return(NULL)
+  aff <- affectations %||% affectations_vide()
+  cfg_ids <- unique(config_avec_colonnes(config) |>
+                      pull(id_ventilation))
+  dep |>
+    left_join(
+      aff[, c("id_depense", "id_ventilation"), drop = FALSE],
+      by = c("id" = "id_depense")
+    ) |>
+    mutate(
+      id_ventilation = {
+        iv <- trimws(as.character(id_ventilation))
+        if_else(is.na(iv) | !nzchar(iv) | !(iv %in% cfg_ids),
+                NA_character_, iv)
+      }
+    )
+}
+
+# Agrégat de consommation par (année, id_ventilation) — port de
+# consommation_ventilation (v1). NULL si aucune dépense ventilée.
+consommation_ventilation <- function(dep_ventilees) {
+  if (is.null(dep_ventilees) || !nrow(dep_ventilees))
+    return(NULL)
+  dep_ventilees |>
+    group_by(annee, id_ventilation) |>
+    summarise(
+      reserve = sum(reserve, na.rm = TRUE),
+      engage = sum(engage, na.rm = TRUE),
+      paye = sum(paye, na.rm = TRUE),
+      bloque = sum(bloque, na.rm = TRUE),
+      consomme = sum(montant, na.rm = TRUE),
+      .groups = "drop"
+    )
+}
+
+# Tableau de synthèse de la consommation par rubrique — port FIDÈLE du
+# tableau_consommation_ventilation v1 (A10 incluse) : une ligne par
+# rubrique (années en colonnes, Total consommé, Prévisionnel, Part
+# consommée, Disponible), lignes de TOTAL par groupe (capitales, en
+# HTML — rendues en HTML par le renderer de la première colonne) et
+# deux lignes spéciales : « NON GROUPÉES » (rubriques sans groupe, qui
+# agrègent aussi la ligne « Non ventilées » — comportement v1) et
+# « Non ventilées » (dépenses sans affectation + prévisionnel non
+# ventilé). `non_ventile` : budget non ventilé
+# (alertes_config_ventilation) — NULL si pas de budget.
+tableau_consommation_ventilation <- function(conso, config, non_ventile) {
+  if (is.null(conso))
+    return(NULL)
+  config <- config_avec_colonnes(config)
+
+  if (!is.null(non_ventile) && non_ventile > 0) {
+    # Ligne « Non ventilées » : prévisionnel non ventilé, id NA — la
+    # jointure NA == NA (dplyr) y rattache la consommation des dépenses
+    # sans affectation (comportement v1).
+    config <- bind_rows(
+      config,
+      tibble::tibble(
+        id_ventilation = NA_character_,
+        rubrique = NA_character_,
+        groupe = NA_character_,
+        previsionnel = non_ventile
+      )
+    )
+  }
+
+  tbl <- conso |>
+    group_by(id_ventilation, annee, .drop = FALSE) |>
+    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |>
+    filter(!is.na(annee)) |>
+    pivot_wider(names_from = annee, values_from = consomme,
+                values_fill = 0) |>
+    # La v1 écrit sum(c_across(...)) en s'appuyant sur le regroupement
+    # résiduel par id_ventilation (une ligne par groupe après
+    # pivot_wider — équivalent). rowSums est explicite et indépendant
+    # de l'état du regroupement (som(across()) sans regroupement
+    # donnait le TOTAL GÉNÉRAL sur toutes les lignes — bug de port).
+    mutate(`Total consommé` = rowSums(across(where(is.numeric)))) |>
+    full_join(
+      config[, c("id_ventilation", "rubrique", "groupe", "previsionnel"),
+             drop = FALSE],
+      by = "id_ventilation"
+    ) |>
+    mutate(across(where(is.numeric), ~ replace_na(.x, 0))) |>
+    rename(Prévisionnel = previsionnel) |>
+    relocate(groupe, rubrique) |>
+    select(-id_ventilation) |>
+    mutate(type_rubrique = TRUE)
+
+  # Lignes de total par groupe (rubrique = NOM DU GROUPE en capitales,
+  # HTML — même balise que la v1 : .groupe_ventilation).
+  tbl_groupe <- tbl |>
+    group_by(groupe) |>
+    summarise(across(where(is.numeric), ~ sum(.x, na.rm = TRUE)),
+              .groups = "drop") |>
+    mutate(
+      rubrique = if_else(
+        is.na(groupe), NA_character_,
+        paste0("<strong class='groupe_ventilation'>",
+               stringr::str_to_upper(groupe), "</strong>")
+      ),
+      type_rubrique = FALSE
+    )
+
+  tbl <- bind_rows(tbl, tbl_groupe) |>
+    arrange(groupe, type_rubrique, rubrique) |>
+    mutate(
+      rubrique = case_when(
+        is.na(rubrique) & !type_rubrique ~
+          "<strong class='groupe_ventilation'>NON GROUPÉES</strong>",
+        is.na(rubrique) & type_rubrique ~ "Non ventilées",
+        TRUE ~ rubrique
+      )
+    ) |>
+    ungroup() |>
+    select(-groupe, -type_rubrique)
+
+  tbl |>
+    mutate(
+      # A10 : « — » quand la rubrique n'a pas de prévisionnel.
+      `Part consommée` = label_pourcent(
+        div_protegee(`Total consommé`, Prévisionnel)
+      ),
+      Disponible = Prévisionnel - `Total consommé`
+    ) |>
+    rename(`GROUPE / rubrique de ventilation` = rubrique)
+}
+
+# Graphe de la consommation par rubrique — port de
+# plot_conso_ventilation (v1) : barres empilées, une facette par
+# rubrique (ordonnées comme la configuration), deux groupes
+# « prévisionnel » / « consommé » ; MÊMES NIVEAUX que la v1, couleurs
+# v2 (echelle_conso — décision du 26/12/2026). ggplot STATIQUE
+# (décision D5). `non_ventile` (si non NULL et non nul) ajoute la
+# barre « Non ventilées » du prévisionnel.
+plot_conso_ventilation <- function(conso, config, non_ventile) {
+  if (is.null(conso))
+    return(NULL)
+  config <- config_avec_colonnes(config)
+
+  conso_long <- conso |>
+    select(-consomme) |>
+    pivot_longer(
+      cols = -c(annee, id_ventilation),
+      names_to = "type", values_to = "montant"
+    ) |>
+    mutate(groupe = "consommé") |>
+    filter(montant != 0)
+
+  previ <- config |>
+    mutate(montant = previsionnel, groupe = "prévisionnel",
+           type = "prévisionnel") |>
+    select(id_ventilation, montant, groupe, type)
+
+  if (!is.null(non_ventile) && non_ventile != 0) {
+    previ <- bind_rows(
+      previ,
+      tibble::tibble(
+        id_ventilation = NA_character_, montant = non_ventile,
+        groupe = "prévisionnel", type = "prévisionnel"
+      )
+    )
+  }
+
+  cfg <- config
+  cfg$groupe <- as.character(cfg$groupe)
+  conso_long <- bind_rows(conso_long, previ) |>
+    left_join(
+      cfg[, c("id_ventilation", "groupe", "rubrique"), drop = FALSE] |>
+        rename(groupe_ventilation = groupe),
+      by = "id_ventilation"
+    ) |>
+    arrange(groupe_ventilation, rubrique) |>
+    replace_na(list(groupe_ventilation = "Non groupées",
+                    rubrique = "Non ventilées"))
+
+  # Ordre des facettes = ordre d'apparition (factor sur les niveaux
+  # uniques — équivalent de forcats::fct_inorder sans la dépendance).
+  conso_long$rubrique <- factor(conso_long$rubrique,
+                                levels = unique(conso_long$rubrique))
+  conso_long$groupe <- factor(conso_long$groupe,
+                              levels = c("prévisionnel", "consommé"))
+  conso_long$type <- factor(
+    conso_long$type,
+    levels = c("prévisionnel", "bloque", "reserve", "engage", "paye"),
+    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)",
+               "payé")
+  )
+
+  ggplot(conso_long) +
+    aes(y = groupe, fill = type, weight = montant) +
+    geom_bar(position = "stack") +
+    facet_grid(rows = vars(rubrique), switch = "y", drop = FALSE) +
+    labs(x = NULL, y = NULL, fill = NULL) +
+    scale_fill_manual(values = echelle_conso, drop = FALSE) +
+    scale_x_continuous(label = label_euro) +
+    theme_classic(base_size = 12) +
+    theme(
+      panel.grid.major.x = element_blank(),
+      strip.placement = "outside",
+      strip.text.y.left = element_text(face = "bold", angle = 0)
+    )
+}
+
+# --- Export du fichier de ventilation (format figé) -------------
+
+# Contenu du fichier exporté (PUR) : list(configuration, ventilation),
+# colonnes du contrat dans l'ordre figé. Seules les affectations avec
+# rubrique ou note sont exportées (divergence ASSUMÉE de la v1, qui
+# écrivait une ligne par dépense y compris vides — round-trip
+# équivalent : une dépense sans ligne = non ventilée, sans note). Les
+# ORPHELINES sont conservées (décision E4.5 — le fichier reste complet
+# pour les sessions suivantes).
+construire_export_ventilation <- function(config, affectations) {
+  cfg <- config_avec_colonnes(config) |>
+    select(any_of(cols_feuille_configuration))
+  cfg$previsionnel <- suppressWarnings(as.numeric(cfg$previsionnel))
+  aff <- affectations %||% affectations_vide()
+  keep <- (!is.na(aff$id_ventilation) &
+             nzchar(trimws(as.character(aff$id_ventilation)))) |
+    (!is.na(aff$notes) & nzchar(trimws(as.character(aff$notes))))
+  aff <- aff[keep, , drop = FALSE] |>
+    select(any_of(cols_feuille_ventilation))
+  list(configuration = cfg, ventilation = aff)
+}
+
+# Écriture du fichier de ventilation (2 feuilles — contrat figé) aux
+# formats d'export : Excel (writexl) ou ODS (readODS — une liste nommée
+# = une feuille par élément, noms vérifiés). PAS de CSV : un fichier
+# CSV ne porte qu'une feuille, le contrat en exige deux.
+ecrire_ventilation <- function(liste, fichier, format) {
+  conv <- function(x) {
+    x <- as.data.frame(x)
+    x[] <- lapply(x, function(col)
+      if (is.factor(col)) as.character(col) else col)
+    x
+  }
+  liste <- lapply(liste, conv)
+  switch(
+    format,
+    xlsx = writexl::write_xlsx(liste, path = fichier),
+    ods = readODS::write_ods(liste, path = fichier),
+    stop("format d'export inconnu : ", format)
+  )
+}
+
+# Nom du fichier exporté — nomenclature v1 (fichier « projet » et non
+# export de tableau : pas de préfixe tbb_ ni de date, pour pouvoir
+# remplacer son fichier d'origine à la ré-importation).
+nom_export_ventilation <- function(projet, extension) {
+  if (is.null(projet) || !nzchar(trimws(as.character(projet))))
+    paste0("ventilation_budgetaire.", extension)
+  else
+    paste0("ventilation_budgetaire_", slug_projet(projet), ".", extension)
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
