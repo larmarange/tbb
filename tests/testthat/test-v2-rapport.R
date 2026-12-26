@@ -411,6 +411,31 @@ test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH re
   expect_match(diag, "package quarto", fixed = TRUE)
 })
 
+test_that("v2 rapport : candidats_quarto_details — origine des chemins (onglet Debug D11)", {
+  # L'onglet « Debug » affiche les chemins candidats AVEC leur origine
+  # (option, variable d'environnement, PATH, emplacement courant,
+  # gisement) — candidats_quarto_details() est la source unique,
+  # consommée aussi par chemins_quarto_candidats().
+  env <- tbb_v2_charger()
+  old <- getOption("tbb_quarto")
+  on.exit(options(tbb_quarto = old), add = TRUE)
+
+  options(tbb_quarto = NULL)
+  d <- env$candidats_quarto_details()
+  expect_s3_class(d, "data.frame")
+  expect_identical(names(d), c("chemin", "origine"))
+  expect_identical(env$chemins_quarto_candidats(), d$chemin)
+  # Aucun chemin vide/NA : chaque candidat porte une origine explicite.
+  expect_true(all(nzchar(d$chemin)))
+  expect_true(all(nzchar(d$origine)))
+
+  # L'option tbb_quarto est le PREMIER candidat (ordre de priorité).
+  options(tbb_quarto = "/bin/echo")
+  d2 <- env$candidats_quarto_details()
+  expect_equal(d2$chemin[1], "/bin/echo")
+  expect_equal(d2$origine[1], "option tbb_quarto")
+})
+
 test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
   env <- tbb_v2_charger()
   skip_if(is.null(env$chemin_quarto()),

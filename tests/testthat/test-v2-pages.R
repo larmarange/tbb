@@ -1138,3 +1138,47 @@ test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fe
                label = "pas de règle @page (format non forcé)")
   expect_match(tete, "overflow: visible", fixed = TRUE)
 })
+
+test_that("v2 Debug (D11) : page, onglet navbar et outputs serveur", {
+  # Onglet « Debug » (diagnostic TEMPORAIRE de Quarto sur le serveur —
+  # erreur 500 sur l'export PDF, 26/12/2026) : page construite, onglet
+  # présent dans la navbar (jamais masqué — absent du JS CLES) et outputs
+  # serveur rendus sans erreur.
+  env <- tbb_v2_charger()
+
+  # page_debug() : construction UI sans erreur, avec les trois zones.
+  x <- env$page_debug()
+  expect_s3_class(x, "shiny.tag")
+  html <- as.character(x)
+  expect_match(html, "debug_env", fixed = TRUE)
+  expect_match(html, "debug_recherche", fixed = TRUE)
+  expect_match(html, "debug_tester", fixed = TRUE)
+
+  # L'onglet « Debug » est bien dans la navbar (attribut data-value du
+  # lien d'onglet — présent dans le HTML statique, contrairement à
+  # role="tab" ajouté au runtime).
+  rt <- htmltools::renderTags(env$ui)
+  corps <- paste(rt$html, collapse = "\n")
+  expect_match(corps, 'data-value="Debug"', fixed = TRUE)
+
+  # Outputs serveur : rendu sans erreur ; le bouton de test d'exécution
+  # déclenche l'observateur (test_quarto non NULL — Quarto trouvé ou non,
+  # le résultat est tracé dans tous les cas).
+  shiny::testServer(env$server, {
+    session$flushReact()   # échauffement (course « init »)
+    w <- local({
+      old <- getOption("shiny.allowoutputreads")
+      options(shiny.allowoutputreads = TRUE)
+      on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+      list(
+        e = tryCatch(output[["debug_env"]], error = function(e) NULL),
+        r = tryCatch(output[["debug_recherche"]], error = function(e) NULL)
+      )
+    })
+    expect_false(is.null(w$e))
+    expect_false(is.null(w$r))
+    session$setInputs(debug_tester = 1)
+    session$flushReact()
+    expect_false(is.null(test_quarto()))
+  })
+})

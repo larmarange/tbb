@@ -453,32 +453,60 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 
 # --- Compilation -------------------------------------------------------
 
-# Chemins candidats pour localiser l'exécutable Quarto, par ordre de
-# priorité : option tbb_quarto, variables d'environnement TBB_QUARTO puis
-# QUARTO_PATH (convention du paquet R quarto), PATH, puis emplacements
-# d'installation courants — y compris les layouts VERSIONNÉS courants sur
-# serveur Linux : /opt/quarto/<version>/bin/quarto (ex. 1.11.9),
+# Chemins candidats pour localiser l'exécutable Quarto, AVEC L'ORIGINE de
+# chaque candidat (ordre de priorité) : option tbb_quarto, variables
+# d'environnement TBB_QUARTO puis QUARTO_PATH (convention du paquet R
+# quarto), PATH, puis emplacements d'installation courants — y compris les
+# layouts VERSIONNÉS courants sur serveur Linux :
+# /opt/quarto/<version>/bin/quarto (ex. 1.11.9),
 # /opt/quarto-<version>/bin/quarto, ~/quarto-<version>/bin/quarto.
-chemins_quarto_candidats <- function() {
+# Retourne un data.frame (chemin, origine) — les chemins vides/NA sont
+# écartés (l'origine sert à l'onglet Debug de l'app — D11).
+candidats_quarto_details <- function() {
   home <- Sys.getenv("HOME")
-  c(
-    getOption("tbb_quarto", NULL),
-    Sys.getenv("TBB_QUARTO", ""),
-    Sys.getenv("QUARTO_PATH", ""),
-    Sys.which("quarto"),
-    "/usr/local/bin/quarto",
-    "/usr/bin/quarto",
-    "/opt/quarto/bin/quarto",
-    Sys.glob("/opt/quarto*/bin/quarto"),
-    Sys.glob("/opt/quarto*/*/bin/quarto"),
-    "/snap/bin/quarto",
-    "/home/linuxbrew/.linuxbrew/bin/quarto",
-    if (nzchar(home)) file.path(home, ".local/bin/quarto"),
-    if (nzchar(home)) file.path(home, "bin/quarto"),
-    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/bin/quarto")),
-    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/*/bin/quarto"))
+  ajoute <- function(origine, chemins) {
+    chemins <- as.character(chemins)
+    chemins <- chemins[!is.na(chemins) & nzchar(chemins)]
+    if (!length(chemins))
+      return(NULL)
+    data.frame(chemin = chemins, origine = origine,
+               stringsAsFactors = FALSE)
+  }
+  out <- rbind(
+    ajoute("option tbb_quarto", getOption("tbb_quarto", NULL)),
+    ajoute("variable TBB_QUARTO", Sys.getenv("TBB_QUARTO", "")),
+    ajoute("variable QUARTO_PATH", Sys.getenv("QUARTO_PATH", "")),
+    ajoute("PATH (Sys.which)", Sys.which("quarto")),
+    ajoute("emplacement courant", "/usr/local/bin/quarto"),
+    ajoute("emplacement courant", "/usr/bin/quarto"),
+    ajoute("emplacement courant", "/opt/quarto/bin/quarto"),
+    ajoute("gisement /opt/quarto*/bin",
+           Sys.glob("/opt/quarto*/bin/quarto")),
+    ajoute("gisement versionné /opt/quarto*/*/bin",
+           Sys.glob("/opt/quarto*/*/bin/quarto")),
+    ajoute("emplacement courant", "/snap/bin/quarto"),
+    ajoute("emplacement courant", "/home/linuxbrew/.linuxbrew/bin/quarto"),
+    if (nzchar(home))
+      ajoute("~/.local/bin", file.path(home, ".local/bin/quarto")),
+    if (nzchar(home))
+      ajoute("~/bin", file.path(home, "bin/quarto")),
+    if (nzchar(home))
+      ajoute("gisement ~/quarto*/bin",
+             Sys.glob(file.path(home, "quarto*/bin/quarto"))),
+    if (nzchar(home))
+      ajoute("gisement versionné ~/quarto*/*/bin",
+             Sys.glob(file.path(home, "quarto*/*/bin/quarto")))
   )
+  if (is.null(out))
+    return(data.frame(chemin = character(), origine = character(),
+                      stringsAsFactors = FALSE))
+  out
 }
+
+# Chemins candidats (vecteur caractères, ordre de priorité) — consume
+# candidats_quarto_details() (source unique de la liste). Utilisé par
+# chemin_quarto() et diagnostic_quarto().
+chemins_quarto_candidats <- function() candidats_quarto_details()$chemin
 
 # Chemin de l'exécutable Quarto — ROBUSTE au PATH restreint de Shiny Server
 # (bug de prod du 26/12/2026 : « quarto --version » fonctionnait en terminal

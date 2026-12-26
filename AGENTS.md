@@ -938,6 +938,21 @@ consignées dans `PLAN.md`, chantier D).
   — Nature/Identifiant/Notes rendus visibles, décision E5). Titre = nom
   du projet (absent sans métadonnées — le surtitre tient lieu de titre),
   sous-titre « Rapport généré le <date> ».
+- **Onglet « Debug » (D11 — TEMPORAIRE, 26/12/2026)** : diagnostic de
+  l'environnement du processus Shiny pour l'export PDF (erreur 500 en
+  prod, logs inaccessibles côté serveur) — `page_debug()` dans `v2/app.R`,
+  affiché DANS LE NAVIGATEUR : environnement du processus (USER, HOME,
+  cwd, R, PATH, état du paquet `quarto`), tableau des chemins candidats
+  pour l'exécutable (origine / existe / exécutable —
+  `candidats_quarto_details()` dans `v2/rapport.R`) et test d'exécution
+  « quarto --version » (bouton → `system2`, résultat tracé). PAS dans le
+  JS `CLES` (visibilité navbar) → jamais masqué. **À RETIRER une fois D11
+  résolu.** Uniquement des variables techniques — aucune donnée du
+  projet (règle absolue RGPD). Traces complémentaires : sonde de
+  démarrage « TBB v2 — Quarto : … » au log + « [TBB] Export PDF — début »
+  en tête du `downloadHandler` (si cette ligne n'apparaît pas au clic, la
+  requête n'atteint pas le handler). Tests : `test-v2-pages.R` (page,
+  onglet navbar, outputs serveur).
 - **Bouton « Imprimer » de la modale de détail (E5.4)** —
   décision utilisateur du 26/12/2026 : **impression navigateur** (PAS de
   compilation serveur ; libellé/icône alignés sur les autres boutons
@@ -1136,8 +1151,11 @@ Détails SIFAC, Aide.
   PDF v2 exige en plus **quarto + typst** sur le serveur (D11 — à vérifier
   au déploiement) ; attention au **PATH restreint** de Shiny Server
   (`su --login` — cf. « Pièges connus » : `chemin_quarto()` cherche
-  option `tbb_quarto`, variable `TBB_QUARTO`, PATH et emplacements
-  courants).
+  option `tbb_quarto`, variables `TBB_QUARTO`/`QUARTO_PATH`, PATH,
+  emplacements courants et gisments versionnés
+  `/opt/quarto/<version>/bin/quarto`) ; diagnostic à distance via la
+  sonde de démarrage (log), les traces « [TBB] Export PDF » du
+  downloadHandler et l'onglet « Debug » TEMPORAIRE (D11).
 
 ## Pièges connus
 
@@ -1361,14 +1379,38 @@ Détails SIFAC, Aide.
   CONNEXION (`/etc/profile`, `~/.profile`) et NON du `~/.bashrc` interactif
   (les shells `su --login` ne lisent pas `.bashrc`) — un binaire ajouté au
   PATH via `.bashrc` est invisible pour l'app. Parer côté code :
-  `chemin_quarto()` (v2/rapport.R) cherche dans l'option `tbb_quarto`, la
-  variable `TBB_QUARTO`, le PATH, puis les emplacements d'installation
-  courants (`/usr/local/bin`, `/usr/bin`, `/opt/quarto/bin`, `/snap/bin`,
-  `~/.local/bin`, linuxbrew) ; parer côté serveur : symlinker le binaire
-  dans `/usr/local/bin` ou l'ajouter au `~/.profile`. Règle générale :
-  tout binaire système invoqué par l'app (à ce jour : quarto uniquement —
-  typst est embarqué dans quarto) doit être résolu ainsi, jamais supposé
-  sur le PATH.
+  `chemin_quarto()` (v2/rapport.R) cherche dans l'option `tbb_quarto`, les
+  variables `TBB_QUARTO` puis `QUARTO_PATH` (convention du paquet R quarto),
+  le PATH, puis les emplacements d'installation courants
+  (`/usr/local/bin`, `/usr/bin`, `/opt/quarto/bin`, `/snap/bin`,
+  `~/.local/bin`, `~/bin`, linuxbrew) **et les gisments versionnés**
+  (`Sys.glob("/opt/quarto*/*/bin/quarto")`, `~/quarto*/*/bin/quarto` —
+  layout courant serveur Linux `/opt/quarto/<version>/bin/quarto`, non
+  couvert par un simple `/opt/quarto*/bin/quarto`), avec en repli FINAL le
+  paquet `quarto` s'il est installé (`quarto::quarto_path()` — recherche =
+  SOUS-ENSEMBLE des candidats : QUARTO_PATH → PATH ; PAS une dépendance
+  forte, `requireNamespace` — le paquet n'est PAS dans
+  `install_packages.R`) ; la liste des candidats est construite par
+  `candidats_quarto_details()` (data.frame chemin + ORIGINE — consommée
+  par l'onglet Debug). **Diagnostic à distance** : (1) SONDE DE DÉMARRAGE
+  (bloc E5 de `v2/app.R`, une fois par processus ; ignorée sous le
+  harnais testthat — option `tbb_v2_fichier` posée) : le log Shiny trace
+  « TBB v2 — Quarto : <chemin> » ou le `diagnostic_quarto()` complet si
+  introuvable — SANS clic, dès le lancement de l'app ; (2) le
+  `downloadHandler` du rapport trace « [TBB] Export PDF — début (cwd,
+  USER) » en tête de `content` — si cette ligne n'apparaît PAS au clic,
+  la requête n'atteint pas le handler (proxy amont, app pas redémarrée) ;
+  (3) l'ONGLET « Debug » de la navbar (page `page_debug()` —
+  TEMPORAIRE, D11) affiche dans le NAVIGATEUR (logs inaccessibles côté
+  prod) l'environnement du processus, le tableau des candidats
+  (origine / existe / exécutable) et un test d'exécution
+  « quarto --version » — à retirer une fois D11 résolu. Parer côté
+  serveur : symlinker le binaire dans `/usr/local/bin`, l'ajouter au
+  `~/.profile` de l'utilisateur qui lance l'app, ou définir `TBB_QUARTO` /
+  `QUARTO_PATH` / l'option `tbb_quarto`. Règle générale : tout binaire
+  système invoqué par l'app (à ce jour : quarto uniquement — typst est
+  embarqué dans quarto) doit être résolu ainsi, jamais supposé sur le
+  PATH.
 - **Rapport PDF v2 (E5) — pièges gt / Quarto / Typst** (tous vérifiés
   empiriquement, gt 1.4.0 + quarto/typst installés) :
   - **`quarto render --to pdf` force LaTeX** — NE JAMAIS utiliser pour le
