@@ -1741,6 +1741,59 @@ body, .navbar, .btn, .form-control, .form-select {
 .chip-erreur-symbole { flex: 0 0 auto; }
 .chip-erreur-nom { font-weight: 600; overflow-wrap: anywhere; }
 .chip-erreur-msg { flex: 1 1 auto; }
+/* Carte « Premiers pas » (onboarding) : checklist ordonnée, accent tan
+   (identité « aide ») ; pastille numérotée tant que l'étape est en
+   attente, verte ✔ une fois le fichier chargé. */
+.premiers-pas-carte { border-left: 3px solid #a98d76; }
+.premiers-pas-carte .card-header {
+  background: #ebe7e0;
+  font-weight: 600;
+  color: #003d4c;
+}
+.premiers-pas-intro {
+  font-size: 0.9rem;
+  color: #5a544d;
+  margin-bottom: 0.5rem;
+}
+.premiers-pas-liste {
+  list-style: none;
+  padding-left: 0;
+  margin-bottom: 0.5rem;
+}
+.premiers-pas-liste li {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  padding: 0.35rem 0;
+  border-bottom: 1px dashed rgba(0, 61, 76, 0.12);
+}
+.premiers-pas-liste li:last-child { border-bottom: none; }
+.etape-statut {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 61, 76, 0.35);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #003d4c;
+}
+.etape-faite .etape-statut {
+  background: #228833;
+  border-color: #228833;
+  color: #ffffff;
+}
+.etape-texte { color: #5a544d; }
+.premiers-pas-aide {
+  font-size: 0.8rem;
+  color: #9a938c;
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -1817,7 +1870,7 @@ sidebar_tbb <- sidebar(
   # tableau de bord fonctionne en mode partiel (seules les dépenses
   # importées sont affichées).
   section_import(
-    1, "metas", "Métadonnées (facultatif)",
+    1, "metas", "Métadonnées",
     paste0(
       "Fichier Excel ou ODS du projet : nom, porteur, budget, ",
       "répartition, personnel, autres dépenses. Facultatif — sans lui, ",
@@ -1962,6 +2015,75 @@ pied_app <- tags$div(
   tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener")
 )
 
+# --- Carte « Premiers pas » (onboarding, décision PLAN.md O2) --------
+# Checklist ordonnée des 4 sources d'import avec statut VIVANT (✔ quand
+# un fichier valide est chargé). Masquée une fois des dépenses importées
+# (l'onboarding a fait son travail — option validée par l'utilisateur).
+# Fonction PURE : `statuts` = vecteur logique nommé (métadonnées, map,
+# sifac, ventilation) — testable hors session (stratégie E1).
+premiers_pas_carte <- function(statuts) {
+  etapes <- list(
+    metas = list(
+      titre = "Métadonnées",
+      texte = paste0(
+        "budget, personnel, autres dépenses — XLSX ou ODS. ",
+        "Sans ce fichier : mode partiel (seules les dépenses ",
+        "importées sont affichées)."
+      )
+    ),
+    map = list(
+      titre = "Dépenses MAP IRD",
+      texte = "exports de dépenses MAP — un ou plusieurs fichiers."
+    ),
+    sifac = list(
+      titre = "Dépenses SIFAC",
+      texte = "exports de flux SIFAC — un ou plusieurs fichiers."
+    ),
+    ventilation = list(
+      titre = "Ventilation budgétaire",
+      texte = "affectation des dépenses aux rubriques budgétaires."
+    )
+  )
+  bslib::card(
+    class = "premiers-pas-carte",
+    bslib::card_header(
+      tags$span(class = "accent-crimson", icon("list-check")),
+      " Premiers pas"
+    ),
+    bslib::card_body(
+      tags$p(
+        class = "premiers-pas-intro",
+        "Chargez vos fichiers dans la barre latérale, dans cet ordre — ",
+        "le tableau de bord se met à jour au fil de l'import."
+      ),
+      tags$ul(
+        class = "premiers-pas-liste",
+        lapply(seq_along(etapes), function(i) {
+          cle <- names(etapes)[i]
+          e <- etapes[[cle]]
+          ok <- isTRUE(statuts[[cle]])
+          tags$li(
+            class = if (ok) "etape-faite" else "etape-attente",
+            tags$span(
+              class = "etape-statut",
+              if (ok) "✔" else as.character(i)
+            ),
+            tags$strong(e$titre),
+            tags$span(class = "etape-texte", paste0(" — ", e$texte))
+          )
+        })
+      ),
+      tags$p(
+        class = "premiers-pas-aide",
+        icon("circle-info"),
+        " Besoin d'aide ? Le bouton « ? » (en haut à droite) ouvre ",
+        "l'aide contextuelle ; l'onglet « Aide » donne la notice ",
+        "complète (fichiers attendus, modèles)."
+      )
+    )
+  )
+}
+
 # --- Page Accueil (E1.6) ----------------------------------------
 # Tableau de bord budgétaire : value boxes réactives (budget, consommation,
 # 5 composantes) rendues par le serveur ; la bannière confidentialité (D.5)
@@ -2027,6 +2149,9 @@ page_accueil <- function() {
         )
       )
     ),
+    # Carte « Premiers pas » (onboarding) : checklist des 4 sources avec
+    # statut vivant — masquée une fois des dépenses importées (côté serveur).
+    uiOutput("premiers_pas"),
     # Value boxes réactives (« — » tant qu'aucune métadonnée n'est chargée)
     # + note d'aide à l'import (masquée une fois les métadonnées chargées).
     uiOutput("vb_budget"),
@@ -2471,6 +2596,22 @@ server <- function(input, output, session) {
   })
 
   # --- Accueil : sous-titre projet ou note « mode partiel » ---------
+  # --- Carte « Premiers pas » (onboarding, décision PLAN.md O2) -------
+  # Checklist des 4 sources avec statut vivant ; MASQUÉE une fois des
+  # dépenses importées (depenses() non NULL — assembler_depenses retourne
+  # NULL à 0 ligne). Les statuts viennent de la validation mémoïsée des
+  # puces (chips_*$verifs(), partagée entre puces et pipelines).
+  output$premiers_pas <- renderUI({
+    if (!is.null(depenses()))
+      return(NULL)
+    statuts <- lapply(
+      list(chips_metas, chips_map, chips_sifac, chips_vent),
+      function(ch) any(vapply(ch$verifs(), function(v) v$ok, logical(1)))
+    )
+    names(statuts) <- c("metas", "map", "sifac", "ventilation")
+    premiers_pas_carte(statuts)
+  })
+
   output$accueil_note <- renderUI({
     m <- metas()
     if (!is.null(m) && !is.null(m$nom))

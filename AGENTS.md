@@ -208,6 +208,11 @@ consignées dans `PLAN.md`, chantier D).
   partagent la même validation mémoïsée). La lecture/vérification SIFAC
   (`cols_sifac_requises`, `lire_sifac`, `verifier_sifac`) est portée de
   la v1 (pipeline E3 à venir).
+  **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur
+  l'Accueil — checklist ordonnée des 4 sources avec statut vivant
+  (✔ fichier valide chargé), masquée une fois des dépenses importées ;
+  sections d'import numérotées (1→4) dans la sidebar ; pas de modale
+  de bienvenue (préférence utilisateur du 26/12/2026).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
 - gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait

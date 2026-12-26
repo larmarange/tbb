@@ -977,6 +977,84 @@ test_that("v2 valider_ventilation : fichier ouvrable / illisible (E4 minimal)", 
   expect_match(v2$raison, "illisible")
 })
 
+# --- Onboarding (O2) : carte « Premiers pas » + modale ---------------
+
+test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros", {
+  env <- tbb_v2_charger()
+  to_html <- function(statuts)
+    paste(as.character(env$premiers_pas_carte(statuts)), collapse = " ")
+
+  # aucune étape faite : les 4 titres, classes « en attente », aucun ✔
+  h0 <- to_html(c(metas = FALSE, map = FALSE, sifac = FALSE,
+                  ventilation = FALSE))
+  expect_match(h0, "Premiers pas", fixed = TRUE)
+  expect_match(h0, "Métadonnées", fixed = TRUE)
+  expect_match(h0, "Dépenses MAP IRD", fixed = TRUE)
+  expect_match(h0, "Dépenses SIFAC", fixed = TRUE)
+  expect_match(h0, "Ventilation budgétaire", fixed = TRUE)
+  expect_match(h0, "etape-attente", fixed = TRUE)
+  expect_false(grepl("✔", h0, fixed = TRUE))
+
+  # métadonnées + MAP faites : deux ✔ (une par étape faite), deux en attente
+  h1 <- to_html(c(metas = TRUE, map = TRUE, sifac = FALSE,
+                  ventilation = FALSE))
+  expect_equal(lengths(regmatches(h1, gregexpr("✔", h1, fixed = TRUE))), 2)
+  expect_match(h1, "etape-faite")
+  expect_match(h1, "etape-attente")
+})
+
+test_that("v2 serveur : carte « Premiers pas » — vivant puis masquée", {
+  env <- tbb_v2_charger()
+  # lecture tolérante : un output rendu NULL (carte masquée) peut ne pas
+  # exister comme clé dans le banc de test — on normalise en NULL.
+  # `output` est passé en argument (résolution lexicale dans testServer).
+  lit_output <- function(output, nom) {
+    old <- getOption("shiny.allowoutputreads")
+    options(shiny.allowoutputreads = TRUE)
+    on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+    tryCatch(output[[nom]]$html, error = function(e) NULL)
+  }
+
+  shiny::testServer(env$server, {
+    session$flushReact()   # échauffement (course « init » des observeEvent)
+
+    # état initial : carte présente, 4 étapes en attente, aucun ✔
+    carte <- out_html(output, "premiers_pas")
+    expect_match(carte, "Premiers pas")
+    expect_match(carte, "etape-attente")
+    expect_false(grepl("✔", carte, fixed = TRUE))
+
+    # métadonnées chargées (PRINCESSE) : étape « Métadonnées » faite (✔)
+    f <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+    fil_df <- data.frame(
+      name = basename(f),
+      size = file.info(f)$size,
+      type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      datapath = f,
+      stringsAsFactors = FALSE
+    )
+    session$setInputs(metas_ajouter = fil_df)
+    carte <- out_html(output, "premiers_pas")
+    expect_match(carte, "etape-faite")
+    expect_match(carte, "✔")
+
+    # MAP chargée : des dépenses existent → carte MASQUÉE (renderUI NULL)
+    f_map <- file.path(d_exemples(),
+                       "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+    skip_if_not(file.exists(f_map), "jeu d'exemple dotation_ceped absent")
+    fil_map <- data.frame(
+      name = basename(f_map),
+      size = file.info(f_map)$size,
+      type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      datapath = f_map,
+      stringsAsFactors = FALSE
+    )
+    session$setInputs(map_ajouter = fil_map)
+    expect_null(lit_output(output, "premiers_pas"))
+  })
+})
+
 # --- Chips d'import (E2) : intégration serveur -----------------------
 # NOTE testServer : le premier flush consomme la course « init » des
 # observeEvent (ignoreInit = TRUE) — sans échauffement (`flushReact()`),
