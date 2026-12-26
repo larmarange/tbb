@@ -449,3 +449,55 @@ test_that("v2 ventilation : nom_export_ventilation — nomenclature v1", {
   expect_equal(env$nom_export_ventilation("  ", "xlsx"),
                "ventilation_budgetaire.xlsx")
 })
+
+# --- Ré-import : affectations écrasées (décision E4.4) ---------------
+
+test_that("v2 ventilation : compter_affectations_eccrasees — ré-import", {
+  env <- tbb_v2_charger()
+  fichier <- tibble::tibble(
+    id_depense = c("d1", "d2"),
+    id_ventilation = c("1", "2"),
+    notes = c(NA, NA))
+
+  # état vide / NULL : rien à écraser
+  expect_equal(env$compter_affectations_eccrasees(NULL, fichier), 0L)
+  expect_equal(
+    env$compter_affectations_eccrasees(env$affectations_vide(), fichier), 0L)
+
+  # état identique au fichier : rien d'écrasé
+  a <- env$affectations_depuis_fichier(fichier)
+  expect_equal(env$compter_affectations_eccrasees(a, fichier), 0L)
+
+  # une rubrique modifiée
+  a2 <- env$affectations_maj(a, "d1", "9")
+  expect_equal(env$compter_affectations_eccrasees(a2, fichier), 1L)
+
+  # une note ajoutée (la rubrique seule ne suffit pas à « écraser »)
+  a3 <- env$affectations_maj(a, "d1", NA, "note")
+  expect_equal(env$compter_affectations_eccrasees(a3, fichier), 1L)
+
+  # ligne absente du fichier : écrasée
+  a4 <- env$affectations_maj(a, "dX", "1")
+  expect_equal(env$compter_affectations_eccrasees(a4, fichier), 1L)
+
+  # le fichier EN CONTIENT plus que l'état : rien n'est écrasé
+  fichier2 <- tibble::tibble(
+    id_depense = c("d1", "d2", "d3"),
+    id_ventilation = c("1", "2", "1"),
+    notes = c(NA, NA, NA))
+  expect_equal(env$compter_affectations_eccrasees(a, fichier2), 0L)
+
+  # combination : d1 modifiée + dX absente
+  a5 <- env$affectations_maj(env$affectations_maj(a, "d1", "9"), "dX", "1")
+  expect_equal(env$compter_affectations_eccrasees(a5, fichier), 2L)
+
+  # distinctions NA / vides : les deux états normalisés (NA partout)
+  # sont identiques — rien d'écrasé
+  expect_equal(
+    env$compter_affectations_eccrasees(
+      tibble::tibble(id_depense = "d1", id_ventilation = NA_character_,
+                     notes = NA_character_),
+      tibble::tibble(id_depense = "d1", id_ventilation = NA_character_,
+                     notes = NA_character_)),
+    0L)
+})

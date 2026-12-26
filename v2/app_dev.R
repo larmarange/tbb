@@ -976,6 +976,16 @@ style_rouge_negatif <- function(gris_si_nul = FALSE) {
 #                      (valeur, index) — renderer personnalisé (ex. lien
 #                      cliquable sur la Description, cf.
 #                      creer_cellule_lien_description).
+#   selection          : NULL (pas de sélection) ou « multiple » /
+#                      « single » — colonne de cases à cocher (reactable).
+#                      Les lignes cochées arrivent dans l'input
+#                      `<outputId>__reactable__selected` (indices 1-based
+#                      relatifs aux DONNÉES rendues) ; la sélection est
+#                      ré-initialisée par reactable quand les données
+#                      changent (>= 0.3.0) et peut être effacée de gré à
+#                      gré par updateReactable(outputId, selected =
+#                      integer(0)) — mécanisme de la sélection contrôlée
+#                      (ventilation E4 : affectation par lot).
 reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
                           colonnes_largeur = NULL,
                           pagination = TRUE, searchable = TRUE,
@@ -984,7 +994,8 @@ reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
                           show_page_size = FALSE,
                           colonnes_cachees = NULL,
                           renderers = NULL,
-                          styles = NULL) {
+                          styles = NULL,
+                          selection = NULL) {
   colonnes <- list()
   presentes <- colnames(data)
   candidates <- union(union(colonnes_euro, colonnes_grasses),
@@ -1072,6 +1083,7 @@ reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
     pageSizeOptions = c(10, 25, 50, 100),
     showPageSizeOptions = show_page_size,
     searchable = searchable,
+    selection = selection,
     bordered = TRUE,
     striped = TRUE,
     highlight = TRUE,
@@ -3410,6 +3422,36 @@ retirer_orphelines <- function(affectations, orphelines) {
       is.null(orphelines) || !nrow(orphelines))
     return(affectations)
   anti_join(affectations, orphelines, by = "id_depense")
+}
+
+# Nombre d'affectations ÉCRASÉES par une ré-initialisation depuis un
+# fichier importé (décision E4.4 — notification explicite, pas de
+# dialogue bloquant) : lignes de l'état en mémoire absentes du fichier,
+# ou dont l'affectation (rubrique / note) diffère de celle du fichier.
+# `ancienne` = état courant (affectations_maj…) ; `nouvelle` = état
+# dérivé du fichier (affectations_depuis_fichier). Retour entier >= 0.
+compter_affectations_eccrasees <- function(ancienne, nouvelle) {
+  if (is.null(ancienne) || !nrow(ancienne))
+    return(0L)
+  nouvelle <- nouvelle %||% affectations_vide()
+  # Clef de comparaison (id, rubrique, note) — NA normalisés en chaîne
+  # vide des DEUX côtés (comparaison cohérente ; paste(NA) donnerait
+  # « NA » et masquerait les distinctions vides/NA).
+  clef <- function(id, iv, nt) {
+    paste(id,
+          ifelse(is.na(iv), "", iv),
+          ifelse(is.na(nt), "", nt),
+          sep = "\r")
+  }
+  cles_anc <- clef(ancienne$id_depense, ancienne$id_ventilation,
+                   ancienne$notes)
+  idx <- match(ancienne$id_depense, nouvelle$id_depense)
+  cles_nouv <- rep("", length(idx))   # absentes du fichier : différentes
+  present <- !is.na(idx)
+  cles_nouv[present] <- clef(nouvelle$id_depense[idx[present]],
+                             nouvelle$id_ventilation[idx[present]],
+                             nouvelle$notes[idx[present]])
+  as.integer(sum(cles_anc != cles_nouv))
 }
 
 # Mise à jour de l'état (affectation par lot ou modale individuelle) :
@@ -6843,8 +6885,9 @@ server <- function(input, output, session) {
   # --- Page « Détail des dépenses » (E1) -----------------------------
   # Ventilation importée (puce validée) : colonnes « Identifiant » et
   # « Ventilation » dès qu'un fichier valide est chargé (v1 : reactives
-  # ventilation() / config_ventilation()). Le pipeline d'affectation et
-  # la consommation par rubrique eux-mêmes arrivent en E4.
+  # ventilation() / config_ventilation()). DEPUIS E4, la colonne « Ventilation »
+  # et la note de ventilation proviennent de l'ÉTAT en mémoire (rv_vent —
+  # ci-dessous), initialisé depuis le fichier et éditable dans l'app.
   vent_donnees <- reactive({
     fich <- chips_vent$rv$fichiers
     if (length(fich) == 0)
@@ -6855,8 +6898,96 @@ server <- function(input, output, session) {
     v$donnees
   })
 
+  # --- État de la ventilation en mémoire (E4) --------------------------
+  # Décisions E4.1–E4.5 (26/12/2026) : la configuration des rubriques et
+  # les affectations sont ÉDITABLES dans l'app (modales + affectation par
+  # lot) ; l'état vit en MÉMOIRE (jamais sur le disque — règle absolue
+  # AGENTS.md). Initialisé depuis le fichier importé ; ré-initialisé à
+  # chaque (ré-)import ou retrait de la puce, avec notification si une
+  # saisie en mémoire est écrasée (E4.4). Les affectations orphelines
+  # (E4.5 — décision : dépense non retrouvée ou rubrique inconnue) ne
+  # sont JAMAIS supprimées automatiquement : elles restent dans
+  # l'état, sont signalées et supprimables uniquement par
+  # l'utilisateur (« Tout supprimer » + confirmation).
+  rv_vent <- reactiveValues(
+    config = NULL,                  # configuration BRUTE (fichier + modales)
+    affectations = NULL,            # état d'affectation (contrat du fichier)
+    saisie_locale = FALSE,          # saisie en mémoire absente du fichier
+    sel_affectations = character(), # ids cochés — page d'affectation
+    sel_config = integer()          # indices cochés — page des rubriques
+  )
+
+  # Configuration normalisée POUR L'AFFICHAGE (tableau des dépenses,
+  # modale, pages E4) : lignes sans identifiant écartées, déduplication,
+  # prévisionnel arrondi, tri par groupe (cf. zone E4). Jamais NULL
+  # (tibble 0 ligne si pas de configuration) — tbl_depenses et
+  # rubrique_depense peuvent la joindre sans garde.
+  config_ventilation_etat <- reactive(
+    normaliser_config_ventilation(rv_vent$config)
+  )
+
+  # Cycle de vie de l'état : à CHAQUE changement du fichier importé
+  # (chargement, remplacement, retrait de la puce) :
+  #   - fichier retiré / invalide → état vidé (une saisie en mémoire
+  #     existante est effacée — notification) ;
+  #   - fichier chargé → état ré-initialisé depuis le fichier ; une
+  #     saisie en mémoire (saisie_locale) est écrasée — notification
+  #     explicite du nombre d'affectations écrasées (E4.4), pas de
+  #     dialogue bloquant.
+  observe({
+    vent <- vent_donnees()
+    anciennes_aff <- isolate(rv_vent$affectations)
+    anciennes_cfg <- isolate(rv_vent$config)
+    locale <- isolate(rv_vent$saisie_locale)
+
+    if (is.null(vent)) {
+      if (isTRUE(locale) && !is.null(anciennes_aff) &&
+          nrow(anciennes_aff)) {
+        showNotification(
+          paste0("Fichier de ventilation retiré : ",
+                 nrow(anciennes_aff),
+                 " affectation(s) en mémoire effacée(s)."),
+          type = "warning", duration = 10)
+      }
+      rv_vent$config <- NULL
+      rv_vent$affectations <- NULL
+      rv_vent$saisie_locale <- FALSE
+      rv_vent$sel_affectations <- character()
+      rv_vent$sel_config <- integer()
+      return()
+    }
+
+    if (isTRUE(locale)) {
+      n <- compter_affectations_eccrasees(
+        anciennes_aff, affectations_depuis_fichier(vent$ventilation))
+      cfg_eccrasee <- !identical(
+        anciennes_cfg, config_avec_colonnes(vent$configuration))
+      msg <- if (n > 0) {
+        paste0("Ré-initialisation depuis le fichier importé : ", n,
+               " affectation(s) écrasée(s).")
+      } else if (isTRUE(cfg_eccrasee)) {
+        paste0("Ré-initialisation depuis le fichier importé : ",
+               "la configuration a été écrasée.")
+      } else {
+        NULL
+      }
+      if (!is.null(msg))
+        showNotification(msg, type = "warning", duration = 10)
+    }
+
+    rv_vent$config <- config_avec_colonnes(vent$configuration)
+    rv_vent$affectations <- affectations_depuis_fichier(vent$ventilation)
+    rv_vent$saisie_locale <- FALSE
+    rv_vent$sel_affectations <- character()
+    rv_vent$sel_config <- integer()
+  })
+
+  # Table des dépenses : la ventilation vient de l'ÉTAT en mémoire
+  # (initialisé depuis le fichier — comportement identique en l'absence
+  # de saisie dans l'app ; décision E4).
   tbl_depenses_rv <- reactive(
-    tbl_depenses(depenses(), vent_donnees()$ventilation, vent_donnees()$configuration)
+    tbl_depenses(depenses(), rv_vent$affectations,
+                 config_ventilation_etat())
   )
 
   # Table des dépenses FILTRÉE (filtres globaux — décision du
@@ -7024,8 +7155,11 @@ server <- function(input, output, session) {
       pers = personnel(),
       ad = autres_depenses(),
       sifac_brut = depenses_sifac_brutes(),
-      vent = vent_donnees()$ventilation,
-      config = vent_donnees()$configuration
+      # DEPUIS E4 : la ventilation vient de l'ÉTAT en mémoire (rv_vent —
+      # configuration normalisée pour l'affichage), et non plus du seul
+      # fichier importé.
+      vent = rv_vent$affectations,
+      config = config_ventilation_etat()
     )
     if (is.null(contenu))
       return()
