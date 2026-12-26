@@ -167,6 +167,43 @@ test_that("v2 tbl_depenses : sans ventilation ni avec", {
   expect_equal(tbl2$`Notes`[3], "note dep 3")
 })
 
+test_that("v2 tbl_depenses : colonnes auxiliaires ae/cp/bf/sr exclues (mémoire seule)", {
+  env <- tbb_v2_charger()
+  dep <- dep_syn()
+  # Colonnes auxiliaires de depenses() (ae/cp/bf/sr des MAP — sommes
+  # brutes des AE/CP/blocages/réservations, décision du 26/12/2026) :
+  # conservées en mémoire mais JAMAIS affichées ni exportées (cf.
+  # cols_tbl_depenses).
+  dep$ae <- c(1000, NA, 500)
+  dep$cp <- c(100, NA, 0)
+  dep$bf <- c(0, NA, 50)
+  dep$sr <- c(1200, NA, 500)
+
+  # Sans ventilation : contrat figé, ni ae ni cp ni bf ni sr.
+  tbl <- env$tbl_depenses(dep)
+  expect_false("ae" %in% names(tbl))
+  expect_false("cp" %in% names(tbl))
+  expect_false("bf" %in% names(tbl))
+  expect_false("sr" %in% names(tbl))
+  expect_equal(
+    names(tbl),
+    c("Année", "Description", "Total", "Réservé", "Engagé (non payé)",
+      "Payé", "Bloqué", "Nature de la dépense", "Identifiant", "Notes")
+  )
+
+  # Avec ventilation : même exclusion + « Ventilation » en suffixe.
+  vent <- tibble::tibble(id_depense = "dep_1", id_ventilation = "v1",
+                         notes = "note")
+  config <- tibble::tibble(id_ventilation = "v1", rubrique = "Rubrique A",
+                           groupe = "g1", previsionnel = 1, notes = NA)
+  tbl2 <- env$tbl_depenses(dep, vent, config)
+  expect_false("ae" %in% names(tbl2))
+  expect_false("cp" %in% names(tbl2))
+  expect_false("bf" %in% names(tbl2))
+  expect_false("sr" %in% names(tbl2))
+  expect_equal(names(tbl2), c(names(tbl), "Ventilation"))
+})
+
 test_that("v2 slug_projet + nom_export_tableau", {
   env <- tbb_v2_charger()
   expect_equal(env$slug_projet("ANRS 12381 PRINCESSE"), "ANRS_12381_PRINCESSE")

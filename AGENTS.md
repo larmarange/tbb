@@ -438,7 +438,16 @@ personnel / autres_depenses / depenses_map / depenses_sifac
         \        |             /            /
          → depenses()  (fusion ; ids préfixés rh_ / dep_ / map_ / sifac_,
                         montant = reserve + engage + paye + bloque,
-                        options : exclure_dep_nulles, simplication_ae)
+                        options : exclure_dep_nulles, simplication_ae ;
+                        colonnes auxiliaires ae/cp/bf/sr pour les dépenses MAP —
+                        sommes BRUTES des AE/CP/blocages de fond/solde
+                        réservations (après simplification cp ≠ paye et
+                        bf ≠ bloque ; sr redondante avec reserve — jamais
+                        modifiée à ce jour — conservée par sécurité et
+                        symétrie), conservées en mémoire mais jamais
+                        affichées ni exportées (exclues de tbl_depenses, cf.
+                        cols_tbl_depenses) ; NA pour les autres sources —
+                        décision du 26/12/2026)
         → total_reserve / total_engage / total_paye / total_bloque
           / total_consomme / total_disponible / proportion_consomme
         → consommation_annuelle, plot/tableau conso annuelle

@@ -304,6 +304,40 @@ test_that("v2 simplifier_depenses : invariant — montant total préservé, par 
   expect_false(any(c("correction_bloque", "correction_paye") %in% names(d)))
 })
 
+test_that("v2 simplifier_depenses : colonnes auxiliaires ae/cp/bf/sr préservées (brutes)", {
+  env <- tbb_v2_charger()
+  # Dépense MAP à engagement négatif (commande N-1 payée en N) avec un
+  # blocage de fond : ae = 20, cp = 50, bf = 30 → engage brut =
+  # 20 - 50 - 30 = -60 ; solde réservations = 15. La simplification
+  # consomme d'abord le blocage (30), puis reporte le solde (-30) sur
+  # les paiements.
+  dep <- tibble::tibble(
+    nature = "Achat", annee = 2026L, id = "map_x", description = "d",
+    reserve = 15, engage = -60, paye = 50, bloque = 30,
+    ae = 20, cp = 50, bf = 30, sr = 15, notes = ""
+  )
+  d <- env$simplifier_depenses(dep)
+  # Les colonnes auxiliaires transitent intactes (aucune correction)…
+  expect_true(all(c("ae", "cp", "bf", "sr") %in% names(d)))
+  expect_equal(d$ae, 20)
+  expect_equal(d$cp, 50)           # CP BRUT — conservé telle quelle
+  expect_equal(d$bf, 30)           # BLOCAGE BRUT — conservé tel quel
+  expect_equal(d$sr, 15)           # RÉSERVATION BRUTE — conservée telle quelle
+  # …tandis que `bloque` (30 → 0, intégralement consommé par la
+  # correction) et `paye` (50 → 20) sont modifiées : c'est tout l'intérêt
+  # de `cp`/`bf` — retrouver les sommes brutes après simplification (la
+  # valeur brute du blocage n'est PAS recalculable depuis les composantes
+  # affichées). `reserve` n'est pas modifiée — `sr` redondante par
+  # sécurité/symétrie (décision du 26/12/2026).
+  expect_equal(d$bloque, 0)
+  expect_equal(d$paye, 20)
+  expect_equal(d$engage, 0)
+  expect_equal(d$reserve, 15)
+  expect_equal(d$sr, d$reserve)
+  # Montant total de la dépense invariant.
+  expect_equal(sum(d$reserve + d$engage + d$paye + d$bloque), 35)
+})
+
 test_that("v2 assembler_depenses : fusion personnel + autres dépenses", {
   env <- tbb_v2_charger()
   dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "Chercheur",
@@ -337,6 +371,36 @@ test_that("v2 assembler_depenses : MAP préfixée map_, SIFAC inchangée", {
   expect_equal(nrow(d), 2)
   expect_true("map_m1" %in% d$id)         # MAP préfixée map_
   expect_true("sifac_x" %in% d$id)        # SIFAC déjà préfixée (inchangée)
+})
+
+test_that("v2 assembler_depenses : colonnes auxiliaires ae/cp/bf/sr (MAP) conservées", {
+  env <- tbb_v2_charger()
+  # Dépenses MAP avec les colonnes auxiliaires fournies par
+  # calcul_depenses_map() (ae/cp/bf/sr — décision du 26/12/2026 ; à ce
+  # stade bf == bloque et sr == reserve, la simplification n'est pas
+  # encore appliquée ; engage = ae - cp - bf = 160 - 50 - 10 = 100).
+  dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "RH",
+                          reserve = 1000, paye = 500, notes = "")
+  dep_map <- tibble::tibble(id = "m1", nature = "Achat", annee = 2026,
+                            description = "MAP", reserve = 25, engage = 100,
+                            paye = 50, bloque = 10, ae = 160, cp = 50, bf = 10,
+                            sr = 25, notes = "")
+  d <- env$assembler_depenses(dep_p, NULL, dep_map, NULL)
+  expect_true(all(c("ae", "cp", "bf", "sr") %in% names(d)))
+  # Ligne MAP : valeurs brutes transitées telles quelles.
+  m <- d |> dplyr::filter(id == "map_m1")
+  expect_equal(m$ae, 160)
+  expect_equal(m$cp, 50)
+  expect_equal(m$bf, 10)
+  expect_equal(m$sr, 25)
+  expect_equal(m$montant, 25 + 100 + 50 + 10)
+  # Ligne RH : colonnes absentes en amont → NA (AE/CP/blocages/réservations
+  # MAP sont une notion propre aux MAP ; ni 0 ni inventé).
+  rh <- d |> dplyr::filter(id == "rh_p1")
+  expect_true(is.na(rh$ae))
+  expect_true(is.na(rh$cp))
+  expect_true(is.na(rh$bf))
+  expect_true(is.na(rh$sr))
 })
 
 test_that("v2 assembler_depenses : sources vides -> NULL", {
@@ -815,7 +879,8 @@ map_synthese <- function() {
     `AE consommés` = c(0, 100, 200, 300, 50),
     `CP consommés` = c(0, 80, 150, 250, 50),
     `Solde réservations` = c(0, 10, 20, 30, 5),
-    `Blocage de fond` = c(0, 0, 0, 0, 0),
+    # la facture porte un blocage non nul — teste la colonne auxiliaire bf
+    `Blocage de fond` = c(0, 0, 0, 10, 0),
     `Dépl. : N° déplacement` = c("-", "D1", "-", "-", "-"),
     `Cde achat : Num pièce` = c("-", "-", "C1", "-", "-"),
     `Fact : Num pièce FI` = c("-", "-", "-", "F1", "-"),
@@ -848,11 +913,14 @@ test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", 
   env <- tbb_v2_charger()
   d <- env$calcul_depenses_map(env$nettoyer_map(map_synthese()))
 
-  # contrat de colonnes (identique aux 4 sources de dépenses)
+  # contrat de colonnes (identique aux 4 sources de dépenses) + QUATRE
+  # colonnes auxiliaires ae/cp/bf/sr (sommes brutes des AE/CP/blocages/
+  # réservations des MAP — conservées en mémoire, jamais affichées ;
+  # décision du 26/12/2026)
   expect_equal(
     names(d),
     c("nature", "annee", "id", "description", "reserve", "engage",
-      "paye", "bloque", "notes")
+      "paye", "bloque", "ae", "cp", "bf", "sr", "notes")
   )
   expect_equal(nrow(d), 4L)                       # une ligne par n° identifié
   expect_true(all(d$annee == 2025L))              # annee en entier
@@ -865,6 +933,31 @@ test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", 
   expect_equal(cmde$engage, round(200 - 150 - 0, 2))  # 50
   autr <- d |> dplyr::filter(id == "autr_Divers_2025")
   expect_equal(autr$engage, round(50 - 50 - 0, 2))    # 0
+
+  # colonnes auxiliaires : ae/cp/bf/sr = sommes BRUTES des AE/CP/
+  # blocages/réservations (à ce stade, avant simplification,
+  # cp == paye, bf == bloque et sr == reserve)
+  expect_equal(d$cp, d$paye)
+  expect_equal(d$bf, d$bloque)
+  expect_equal(d$sr, d$reserve)
+  expect_equal(dplt$ae, 100)
+  expect_equal(dplt$cp, 80)
+  expect_equal(dplt$bf, 0)
+  expect_equal(dplt$sr, 10)
+  expect_equal(cmde$ae, 200)
+  expect_equal(cmde$cp, 150)
+  expect_equal(cmde$bf, 0)
+  expect_equal(cmde$sr, 20)
+  fact <- d |> dplyr::filter(id == "fact_F1")
+  expect_equal(fact$ae, 300)
+  expect_equal(fact$cp, 250)
+  expect_equal(fact$bf, 10)                        # blocage non nul (fixture)
+  expect_equal(fact$engage, round(300 - 250 - 10, 2))   # 40
+  expect_equal(fact$sr, 30)
+  expect_equal(autr$ae, 50)
+  expect_equal(autr$cp, 50)
+  expect_equal(autr$bf, 0)
+  expect_equal(autr$sr, 5)
 
   expect_null(env$calcul_depenses_map(NULL))
 })
@@ -903,7 +996,14 @@ test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
 
   d1 <- suppressWarnings(v1$calcul_depenses_map(m1))
   d2 <- suppressWarnings(env$calcul_depenses_map(m2))
-  expect_true(isTRUE(all.equal(d1, d2)))          # dépenses calculées identiques
+  # Divergence VOLONTAIRE (décision du 26/12/2026) : la v2 conserve quatre
+  # colonnes auxiliaires en plus du contrat commun — ae (somme des AE
+  # consommés), cp (somme des CP consommés, brute), bf (somme des
+  # blocages de fond, brute) et sr (solde réservations, brute) —
+  # conservées en mémoire mais jamais affichées. L'équivalence est
+  # vérifiée sur les colonnes du contrat commun.
+  expect_true(isTRUE(all.equal(d1, d2[, names(d1)])))
+  expect_setequal(setdiff(names(d2), names(d1)), c("ae", "cp", "bf", "sr"))
 })
 
 # --- Chips d'import (E2) : fonctions pures --------------------------

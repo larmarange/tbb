@@ -322,7 +322,15 @@ simplifier_depenses <- function(dep) {
 # Extraire la fusion la rend testable hors session Shiny (les jeux MAP/SIFAC
 # arrivent en E2/E3 ; les sources manquantes sont des tibbles vides).
 # Contrat de colonnes (cohérent sur les 4 sources) : nature, annee, id,
-# description, reserve, engage, paye, bloque, notes.
+# description, reserve, engage, paye, bloque, notes. Les dépenses MAP
+# portent en plus QUATRE colonnes auxiliaires conservées en mémoire mais
+# JAMAIS affichées (exclues de tbl_depenses — cf. cols_tbl_depenses) :
+# ae (AE consommés), cp (CP consommés), bf (blocages de fond) et sr
+# (solde réservations) — sommes BRUTES. `paye` et `bloque` sont modifiées
+# par la simplification ; `cp`, `bf` et `sr` non — `sr` redondante avec
+# `reserve` (jamais modifiée à ce jour) est conservée par sécurité et
+# symétrie (décision du 26/12/2026). NA pour les 3 autres sources
+# (notion propre aux MAP).
 assembler_depenses <- function(dep_p, dep_ad, dep_map, dep_sifac,
                                exclure_nulles = FALSE, simplifier = FALSE) {
   # Personnel (RH) : préfixe rh_, nature « Personnel », engage/bloqué nuls.
@@ -350,7 +358,9 @@ assembler_depenses <- function(dep_p, dep_ad, dep_map, dep_sifac,
       )
   }
 
-  # Dépenses MAP : préfixe map_ (calcul_depenses_map fournit déjà engage).
+  # Dépenses MAP : préfixe map_ (calcul_depenses_map fournit déjà engage
+  # et les auxiliaires ae, cp, bf, sr — ces dernières transitent telles
+  # quelles, cf. contrat).
   if (is.null(dep_map)) {
     dep_map <- tibble::tibble()
   } else {
@@ -1222,6 +1232,17 @@ creer_cellule_description <- function(tbl, colonnes) {
 # (comportement v1 : vent NULL). La configuration et l'affectation des
 # rubriques elles-mêmes arrivent en E4.
 
+# Colonnes de la table de dépenses AFFICHÉE (contrat figé — écran,
+# impression, exports CSV/Excel/ODS). Les colonnes de depenses() hors de
+# ce contrat — les colonnes auxiliaires ae/cp/bf/sr des dépenses MAP
+# (sommes brutes des AE/CP/blocages/réservations, conservées en mémoire
+# mais jamais affichées ni exportées ; décision du 26/12/2026) — sont
+# écartées par select(any_of(...)) dans tbl_depenses().
+cols_tbl_depenses <- c(
+  "Année", "Description", "Total", "Réservé", "Engagé (non payé)", "Payé",
+  "Bloqué", "Nature de la dépense", "Identifiant", "Notes"
+)
+
 tbl_depenses <- function(dep, vent = NULL, config = NULL) {
   if (is.null(dep))
     return(NULL)
@@ -1240,7 +1261,10 @@ tbl_depenses <- function(dep, vent = NULL, config = NULL) {
     )
 
   if (is.null(vent)) {
-    return(tbl |> rename(`Identifiant` = id))
+    # select(any_of(cols_tbl_depenses)) : ordre figé + exclusion des
+    # colonnes auxiliaires (ae/cp/bf/sr des MAP — cf. cols_tbl_depenses).
+    return(tbl |> rename(`Identifiant` = id) |>
+             select(any_of(cols_tbl_depenses)))
   }
 
   tbl |>
@@ -1269,7 +1293,10 @@ tbl_depenses <- function(dep, vent = NULL, config = NULL) {
       ),
       Ventilation = rubrique
     ) |>
-    select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
+    select(-notes_ventilation, -groupe, -rubrique, -id_ventilation) |>
+    # Exclusion des colonnes auxiliaires (ae/cp/bf/sr des MAP) — cf.
+    # cols_tbl_depenses ; « Ventilation » en suffixe (ordre actuel).
+    select(any_of(c(cols_tbl_depenses, "Ventilation")))
 }
 
 # --- Métadonnées : infos générales + répartition (E1.6b) ---------
@@ -1795,14 +1822,36 @@ calcul_depenses_map <- function(map) {
   res <- bind_rows(missions, commandes, factures, non_identifiees) |>
     mutate(
       engage = round(ae - paye - bloque, digits = 2),
-      annee = as.integer(annee)
+      annee = as.integer(annee),
+      # Sommes BRUTES des quatre composantes MAP (non corrigées) —
+      # conservées en mémoire : en aval, simplifier_depenses() modifie
+      # `paye` et `bloque` (report des engagements négatifs) alors que
+      # `cp`, `bf` et `sr` gardent la valeur brute (décision du
+      # 26/12/2026). `reserve` (solde réservations) n'est à ce jour
+      # JAMAIS modifiée par la simplification, mais `sr` est conservée
+      # par sécurité et symétrie — d'autres jeux de données ou évolutions
+      # restent ouverts.
+      cp = paye,
+      bf = bloque,
+      sr = reserve
     )
 
   if (!"notes" %in% colnames(res))
     res$notes <- ""
 
+  # Colonnes du contrat des 4 sources (nature … notes) + QUATRE colonnes
+  # auxiliaires propres aux MAP : ae (AE consommés), cp (CP consommés),
+  # bf (blocages de fond) et sr (solde réservations) — sommes BRUTES.
+  # NON affichées — exclues de tbl_depenses() (cf. cols_tbl_depenses) —
+  # mais conservées en mémoire (depenses()) pour permettre ultérieurement
+  # de retrouver les composantes MAP brutes (ex. « AE restant » =
+  # ae - cp - bf avant simplification ; CP/BF/SR bruts après
+  # simplification — celle-ci CONSOMME les blocages et la valeur brute
+  # n'est pas recalculable depuis les composantes affichées)
+  # (décision du 26/12/2026).
   res |>
-    select(nature, annee, id, description, reserve, engage, paye, bloque, notes)
+    select(nature, annee, id, description, reserve, engage, paye, bloque,
+           ae, cp, bf, sr, notes)
 }
 
 # --- Chips d'import (E2) : gestion d'état pure ----------------------
