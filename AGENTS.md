@@ -301,14 +301,24 @@ consignées dans `PLAN.md`, chantier D).
   utilisateur du 26/12/2026)** : au démarrage, seuls « Synthèse » et
   « Aide » sont accessibles ; les autres entrées dépendent des sources
   chargées (critère « au moins un fichier valide », celui de la
-  checklist « Premiers pas ») — « Vue annuelle » et « Dépenses » :
-  métadonnées OU MAP OU SIFAC ; le menu « Ventilation » (ses trois
-  sous-pages, clé JS commune `ventilation`) : au moins
-  une source chargée (dépenses à affecter, ou fichier de ventilation —
-  la configuration peut se construire dans l'app sans fichier importé,
-  E4). NB : les onglets « Détails MAP » / « Détails SIFAC » ont été
-  **supprimés** (26/12/2026 — absorbés par la modale de détail d'une
-  dépense, S10 ; cf. plus bas). Un menu déroulant dont toutes les
+  checklist « Premiers pas ») — « Vue annuelle » : métadonnées OU MAP
+  OU SIFAC (le prévisionnel des métadonnées suffit — « prévisionnel
+  seul affiché ») ; **« Dépenses » : masquée tant qu'IL N'Y A AUCUNE
+  dépense** (révision du 26/12/2026 — au moins une ligne dans le
+  tableau intermédiaire `tbl_inter()`, toute source ; critère STABLE,
+  avant les options « exclure les dépenses nulles » / « simplification
+  AE » — l'onglet ne disparaît pas au survol d'une option ; la page
+  serait vide, la Synthèse et la Vue annuelle restent) ; le menu
+  « Ventilation » : au moins une source chargée (dépenses à affecter,
+  ou fichier de ventilation — la configuration peut se construire dans
+  l'app sans fichier importé, E4) ; la sous-page « Affectation des
+  dépenses » porte une clé JS DISTINCTE `affectation` : masquée tant
+  qu'aucune rubrique (catégorie de ventilation) n'est définie OU
+  qu'il n'y a aucune dépense (révisions du 26/12/2026 — rien à
+  affecter sans rubriques ni dépenses). NB : les onglets « Détails
+  MAP » / « Détails SIFAC » ont été **supprimés** (26/12/2026 —
+  absorbés par la modale de détail d'une dépense, S10 ; cf. plus
+  bas). Un menu déroulant dont toutes les
   entrées sont masquées est masqué ; si l'onglet actif est masqué,
   retour automatique sur « Synthèse ».
   Calcul en **fonction pure testable** (`nav_dispo_calc`) + reactive
@@ -533,9 +543,13 @@ consignées dans `PLAN.md`, chantier D).
   26/12/2026)** : le menu déroulant « Ventilation » porte « **Rubriques
   (configuration)** », « **Affectation des dépenses** » et
   « **Consommation par rubrique** » (E4.3 ; les trois titres sont dans
-  le JS `CLES`, clé commune `ventilation`). L'état de la ventilation vit
+  le JS `CLES`, clé commune `ventilation` pour « Rubriques » et
+  « Consommation », clé DISTINCTE `affectation` pour « Affectation des
+  dépenses » — masquée sans rubriques ni dépenses, cf. plus bas).
+  L'état de la ventilation vit
   **en mémoire** (`rv_vent` — reactivesValues : configuration BRUTE,
-  affectations, drapeau `saisie_locale`, sélections) — jamais sur le
+  affectations, drapeau `saisie_locale`, fichier en attente de
+  confirmation) — jamais sur le
   disque (règle absolue) ; il est initialisé depuis le fichier importé
   et **ré-initialisé à chaque (ré-)import ou retrait de la puce**, avec
   notification explicite si une saisie en mémoire est écrasée (E4.4 —
@@ -615,24 +629,58 @@ consignées dans `PLAN.md`, chantier D).
   hors frais de gestion, moins la somme des prévisionnels des rubriques
   définies ici ».
   **Page Affectation** : filtres dans un output DÉDIÉ
-  (`filtres_affectation_ui` — exercice / nature / rubrique / recherche,
-  sentinelles non vides) ; **sélection par cases + application par lot**
-  (« Appliquer à la sélection » / « Vider la sélection » — sans
-  sélection, le lot porte sur TOUTES les lignes affichées avec
-  notification explicite ; les notes libres ne sont JAMAIS modifiées par
-  le lot — E4.2) ; **modale individuelle** par dépense (lien « Affecter
-  » — `Shiny.setInputValue` priorité event, PAS de `href` — piège
-  reactR ; rubrique + note libre) ; **bannière des affectations
+  (`filtres_affectation_ui(dep, inter)` — exercice / nature / CFI /
+  eOTP / Source / recherche, sentinelles non vides ; CFI/eOTP restreints
+  par `ids` (`ids_cfi_eotp` sur `tbl_inter()`, même mécanisme que la
+  page Dépenses) ; Source déduite du préfixe d'id (`source_depense`) ;
+  le filtre RUBRIQUE est **supprimé** — l'affectation se fait en place,
+  révision du 26/12/2026) ; **ÉDITION EN PLACE des cellules**
+  (décision utilisateur du 26/12/2026 — remplace la sélection par cases
+  + application par lot (E4.2) ET la modale individuelle « Affecter ») :
+  les cellules « Ventilation » et « Notes » sont cliquables
+  (`creer_cellule_edition_affectation` / `creer_cellule_edition_note` —
+  spans `.cellule-edition` + attributs `data-*` SEULES ; note vide →
+  tiret cadratin « — » mais cellule restant cliquable) ; le clic est
+  géré par **DÉLÉGATION** (listener document sur `.cellule-edition` dans
+  le `<head>`) — PAS d'`onclick` inline : reactR sérialise onclick en
+  onClick React (piège documenté) et la délégation ne dépend pas de la
+  sémantique de `this` ; le clic ouvre un contrôle positionné **JUSTE
+  SOUS la cellule** (select des rubriques / textarea de note ;
+  `.edition-cellule` en absolute `top: 100 %`, le td passe en
+  `position: relative` via `.cellule-edition-ouverte` + z-index — pas
+  de reflow de la table) ; UN seul contrôle ouvert à la fois ; clic en
+  dehors et Échap ferment (Échap sur la note = ANNULER, drapeau
+  `annuler`) ; Entrée (sans Maj) ou perte de focus valide la note (le
+  clic sur une autre cellule enchaîne : blur → validation → ouverture
+  de la nouvelle) ; les valeurs partent par `Shiny.setInputValue`
+  priorité « event » (`input$vent_cellule_affectation` /
+  `input$vent_cellule_note` — listes `{id, valeur|note}`, état clée par
+  id_depense via `affectations_maj`) ; les choix du select (rubriques)
+  voyagent par message personnalisé `vent_rubriques_choix`
+  (`choix_rubriques_vent` — liste de `{v, l}` « [id] rubrique »,
+  stockés dans `window.__ventRubriques` côté client ; même mécanisme que
+  `nav_visibilite` : un premier envoi éventuellement perdu est sans
+  risque — la configuration ne devient non vide qu'après un import,
+  client déjà connecté) ; garde serveur : rubrique inconnue (état
+  périmé entre le rendu et le clic) → notification d'erreur BLOQUANTE,
+  valeur `''` → NA (non ventilée) ; `rv_vent$saisie_locale <- TRUE`,
+  PAS de notification à chaque édition (la table et l'encadré se
+  mettent à jour) ; table SANS colonne de sélection, « Ventilation »
+  PRÉCÈDE « Notes » (`table_affectation` — décision du 26/12/2026) ;
+  **bannière des affectations
   orphelines** (E4.5 — cas A : dépense non retrouvée, cas B : rubrique
   inconnue ; JAMAIS supprimées automatiquement, rejouées quand le
   fichier manquant est chargé ; consultation + « Tout supprimer » avec
   confirmation) ; **encadré de sauvegarde** (`encadre_sauvegarde_ventilation_ui`
   — décision du 26/12/2026, remplace l'ancienne barre d'export : ids
   suffixés `cfg`/`aff`, UNE instance par page avec ses downloadHandlers
-  dédiés `vent_dl_xlsx_*`/`vent_dl_ods_*`) : statut info (« la ventilation
+  dédiés `vent_dl_xlsx_*`/`vent_dl_ods_*`) : affiché **EN DÉBUT
+  D'ONGLET** des deux pages (décision utilisateur du 26/12/2026 —
+  l'info est importante), avant la bannière des orphelines ; statut
+  info (« la ventilation
   vit en MÉMOIRE pour cette session uniquement — exportez le fichier »)
   ou **warning** si une saisie en mémoire existe, avec boutons
-  **XLSX / ODS** (PAS de CSV — contrat deux feuilles ;
+  **XLSX / ODS** (icône `download` — PAS de CSV, contrat deux feuilles ;
   `construire_export_ventilation` — seules les lignes avec affectation OU
   note, orphelines conservées ; `nom_export_ventilation` — nomenclature v1
   `ventilation_budgetaire_<slug>.<ext>`, sans date). **Page
@@ -649,9 +697,11 @@ consignées dans `PLAN.md`, chantier D).
   `vent_sauvegarde_aff`) ; le statut de la puce sidebar ventile le comptage
   fichier + la saisie en mémoire + les orphelines ; l'export PDF reste
   désactivé (E5). Tests : `test-v2-ventilation.R` (fonctions pures,
-  helpers UI, intégration `testServer` — import, rubriques, lot,
-  orphelines, encadré + exports `vent_dl_*_aff`, croix des modales,
-  confirmation d'écrasement, prévisionnel virgule/point, statut sidebar).
+  helpers UI, intégration `testServer` — import, rubriques, édition en
+  place des cellules (rendus `data-*`, observers `vent_cellule_*`,
+  garde rubrique inconnue, filtres Source/CFI), orphelines, encadré +
+  exports `vent_dl_*_aff`, croix des modales, confirmation
+  d'écrasement, prévisionnel virgule/point, statut sidebar).
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC

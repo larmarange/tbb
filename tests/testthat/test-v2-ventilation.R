@@ -284,10 +284,10 @@ test_that("v2 ventilation : rejeu automatique des orphelines (dépense rechargé
 
 # --- Filtrage et table d'affectation -----------------------------
 
-test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles et recherche", {
+test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles, source, ids, recherche", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
-    id_depense = c("d1", "d2", "d3"),
+    id_depense = c("map_d1", "sifac_d2", "rh_d3"),
     annee = c("2019", "2021", "2022"),
     nature = c("F", "I", "F"),
     description = c("Aaa", "Bbb", "Ccc"),
@@ -297,37 +297,53 @@ test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles et recher
     Ventilation = c("R1", "—", "—")
   )
   # aucun filtre / sentinelle « toutes » : table intacte
-  expect_equal(nrow(env$filtrer_lignes_affectation(dep, "", "", "", "")), 3)
+  expect_equal(nrow(env$filtrer_lignes_affectation(dep, "", "", "", NULL, "")),
+               3)
   expect_equal(
     nrow(env$filtrer_lignes_affectation(
-      dep, "__tous__", "__tous__", "__tous__", "")), 3)
-  expect_equal(env$filtrer_lignes_affectation(dep, NULL, NULL, NULL, NULL),
-               dep)
+      dep, "__tous__", "__tous__", "__tous__", NULL, "")), 3)
+  expect_equal(
+    env$filtrer_lignes_affectation(dep, NULL, NULL, NULL, NULL, NULL),
+    dep)
   # année / nature
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "2021", "", "", "")$id_depense, "d2")
+    env$filtrer_lignes_affectation(dep, "2021", "", "", NULL, "")$id_depense,
+    "sifac_d2")
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "", "F", "", "")$id_depense,
-    c("d1", "d3"))
-  # rubrique : identifiant ou « non ventilées »
+    env$filtrer_lignes_affectation(dep, "", "F", "", NULL, "")$id_depense,
+    c("map_d1", "rh_d3"))
+  # source (révision du 26/12/2026 — déduite du préfixe d'id)
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "", "", "1", "")$id_depense, "d1")
+    env$filtrer_lignes_affectation(dep, "", "", "MAP", NULL, "")$id_depense,
+    "map_d1")
   expect_equal(
-    env$filtrer_lignes_affectation(
-      dep, "", "", "__non_ventilees__", "")$id_depense, c("d2", "d3"))
+    env$filtrer_lignes_affectation(dep, "", "", "SIFAC", NULL, "")$id_depense,
+    "sifac_d2")
+  expect_equal(
+    env$filtrer_lignes_affectation(dep, "", "", "Métadonnées", NULL,
+                                   "")$id_depense, "rh_d3")
+  # ids (restriction CFI/eOTP via ids_cfi_eotp — NULL = pas de restriction)
+  expect_equal(
+    env$filtrer_lignes_affectation(dep, "", "", "", "sifac_d2", "")$id_depense,
+    "sifac_d2")
+  expect_equal(
+    env$filtrer_lignes_affectation(dep, "", "", "", character(0), "")$id_depense,
+    character(0))
   # recherche : littérale, insensible à la casse, id + description
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "", "", "", "dakar")$id_depense,
+    env$filtrer_lignes_affectation(dep, "", "", "", NULL, "dakar")$id_depense,
     character(0))
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "", "", "", "AAA")$id_depense, "d1")
+    env$filtrer_lignes_affectation(dep, "", "", "", NULL, "AAA")$id_depense,
+    "map_d1")
   expect_equal(
-    env$filtrer_lignes_affectation(dep, "", "", "", "2")$id_depense, "d2")
+    env$filtrer_lignes_affectation(dep, "", "", "", NULL, "2")$id_depense,
+    "sifac_d2")
   # combinaison + résultat vide
   expect_equal(
-    nrow(env$filtrer_lignes_affectation(dep, "2019", "I", "", "")), 0)
+    nrow(env$filtrer_lignes_affectation(dep, "2019", "I", "", NULL, "")), 0)
   # dep NULL / vide
-  expect_null(env$filtrer_lignes_affectation(NULL, "", "", "", ""))
+  expect_null(env$filtrer_lignes_affectation(NULL, "", "", "", NULL, ""))
 })
 
 test_that("v2 ventilation : table_affectation — colonnes, libellés, cas B", {
@@ -339,9 +355,11 @@ test_that("v2 ventilation : table_affectation — colonnes, libellés, cas B", {
   cfg <- tibble::tibble(id_ventilation = "1", rubrique = "R1",
                         groupe = "g", previsionnel = 100, notes = NA)
   t <- env$table_affectation(dep, aff, cfg)
+  # ordre des colonnes : « Ventilation » PRÉCÈDE « notes » (décision
+  # utilisateur du 26/12/2026)
   expect_equal(names(t), c("id_depense", "annee", "nature", "description",
-                           "montant", "id_ventilation", "notes",
-                           "Ventilation"))
+                           "montant", "id_ventilation", "Ventilation",
+                           "notes"))
   expect_equal(t$Ventilation[1], "R1")
   expect_equal(t$Ventilation[2], "—")        # non ventilée
   expect_equal(t$id_ventilation[2], NA_character_)
@@ -584,37 +602,52 @@ test_that("v2 ventilation : maj_ligne_config — remplacement par indice", {
 test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
-    id_depense = c("d1", "d2"), annee = c(2024, 2025),
+    id_depense = c("map_d1", "rh_d2"), annee = c(2024, 2025),
     nature = c("Fonctionnement", "Personnel"),
     description = c("A", "B"), montant = c(10, 20),
     id_ventilation = c("r1", NA), notes = c(NA, NA),
     Ventilation = c("Rub 1", "—"))
-  cfg <- tibble::tibble(
-    id_ventilation = c("r1", "r2"), rubrique = c("Rub 1", "Rub 2"),
-    groupe = c("g", "g"), previsionnel = c(1, 2), notes = c(NA, NA))
-  h <- paste(as.character(env$filtres_affectation_ui(dep, cfg)),
+  inter <- tibble::tibble(
+    id = c("map_d1", "rh_d2"), annee = c(2024, 2025),
+    nature = c("Fonctionnement", "Personnel"),
+    cfi = c("10", "20"), eotp = c("100", "200"),
+    reserve = c(1, 1), engage = c(1, 1), paye = c(1, 1), bloque = c(0, 0),
+    montant = c(10, 10))
+  h <- paste(as.character(env$filtres_affectation_ui(dep, inter)),
              collapse = " ")
-  # les 4 filtres (ids attendus — output dédié côté serveur)
+  # les 6 filtres (ids attendus — output dédié côté serveur) —
+  # révision du 26/12/2026 : RUBRIQUE retiré (l'affectation se fait en
+  # place), CFI / eOTP / Source ajoutés.
   expect_match(h, "filtre_aff_annee")
   expect_match(h, "filtre_aff_nature")
-  expect_match(h, "filtre_aff_rubrique")
+  expect_match(h, "filtre_aff_cfi")
+  expect_match(h, "filtre_aff_eotp")
+  expect_match(h, "filtre_aff_source")
   expect_match(h, "filtre_aff_recherche")
+  expect_false(grepl("filtre_aff_rubrique", h, fixed = TRUE))
   # sentinelles non vides (piège selectize, AGENTS.md)
   expect_match(h, "__tous__")
-  expect_match(h, "__non_ventilees__")
-  # RÉGRESSION (bug de validation navigateur du 26/12/2026) : les TROIS
-  # selects (exercice, nature, rubrique) doivent contenir l'option
-  # « __tous__ » — sinon un select créé avec selected = "__tous__"
-  # retombe sur la première valeur et filtre silencieusement la table.
-  # (avant correctif : seul le filtre rubrique l'avait → 1 occurrence.)
+  # RÉGRESSION (bug de validation navigateur du 26/12/2026) : les CINQ
+  # selects doivent contenir l'option « __tous__ » — sinon un select
+  # créé avec selected = "__tous__" retombe sur la première valeur et
+  # filtre silencieusement la table.
   n_tous <- lengths(regmatches(h, gregexpr('value="__tous__"', h)))[[1]]
-  expect_equal(n_tous, 3)
-  # rubriques de la configuration dans le filtre rubrique (libellé
-  # « [id] rubrique » — noms_ventilation)
-  expect_match(h, "\\[r2\\] Rub 2")
+  expect_equal(n_tous, 5)
+  # source : choix déduits des préfixes d'id (source_depense)
+  expect_match(h, ">MAP<")
+  expect_match(h, "Métadonnées")
+  # CFI / eOTP : choix déduits du tableau intermédiaire
+  expect_match(h, ">10<")
+  expect_match(h, ">200<")
+  # sans intermédiaire : pas de filtres CFI / eOTP (source conservé)
+  h2 <- paste(as.character(env$filtres_affectation_ui(dep, NULL)),
+              collapse = " ")
+  expect_false(grepl("filtre_aff_cfi", h2, fixed = TRUE))
+  expect_false(grepl("filtre_aff_eotp", h2, fixed = TRUE))
+  expect_match(h2, "filtre_aff_source")
   # dégénéré : pas de dépenses → pas de filtres
-  expect_null(env$filtres_affectation_ui(NULL, cfg))
-  expect_null(env$filtres_affectation_ui(dep[0, ], cfg))
+  expect_null(env$filtres_affectation_ui(NULL, inter))
+  expect_null(env$filtres_affectation_ui(dep[0, ], inter))
 })
 
 test_that("v2 ventilation E4 : table_consommation_ventilation_html", {
@@ -715,7 +748,9 @@ test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modale
   expect_match(h2, "Shiny.setInputValue")
   # TOUTES les modales de la ventilation portent la croix (décision
   # utilisateur du 26/12/2026 — la modale de détail est couverte par
-  # test-v2-pages.R)
+  # test-v2-pages.R). NB : la modale d'affectation individuelle a été
+  # SUPPRIMÉE le 26/12/2026 (édition en place des cellules —
+  # creer_cellule_edition_*) : elle n'est plus dans la liste.
   ligne <- tibble::tibble(id_ventilation = "r1", rubrique = "Rub 1",
                           groupe = "g", previsionnel = 150.5, notes = "n")
   orph <- tibble::tibble(id_depense = "map_x", id_ventilation = "r9",
@@ -724,7 +759,6 @@ test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modale
     env$modale_rubrique_ui(ligne),
     env$modale_confirmation_suppression_rubrique_ui(ligne, n_aff = 2),
     env$modale_confirmation_ecrasement_vent_ui("f.xlsx", n_aff = 3),
-    env$modale_affectation_ui("map_x", "r1", "note", NULL),
     env$modale_orphelines_ui(orph, NULL),
     env$modale_confirmation_orphelines_ui(2)
   )
@@ -792,53 +826,62 @@ test_that("v2 ventilation E4 : champ_previsionnel — texte, unité €, inputmo
   expect_match(hm, "POINT ou une VIRGULE")
 })
 
-test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", {
+test_that("v2 ventilation E4 : cellules éditables en place — renderers et choix (26/12/2026)", {
   env <- tbb_v2_charger()
+  # choix_rubriques_vent : liste {v, l} pour le select client — libellé
+  # « [id] rubrique » (noms_ventilation) ; NULL / 0 ligne -> liste vide
   cfg <- tibble::tibble(
     id_ventilation = c("r1", "r2"), rubrique = c("Rub 1", "Rub 2"),
     groupe = c("g", "g"), previsionnel = c(1, 2), notes = c(NA, NA))
-  # affectation courante existante : libellé dans les choix + note reprise
-  h <- paste(as.character(env$modale_affectation_ui(
-    "d1", iv_actuelle = "r2", note_actuelle = "note X", config = cfg)),
-    collapse = " ")
-  expect_match(h, "d1")
-  expect_match(h, "vent_aff_rubrique")
-  expect_match(h, "vent_aff_note")
-  expect_match(h, "\\[r2\\] Rub 2")
-  expect_match(h, "note X")
-  # RUBRIQUE INCONNUE (orpheline cas B) : option dédiée, rien n'est perdu
-  h2 <- paste(as.character(env$modale_affectation_ui(
-    "d2", iv_actuelle = "rx", config = cfg)), collapse = " ")
-  expect_match(h2, "rubrique inconnue")
-  # sans configuration : seule la sentinelle « non ventilée »
-  h3 <- paste(as.character(env$modale_affectation_ui("d3", config = NULL)),
-              collapse = " ")
-  expect_match(h3, "__non_ventilees__")
+  ch <- env$choix_rubriques_vent(cfg)
+  expect_length(ch, 2)
+  expect_equal(ch[[1]]$v, "r1")
+  expect_equal(ch[[1]]$l, "[r1] Rub 1")
+  expect_equal(ch[[2]]$l, "[r2] Rub 2")
+  expect_equal(env$choix_rubriques_vent(NULL), list())
+  expect_equal(env$choix_rubriques_vent(cfg[0, ]), list())
 
-  # --- Régression (bug navigateur du 26/12/2026) : le garde-fou
-  # « rubrique inconnue » testait les LIBELLÉS (names) au lieu des
-  # VALEURS — une affectation VALIDE produisait une option en DOUBLE
-  # `selected` ; dans un select simple, le navigateur ne conserve la
-  # selectedness que sur la DERNIÈRE option en doublon, et selectize
-  # lisait `.selected` = FALSE sur la première → select initialisé
-  # SANS valeur. Assertions : une seule option par valeur, jamais de
-  # doublon « (rubrique inconnue) » pour une affectation valide.
-  nb_options <- function(h, valeur) {
-    length(regmatches(h, gregexpr(paste0('value="', valeur, '"'), h))[[1]])
-  }
-  # affectation valide → aucune option « (rubrique inconnue) », une seule
-  # option `selected` (sinon le navigateur désélectionne la première)
-  expect_equal(nb_options(h, "r2"), 1)
-  expect_false(grepl("rubrique inconnue", h, fixed = TRUE))
-  expect_equal(length(regmatches(h, gregexpr("selected", h))[[1]]), 1)
-  # non ventilée (iv NULL) → sentinelle sélectionnée, pas de doublon
-  expect_equal(nb_options(h3, "__non_ventilees__"), 1)
-  expect_false(grepl("rubrique inconnue", h3, fixed = TRUE))
-  # rubrique vraiment inconnue → l'option dédiée EST attendue (une seule)
-  expect_equal(nb_options(h2, "rx"), 1)
-  expect_equal(length(regmatches(h2, gregexpr("rubrique inconnue", h2))[[1]]), 1)
-  # select natif (pas de selectize — aucun script de config `data-for`)
-  expect_false(grepl('data-for="vent_aff_rubrique"', h, fixed = TRUE))
+  # Table d'affichage (colonnes renommées comme côté serveur)
+  aff <- tibble::tibble(
+    Identifiant = c("map_d1", "rh_d2"), annee = c(2024, 2025),
+    Nature = c("F", "I"), Description = c("A", "B"), Montant = c(10, 20),
+    id_ventilation = c("r1", NA), Ventilation = c("Rub 1", "—"),
+    Notes = c("note X", NA))
+
+  # Cellule « Ventilation » : span cliquable (classes + data-*) — PAS
+  # d'onclick inline (le clic est géré PAR DÉLÉGATION par le script
+  # délégué du <head> : classes cellule-edition / cellule-edition-vent)
+  fv <- env$creer_cellule_edition_affectation(aff, "Identifiant")
+  hv <- paste(as.character(fv("Rub 1", 1)), collapse = " ")
+  expect_match(hv, "cellule-edition cellule-edition-vent")
+  expect_match(hv, 'data-id="map_d1"')
+  expect_match(hv, 'data-valeur="r1"')
+  expect_match(hv, "Rub 1")
+  expect_false(grepl("onclick", hv, fixed = TRUE))
+  expect_false(grepl("href", hv, fixed = TRUE))
+  # non ventilée : data-valeur vide (chaîne) — le select client propose
+  # « — Non ventilée — » (valeur '')
+  hv2 <- paste(as.character(fv("—", 2)), collapse = " ")
+  expect_match(hv2, 'data-valeur=""')
+  # id NA (défensif) : valeur brute, pas de span
+  aff_na <- aff
+  aff_na$Identifiant[2] <- NA_character_
+  fv_na <- env$creer_cellule_edition_affectation(aff_na, "Identifiant")
+  expect_equal(as.character(fv_na("—", 2)), "—")
+
+  # Cellule « Note » : note vide -> TIRET CADRATIN, cellule restant
+  # cliquable (data-note vide) ; note présente -> texte + data-note
+  fn <- env$creer_cellule_edition_note(aff, "Identifiant", "Notes")
+  hn <- paste(as.character(fn("note X", 1)), collapse = " ")
+  expect_match(hn, "cellule-edition cellule-edition-note")
+  expect_match(hn, 'data-id="map_d1"')
+  expect_match(hn, 'data-note="note X"')
+  expect_match(hn, ">note X<")
+  expect_false(grepl("onclick", hn, fixed = TRUE))
+  hn2 <- paste(as.character(fn("—", 2)), collapse = " ")
+  expect_match(hn2, ">—<")                # tiret cadratin si vide
+  expect_match(hn2, 'data-note=""')
+  expect_match(hn2, 'data-id="rh_d2"')
 })
 
 test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)", {
@@ -881,24 +924,6 @@ test_that("v2 ventilation E4 : alerte_orphelines_ui — compte et boutons", {
   h1 <- paste(as.character(env$alerte_orphelines_ui(orph[1, ])),
               collapse = " ")
   expect_match(h1, "1 affectation orpheline")
-})
-
-test_that("v2 ventilation E4 : creer_cellule_lien_affectation — onclick, pas de href", {
-  env <- tbb_v2_charger()
-  tbl <- tibble::tibble(id_depense = c("d1", NA),
-                        Identifiant = c("d1", NA))
-  f <- env$creer_cellule_lien_affectation(tbl, "Identifiant")
-  expect_true(is.function(f))
-  # id présent : lien avec setInputValue('affectation_clic', …) — PAS de
-  # href (piège reactR/React, cf. app_dev.R)
-  h <- paste(as.character(f("", 1)), collapse = " ")
-  expect_match(h, "affectation_clic")
-  expect_match(h, "d1")
-  expect_match(h, "Affecter")
-  expect_false(grepl("href", h, fixed = TRUE))
-  # id NA : valeur brute (pas de lien)
-  h2 <- paste(as.character(f("", 2)), collapse = " ")
-  expect_false(grepl("affectation_clic", h2, fixed = TRUE))
 })
 
 test_that("v2 ventilation E4 : creer_cellule_actions_config — boutons par ligne", {
@@ -945,15 +970,19 @@ test_that("v2 ventilation E4 : pages — outputs attendus", {
   p2 <- paste(as.character(env$page_vent_affectation()), collapse = " ")
   expect_match(p2, "vent_affectation_filtres")
   expect_match(p2, "vent_affectation_table")
-  expect_match(p2, "vent_lot_rubrique")
-  expect_match(p2, "vent_lot_appliquer")
-  expect_match(p2, "vent_lot_vidier")
-  expect_match(p2, "vent_lot_compteur")
+  # révision du 26/12/2026 : l'affectation PAR LOT (sélection par cases
+  # + « Appliquer/Vider la sélection ») est supprimée — remplacée par
+  # l'édition en place des cellules (script délégué du <head>)
+  expect_false(grepl("vent_lot_rubrique", p2, fixed = TRUE))
+  expect_false(grepl("vent_lot_appliquer", p2, fixed = TRUE))
+  expect_false(grepl("vent_lot_vidier", p2, fixed = TRUE))
+  expect_false(grepl("vent_lot_compteur", p2, fixed = TRUE))
   expect_match(p2, "vent_orphelines_alerte")
   # révision du 26/12/2026 : l'info « budget non ventilé » +
   # sur-ventilation est DE RETOUR sur la page « Rubriques (configuration) »
   # (output$vent_aff_budget_alerte supprimé) ; en revanche l'encadré de
-  # sauvegarde est aussi sur cette page (ids suffixés « aff »).
+  # sauvegarde est aussi sur cette page (ids suffixés « aff »), EN DÉBUT
+  # D'ONGLET (décision utilisateur du 26/12/2026).
   expect_false(grepl("vent_aff_budget_alerte", p2, fixed = TRUE))
   expect_match(p2, "vent_sauvegarde_aff")
 
@@ -1345,7 +1374,7 @@ test_that("v2 serveur E4 : modification PAR LIGNE ouvre l'édition (26/12/2026)"
   })
 })
 
-test_that("v2 serveur E4 : application par lot (sélection, puis tout-affiché)", {
+test_that("v2 serveur E4 : édition en place des cellules (ventilation + note)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1361,41 +1390,77 @@ test_that("v2 serveur E4 : application par lot (sélection, puis tout-affiché)"
       ventilation_ajouter = fil_vent_princesse())
     session$flushReact()
 
-    # table d'affectation : les dépenses MAP sont listées
+    # table d'affectation : les dépenses MAP sont listées ; filtres
+    # révisés du 26/12/2026 (CFI / eOTP / Source — plus de rubrique)
     ids <- tbl_aff_filtree()$id_depense
     expect_gt(length(ids), 2)
-    expect_match(lit_output_vent(output, "vent_affectation_filtres"),
-                 "filtre_aff_annee")
-    # select du lot : rubriques de la configuration (output _output —
-    # le selectInput interne porte l'id « vent_lot_rubrique », input$)
-    expect_match(lit_output_vent(output, "vent_lot_rubrique_output"),
-                 "stages")
+    filtres <- lit_output_vent(output, "vent_affectation_filtres")
+    expect_match(filtres, "filtre_aff_annee")
+    expect_match(filtres, "filtre_aff_cfi")
+    expect_match(filtres, "filtre_aff_source")
+    expect_false(grepl("filtre_aff_rubrique", filtres, fixed = TRUE))
 
-    # AVEC sélection : les 2 premières lignes affectées à « stages »
-    session$setInputs(`vent_affectation_table__reactable__selected` = c(1, 2))
+    # filtre SOURCE : uniquement les MAP (préfixe d'id)
+    session$setInputs(filtre_aff_source = "MAP")
     session$flushReact()
-    session$setInputs(vent_lot_rubrique = "stages", vent_lot_appliquer = 1)
+    expect_true(all(grepl("^map_", tbl_aff_filtree()$id_depense)))
+    session$setInputs(filtre_aff_source = "__tous__")
+    session$flushReact()
+
+    # filtre CFI : restriction par ids (ids_cfi_eotp — table
+    # intermédiaire) ; seules les dépenses ayant un compte avec ce CFI
+    cfi_1 <- unique(tbl_inter()$cfi)[1]
+    session$setInputs(filtre_aff_cfi = cfi_1)
+    session$flushReact()
+    t1 <- tbl_aff_filtree()
+    expect_gt(nrow(t1), 0)
+    expect_true(all(t1$id_depense %in%
+                      tbl_inter()$id[tbl_inter()$cfi == cfi_1]))
+    session$setInputs(filtre_aff_cfi = "__tous__")
+    session$flushReact()
+
+    # cellule « Ventilation » : le select client envoie {id, valeur} —
+    # la rubrique est enregistrée (même socle que l'ancienne modale :
+    # affectations_maj, état clée par id_depense)
+    session$setInputs(vent_cellule_affectation =
+                        list(id = ids[1], valeur = "stages"))
     session$flushReact()
     aff <- rv_vent$affectations
     expect_equal(aff$id_ventilation[match(ids[1], aff$id_depense)], "stages")
-    expect_equal(aff$id_ventilation[match(ids[2], aff$id_depense)], "stages")
     expect_true(rv_vent$saisie_locale)
 
-    # SANS sélection : TOUTES les lignes affichées (décision E4.2)
-    session$setInputs(`vent_affectation_table__reactable__selected` = list())
-    session$flushReact()
-    session$setInputs(vent_lot_rubrique = "publis", vent_lot_appliquer = 2)
-    session$flushReact()
-    aff <- rv_vent$affectations
-    expect_true(all(aff$id_ventilation[match(ids, aff$id_depense)] == "publis"))
-
-    # « Vider la sélection » : retire l'affectation (notes conservées)
-    session$setInputs(`vent_affectation_table__reactable__selected` = c(1))
-    session$flushReact()
-    session$setInputs(vent_lot_vidier = 1)
+    # « — Non ventilée » (valeur '') retire l'affectation
+    session$setInputs(vent_cellule_affectation =
+                        list(id = ids[1], valeur = ""))
     session$flushReact()
     aff <- rv_vent$affectations
     expect_true(is.na(aff$id_ventilation[match(ids[1], aff$id_depense)]))
+
+    # cellule « Note » : le textarea client envoie {id, note} — la note
+    # libre est enregistrée (les affectations de rubrique ne la
+    # touchent jamais, et réciproquement)
+    session$setInputs(vent_cellule_note =
+                        list(id = ids[2], note = "note en place"))
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_equal(aff$notes[match(ids[2], aff$id_depense)], "note en place")
+
+    # note vidée -> NA
+    session$setInputs(vent_cellule_note = list(id = ids[2], note = ""))
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_true(is.na(aff$notes[match(ids[2], aff$id_depense)]))
+
+    # rubrique INCONNUE (état périmé entre le rendu et le clic) : garde
+    # — l'état n'est PAS modifié
+    avant <- rv_vent$affectations$id_ventilation[
+      match(ids[3], rv_vent$affectations$id_depense)]
+    session$setInputs(vent_cellule_affectation =
+                        list(id = ids[3], valeur = "rubrique_supprimee"))
+    session$flushReact()
+    apres <- rv_vent$affectations$id_ventilation[
+      match(ids[3], rv_vent$affectations$id_depense)]
+    expect_identical(avant, apres)
   })
 })
 
@@ -1447,7 +1512,7 @@ test_that("v2 serveur E4 : orphelines — bannière puis « Tout supprimer »", 
   })
 })
 
-test_that("v2 serveur E4 : affectation individuelle (modale) et consommation", {
+test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1463,22 +1528,20 @@ test_that("v2 serveur E4 : affectation individuelle (modale) et consommation", {
       ventilation_ajouter = fil_vent_princesse())
     session$flushReact()
 
-    # --- affectation individuelle : clic « Affecter » → modale → enregistrer
+    # --- affectation en place : cellule « Ventilation » → rubrique +
+    # note libre (l'ancienne modale individuelle a été supprimée le
+    # 26/12/2026 — cf. test « édition en place des cellules »)
     id_cible <- tbl_aff_filtree()$id_depense[1]
-    session$setInputs(affectation_clic = id_cible)
-    session$flushReact()
-    expect_equal(vent_aff_modale$id, id_cible)
-    session$setInputs(
-      vent_aff_rubrique = "conf",
-      vent_aff_note = "note individuelle",
-      vent_aff_sauver = 1)
+    session$setInputs(vent_cellule_affectation =
+                        list(id = id_cible, valeur = "conf"))
+    session$setInputs(vent_cellule_note =
+                        list(id = id_cible, note = "note individuelle"))
     session$flushReact()
     aff <- rv_vent$affectations
     expect_equal(aff$id_ventilation[match(id_cible, aff$id_depense)], "conf")
     expect_equal(aff$notes[match(id_cible, aff$id_depense)],
                  "note individuelle")
     expect_true(rv_vent$saisie_locale)
-    expect_null(vent_aff_modale$id)
 
     # --- consommation par rubrique : agrégat + table HTML + zone graphe
     conso <- conso_vent()

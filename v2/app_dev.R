@@ -985,8 +985,11 @@ style_rouge_negatif <- function(gris_si_nul = FALSE) {
 #                      ré-initialisée par reactable quand les données
 #                      changent (>= 0.3.0) et peut être effacée de gré à
 #                      gré par updateReactable(outputId, selected =
-#                      integer(0)) — mécanisme de la sélection contrôlée
-#                      (ventilation E4 : affectation par lot).
+#                      integer(0)). PARAMÈTRE JAMAIS UTILISÉ À JOUR :
+#                      l'affectation par lot de la ventilation (unique
+#                      usager de la sélection contrôlée) a été supprimée
+#                      le 26/12/2026 — remplacée par l'édition en place
+#                      des cellules (cf. creer_cellule_edition_*).
 reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
                           colonnes_largeur = NULL,
                           pagination = TRUE, searchable = TRUE,
@@ -1334,29 +1337,73 @@ creer_cellule_lien_description <- function(tbl) {
   }
 }
 
-# Renderer de cellule « lien » pour la colonne Action de la page
-# d'affectation des dépenses (E4.2) : même mécanisme que
-# creer_cellule_lien_description (Shiny.setInputValue priorité « event »,
-# PAS de href — piège reactR/React documenté plus haut), mais l'input est
-# `affectation_clic` (l'IDENTIFIANT de la dépense cliquée) et le libellé
-# « Affecter » ouvre la modale individuelle d'affectation (rubrique +
-# note libre). `tbl` capturé en ARGUMENT (capture fixe) ; `colonne_id` :
-# nom de la colonne d'identifiant dans `tbl` (« id_depense » sur la
-# table brute, « Identifiant » sur la table d'affichage renommée).
-creer_cellule_lien_affectation <- function(tbl, colonne_id = "id_depense") {
+# Renderers de cellules « ÉDITABLES EN PLACE » pour la table
+# d'affectation (décision utilisateur du 26/12/2026 — remplacent la
+# modale individuelle « Affecter » et la sélection par lot) : la
+# cellule affiche la valeur courante (« — » si vide pour la note) et,
+# au clic, le script délégué du <head> ouvre un contrôle positionné
+# JUSTE SOUS la cellule (select des rubriques / textarea de note) ;
+# le contrôle envoie la valeur à Shiny (Shiny.setInputValue,
+# priorité « event ») avec l'IDENTIFIANT de la dépense (l'état des
+# affectations est clé par id_depense).
+# LE CLIC EST GÉRÉ PAR DÉLÉGATION (listener document sur
+# .cellule-edition dans le <head>) — PAS d'onclick inline : reactR
+# sérialise onclick en onClick React (piège reactR documenté plus
+# haut) et la délégation est plus robuste (aucune dépendance à la
+# sémantique de `this` dans le handler). La cellule ne porte que des
+# attributs data-* (id + valeur courante) ; les choix du select
+# (rubriques) voyagent par message personnalisé « vent_rubriques_choix »
+# (cf. choix_rubriques_vent + serveur) — toujours synchronisés avec la
+# configuration (l'état ne devient non vide qu'APRÈS un import, client
+# déjà connecté). `tbl` capturé en ARGUMENT (capture fixe — piège de
+# closure) ; `colonne_id` / `colonne_note` : noms des colonnes dans
+# `tbl` (« Identifiant » / « Notes » sur la table d'affichage renommée,
+# « id_depense » / « notes » sur la table brute).
+creer_cellule_edition_affectation <- function(tbl,
+                                              colonne_id = "id_depense") {
   force(tbl)
   function(valeur, index) {
     id <- tbl[[colonne_id]][index]
     if (is.na(id))
       return(as.character(valeur %||% ""))
-    onclick <- paste0(
-      "Shiny.setInputValue('affectation_clic', ",
-      jsonlite::toJSON(as.character(id), auto_unbox = TRUE),
-      ", {priority: 'event'})"
-    )
-    tags$a(class = "description-lien", onclick = onclick,
-           icon("arrow-right-arrow-left"), " Affecter")
+    iv <- tbl$id_ventilation[index]
+    iv <- if (is.na(iv)) "" else as.character(iv)
+    tags$span(class = "cellule-edition cellule-edition-vent",
+              `data-id` = as.character(id),
+              `data-valeur` = iv,
+              as.character(valeur %||% ""))
   }
+}
+
+creer_cellule_edition_note <- function(tbl,
+                                       colonne_id = "id_depense",
+                                       colonne_note = "notes") {
+  force(tbl)
+  function(valeur, index) {
+    id <- tbl[[colonne_id]][index]
+    note <- tbl[[colonne_note]][index]
+    note <- if (is.na(note)) "" else as.character(note)
+    # Note vide → tiret cadratin (décision utilisateur du 26/12/2026) ;
+    # la cellule reste cliquable (saisie d'une note).
+    tags$span(class = "cellule-edition cellule-edition-note",
+              `data-id` = as.character(id),
+              `data-note` = note,
+              if (!nzchar(note)) "—" else note)
+  }
+}
+
+# Choix du select « Ventilation » de l'édition en place : liste de
+# list(v = id, l = libellé « [id] rubrique » — noms_ventilation) pour
+# la configuration NORMALISÉE. Sérialisée en JSON par Shiny (message
+# personnalisé « vent_rubriques_choix », lu par le script délégué du
+# <head>). Fonction PURE (testable).
+choix_rubriques_vent <- function(cfg) {
+  if (is.null(cfg) || !nrow(cfg))
+    return(list())
+  lapply(seq_len(nrow(cfg)), function(i)
+    list(v = as.character(cfg$id_ventilation[i]),
+         l = as.character(noms_ventilation(cfg$id_ventilation[i],
+                                           cfg$rubrique[i]))))
 }
 
 # Renderer de cellule « actions » pour la colonne Action de la table des
@@ -3619,11 +3666,14 @@ compter_affectations_eccrasees <- function(ancienne, nouvelle) {
   as.integer(sum(cles_anc != cles_nouv))
 }
 
-# Mise à jour de l'état (affectation par lot ou modale individuelle) :
-#   - `ids` : identifiants des dépenses concernées ;
+# Mise à jour de l'état (édition en place des cellules « Ventilation » /
+# « Note » de la page d'affectation — décision du 26/12/2026 ; l'affectation
+# par lot — unique usager multi-ids — a été supprimée le même jour) :
+#   - `ids` : identifiants des dépenses concernées (un seul dans
+#     l'édition en place ; la fonction conserve la signature multi-ids) ;
 #   - `id_ventilation` : nouvelle valeur (NA = non ventilée) ; NULL pour
-#     NE PAS toucher la colonne — l'affectation par lot ne modifie pas
-#     les notes libres (comme la v1) ;
+#     NE PAS toucher la colonne — une affectation de rubrique ne modifie
+#     jamais les notes libres (comme la v1) ;
 #   - `notes` : nouvelle valeur ; NULL pour ne pas toucher.
 # Les ids absents de l'état sont AJOUTÉS (lignes neuves) ; les ids
 # vides/NA sont ignorés.
@@ -3667,14 +3717,18 @@ noms_ventilation <- function(id_ventilation, rubrique) {
   res
 }
 
-# Filtrage des lignes de la page d'affectation — port de
-# filtrer_lignes_ventilation (C1/D7 v1, déjà testée dans
-# test-ventilation.R), adapté à l'état v2 : le filtre rubrique porte
-# sur l'IDENTIFIANT de rubrique (plus besoin d'extraire un id d'un
-# libellé). Sentinelles non vides (piège selectize, AGENTS.md) :
-# « __tous__ » / « __non_ventilees__ » ; NULL / "" = pas de filtre. La
-# recherche est littérale et insensible à la casse (id + description).
-filtrer_lignes_affectation <- function(dep, annee, nature, rubrique,
+# Filtrage des lignes de la page d'affectation — adapté de
+# filtrer_lignes_ventilation (C1/D7 v1) à l'état v2. Révision du
+# 26/12/2026 : le filtre RUBRIQUE est supprimé (l'affectation se fait
+# en place, cellule par cellule — plus besoin de filtrer par rubrique)
+# et trois filtres sont AJOUTÉS : source (MAP / SIFAC / Métadonnées —
+# source_depense déduit du préfixe d'id), CFI et eOTP (restriction par
+# `ids` — identifiants des dépenses ayant au moins un compte avec le
+# CFI / eOTP donné, via ids_cfi_eotp sur le tableau intermédiaire).
+# Sentinelles non vides (piège selectize, AGENTS.md) : « __tous__ » ;
+# NULL / "" = pas de filtre. La recherche est littérale et insensible
+# à la casse (id + description).
+filtrer_lignes_affectation <- function(dep, annee, nature, source, ids,
                                        recherche) {
   if (is.null(dep) || !nrow(dep))
     return(dep)
@@ -3683,14 +3737,12 @@ filtrer_lignes_affectation <- function(dep, annee, nature, rubrique,
     res <- res[as.character(res$annee) == annee, , drop = FALSE]
   if (!is.null(nature) && nzchar(nature) && nature != "__tous__")
     res <- res[!is.na(res$nature) & res$nature == nature, , drop = FALSE]
-  if (!is.null(rubrique) && nzchar(rubrique) && rubrique != "__tous__") {
-    iv <- trimws(as.character(res$id_ventilation))
-    iv <- if_else(is.na(iv) | !nzchar(iv), NA_character_, iv)
-    if (rubrique == "__non_ventilees__")
-      res <- res[is.na(iv), , drop = FALSE]
-    else
-      res <- res[!is.na(iv) & iv == rubrique, , drop = FALSE]
-  }
+  if (!is.null(source) && nzchar(source) && source != "__tous__" &&
+      nrow(res))
+    res <- res[vapply(res$id_depense, source_depense, character(1)) == source,
+               , drop = FALSE]
+  if (!is.null(ids))
+    res <- res[res$id_depense %in% ids, , drop = FALSE]
   if (!is.null(recherche) && nzchar(recherche)) {
     texte <- tolower(paste(res$id_depense, res$description, sep = " "))
     res <- res[grepl(tolower(recherche), texte, fixed = TRUE), ,
@@ -3702,8 +3754,10 @@ filtrer_lignes_affectation <- function(dep, annee, nature, rubrique,
 # Table de la page d'affectation : dépenses + état courant (affectation
 # + note libre) + libellé de rubrique. `dep` = depenses(). Colonnes :
 # id_depense, annee, nature, description, montant, id_ventilation
-# (MASQUÉE — filtrage), notes, Ventilation (affichage : « — » si non
-# ventilée, « ⚠ [id] (inconnue) » si la rubrique n'existe plus).
+# (MASQUÉE — édition en place), Ventilation (affichage : « — » si non
+# ventilée, « ⚠ [id] (inconnue) » si la rubrique n'existe plus), notes
+# (la colonne « Ventilation » PRÉCÈDE la colonne « notes » — décision
+# utilisateur du 26/12/2026).
 table_affectation <- function(dep, affectations, config) {
   if (is.null(dep))
     return(NULL)
@@ -3739,7 +3793,7 @@ table_affectation <- function(dep, affectations, config) {
       )
     ) |>
     select(id_depense, annee, nature, description, montant,
-           id_ventilation, notes, Ventilation)
+           id_ventilation, Ventilation, notes)
 }
 
 # --- Consommation par rubrique (ports v1, fonctions pures) -----
@@ -4008,18 +4062,23 @@ nom_export_ventilation <- function(projet, extension) {
 
 # --- Ventilation (E4) : auxiliaires UI ---------------------------
 # Fonctions PURES (testables hors session) : ligne de filtres, table
-# HTML de consommation, modales (formulaire rubrique, affectation
-# individuelle, orphelines, confirmation) et bannière d'alerte des
-# orphelines. Les constructeurs de pages (page_vent_*) vivent dans la
-# zone UI ; les observateurs côté serveur.
+# HTML de consommation, modales (formulaire rubrique, orphelines,
+# confirmation) et bannière d'alerte des orphelines. Les constructeurs
+# de pages (page_vent_*) vivent dans la zone UI ; les observateurs
+# côté serveur. L'affectation DES dépenses se fait en place (cellules
+# éditables — décision du 26/12/2026) : plus de modale d'affectation
+# individuelle.
 
-# Ligne de filtres de la page d'affectation (exercice, nature, rubrique,
-# recherche) — MÊME motif compact que filtres_depenses_ui : RENDU dans
-# un output DÉDIÉ (jamais remonté au changement des valeurs de filtres —
-# piège AGENTS.md). Les choix ne dépendent que des DONNÉES (table
-# d'affectation complète) et de la CONFIGURATION (toutes les rubriques —
-# choix stables). Sentinelles non vides (piège selectize).
-filtres_affectation_ui <- function(dep, config) {
+# Filtres de la page « Affectation des dépenses » — révision du
+# 26/12/2026 : le filtre RUBRIQUE est supprimé (l'affectation se fait
+# en place, cellule par cellule) et trois filtres sont ajoutés — CFI
+# et eOTP (choix déduits du tableau intermédiaire `inter`, même
+# mécanisme que filtres_depenses_ui) et SOURCE (MAP / SIFAC /
+# Métadonnées — source_depense déduit du préfixe d'id). `dep` : table
+# d'affectation COMPLÈTE (colonnes id_depense / annee / nature /
+# description) ; `inter` : tableau intermédiaire (tbl_inter() — choix
+# CFI / eOTP ; NULL = pas de ces filtres).
+filtres_affectation_ui <- function(dep, inter = NULL) {
   if (is.null(dep) || !nrow(dep))
     return(NULL)
   sel <- function(id, libelle, choix) {
@@ -4027,8 +4086,7 @@ filtres_affectation_ui <- function(dep, config) {
     # avec selected = "__tous__" retombe sur la PREMIÈRE valeur (l'exercice
     # ou la nature les plus anciens) et filtre SILENCIEUSEMENT la table —
     # bug constaté en validation navigateur du 26/12/2026. Même garde-fou
-    # que filtres_depenses_ui (page Dépenses). Le filtre Rubrique reçoit
-    # déjà « __tous__ » en tête (choix_rub) : le garde est alors sans effet.
+    # que filtres_depenses_ui (page Dépenses).
     # Tester la VALEUR, pas names() (les LIBELLÉS — « Toutes », « Rub 1 »…) :
     # sinon l'option existante n'est pas détectée et le garde AJOUTE un
     # doublon (bug corrigé le 26/12/2026 — même correction que
@@ -4047,27 +4105,26 @@ filtres_affectation_ui <- function(dep, config) {
     v <- sort(unique(as.character(v)))
     setNames(v, v)
   }
-  cfg <- normaliser_config_ventilation(config)
-  choix_rub <- c(
-    setNames("__tous__", "Toutes"),
-    if (nrow(cfg))
-      setNames(cfg$id_ventilation,
-               noms_ventilation(cfg$id_ventilation, cfg$rubrique))
-    else character(0),
-    setNames("__non_ventilees__", "(non ventilées)")
-  )
-  tags$div(
-    class = "filtres-depenses",
+  items <- list(
     sel("filtre_aff_annee", "Exercice", vals(dep$annee)),
-    sel("filtre_aff_nature", "Nature", vals(dep$nature)),
-    sel("filtre_aff_rubrique", "Rubrique", choix_rub),
-    tags$div(
-      class = "filtre-item",
-      tags$span(class = "filtre-label", "Recherche"),
-      textInput("filtre_aff_recherche", NULL, value = "",
-                placeholder = "id ou description…", width = "220px")
-    )
+    sel("filtre_aff_nature", "Nature", vals(dep$nature))
   )
+  if (!is.null(inter) && nrow(inter)) {
+    items[[length(items) + 1]] <-
+      sel("filtre_aff_cfi", "CFI", vals(inter$cfi))
+    items[[length(items) + 1]] <-
+      sel("filtre_aff_eotp", "eOTP", vals(inter$eotp))
+  }
+  items[[length(items) + 1]] <- sel(
+    "filtre_aff_source", "Source",
+    vals(vapply(dep$id_depense, source_depense, character(1))))
+  items[[length(items) + 1]] <- tags$div(
+    class = "filtre-item",
+    tags$span(class = "filtre-label", "Recherche"),
+    textInput("filtre_aff_recherche", NULL, value = "",
+              placeholder = "id ou description…", width = "220px")
+  )
+  tags$div(class = "filtres-depenses", items)
 }
 
 # Encadré de RAPPEL DE SAUVEGARDE de la ventilation (décision
@@ -4101,10 +4158,14 @@ encadre_sauvegarde_ventilation_ui <- function(suffixe, locale = FALSE) {
     ),
     tags$div(
       class = "depenses-actions",
+      # Icône « téléchargement » sur les deux boutons (décision
+      # utilisateur du 26/12/2026). NB : l'icône « file-spreadsheet »
+      # n'existe PAS dans FontAwesome (avertissement au démarrage) —
+      # « download » existe et exprime l'action.
       downloadButton(paste0("vent_dl_xlsx_", suffixe), "XLSX",
-                     icon = icon("file-excel"), class = "btn-sm btn-primary"),
+                     icon = icon("download"), class = "btn-sm btn-primary"),
       downloadButton(paste0("vent_dl_ods_", suffixe), "ODS",
-                     icon = icon("file-spreadsheet"),
+                     icon = icon("download"),
                      class = "btn-sm btn-primary")
     )
   )
@@ -4431,57 +4492,13 @@ modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
   )
 }
 
-# Modale d'affectation INDIVIDUELLE d'une dépense (E4.2) : rubrique
-# (dropdown de la configuration — « [id] rubrique ») + note libre.
-# `iv_actuelle` / `note_actuelle` : valeurs courantes (état). Si la
-# rubrique courante n'existe plus dans la configuration (orpheline —
-# E4.5), une option dédiée la représente (rien n'est perdu à
-# l'enregistrement).
-modale_affectation_ui <- function(id_dep, iv_actuelle = NULL,
-                                  note_actuelle = NULL, config = NULL) {
-  cfg <- normaliser_config_ventilation(config)
-  choix <- c(
-    setNames("__non_ventilees__", "— Non ventilée —"),
-    if (nrow(cfg))
-      setNames(cfg$id_ventilation,
-               noms_ventilation(cfg$id_ventilation, cfg$rubrique))
-    else character(0)
-  )
-  sel_act <- if (is.null(iv_actuelle) ||
-                 !nzchar(trimws(as.character(iv_actuelle))))
-    "__non_ventilees__" else as.character(iv_actuelle)
-  # Le garde-fou teste les VALEURS des options (unname(choix)), pas les
-  # libellés (names) : sinon une affectation VALIDE produisait une
-  # option en DOUBLE « [id] (rubrique inconnue) » — et dans un select
-  # simple, quand deux options partagent `selected`, le navigateur ne
-  # conserve la selectedness que sur la DERNIÈRE : selectize lisait
-  # `.selected` = FALSE sur la première option (la bonne) et ignorait
-  # la seconde (doublon) → select initialisé SANS valeur (bug constaté
-  # en validation navigateur, 26/12/2026). selectize = FALSE par
-  # ailleurs (cohérence avec les autres selects de l'app — piège
-  # selectize / valeur vide, AGENTS.md).
-  if (!(sel_act %in% unname(choix)))
-    choix <- c(choix,
-               setNames(sel_act,
-                        paste0("[", sel_act, "] (rubrique inconnue)")))
-  modalDialog(
-    title = tags$span(icon("arrows-turn-to-dots"), " Affectation — ",
-                      tags$code(id_dep)),
-    # Croix de fermeture — coin HAUT DROIT (décision du 26/12/2026 ;
-    # fermer = Annuler).
-    croix_fermer_modale(),
-    selectInput("vent_aff_rubrique", "Rubrique", choix, selected = sel_act,
-                selectize = FALSE),
-    textInput("vent_aff_note", "Note (libre)",
-              value = note_actuelle %||% ""),
-    footer = tags$div(
-      bouton_fermer_modale("Annuler"),
-      actionButton("vent_aff_sauver", "Enregistrer",
-                   icon = icon("check"), class = "btn btn-sm btn-primary")
-    ),
-    easyClose = TRUE
-  )
-}
+# Modale d'affectation INDIVIDUELLE d'une dépense (E4.2) : SUPPRIMÉE le
+# 26/12/2026 (révision — décision utilisateur) — remplacée par l'ÉDITION
+# EN PLACE des cellules « Ventilation » / « Note » de la table
+# (creer_cellule_edition_affectation / creer_cellule_edition_note +
+# script délégué du <head> : un select / un textarea s'ouvre JUSTE SOUS
+# la cellule cliquée). L'affectation par lot (sélection par cases +
+# « Appliquer à la sélection ») est supprimée dans la même révision.
 
 # Modale de CONSULTATION des affectations orphelines (E4.5) : id,
 # rubrique, notes, raison. Lecture seule — la suppression passe par
@@ -5456,6 +5473,50 @@ body, .navbar, .btn, .form-control, .form-select {
 .description-lien:hover {
   color: #3b9e95;
 }
+/* Cellules ÉDITABLES EN PLACE de la table d'affectation (décision
+   utilisateur du 26/12/2026 — remplacent la modale « Affecter ») : le
+   span remplit la cellule (block), curseur pointeur, teal de la marque
+   au survol — même langage visuel que .description-lien. Le contrôle
+   d'édition (.edition-cellule — select / textarea) est positionné JUSTE
+   SOUS la cellule : le td passe en position relative + z-index
+   (.cellule-edition-ouverte), le contrôle en absolute (top: 100 %) —
+   pas de reflow de la table, contrôle au-dessus des lignes. */
+.cellule-edition {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cellule-edition:hover {
+  color: #3b9e95;
+}
+/* Cellule ouverte : la cellule passe en position relative + z-index —
+   le contrôle .edition-cellule (absolute, top: 100 %) s'ancre SOUS elle.
+   DEUX sélecteurs : reactable rend ses cellules en DIV .rt-td (PAS en
+   <td> — constat de validation navigateur du 26/12/2026) ; le <td>
+   couvre une table HTML classique. */
+.rt-td.cellule-edition-ouverte,
+td.cellule-edition-ouverte {
+  position: relative;
+  overflow: visible;
+  z-index: 10;
+}
+.edition-cellule {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1060;
+  min-width: 240px;
+  max-width: 340px;
+  padding: 4px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+.edition-cellule .form-select,
+.edition-cellule .form-control {
+  width: 100%;
+}
 /* Modale de détail d'une dépense (modale_depense) */
 .modale-entete {
   margin-bottom: 12px;
@@ -6119,9 +6180,9 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$ul(
         tags$li(
           tags$strong("État en mémoire : "),
-          "les modifications ne vivent que dans votre session — exportez ",
-          "le fichier de ventilation (page « Affectation des dépenses » ou ",
-          "bouton d'export) pour les conserver."
+          "les modifications ne vivent que dans votre session — l'encadré ",
+          "de sauvegarde (en début de page) propose l'export du fichier ",
+          "de ventilation (Excel ou ODS) pour les conserver."
         ),
         tags$li(
           tags$strong("Alertes : "),
@@ -6131,10 +6192,9 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
         ),
         tags$li(
           tags$strong("Suppression : "),
-          "cochez des lignes puis « Supprimer la sélection ». Les ",
-          "affectations qui pointaient vers une rubrique supprimée ",
-          "deviennent orphelines (elles ne sont PAS perdues — cf. page ",
-          "« Affectation des dépenses »)."
+          "bouton corbeille de la ligne (avec confirmation). Les ",
+          "dépenses affectées à la rubrique supprimée deviennent NON ",
+          "VENTILÉES (leurs notes libres sont conservées)."
         )
       )
     ),
@@ -6142,21 +6202,24 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$h6(icon("table-cells-large"),
               " Page « Affectation des dépenses »"),
       tags$p(
-        "Affectation des dépenses aux rubriques : filtres (exercice, ",
-        "nature, rubrique, recherche), sélection par cases à cocher et ",
-        "application par lot."
+        "Affectation des dépenses aux rubriques, cellule par cellule : ",
+        "filtres (exercice, nature, CFI, eOTP, source, recherche) et ",
+        "édition en place du tableau."
       ),
       tags$ul(
         tags$li(
-          tags$strong("Par lot : "),
-          "cochez des lignes puis « Appliquer à la sélection » ; sans ",
-          "sélection, l'application porte sur TOUTES les lignes affichées. ",
-          "Les notes libres ne sont jamais modifiées par le lot."
+          tags$strong("En place : "),
+          "cliquez sur la cellule « Ventilation » d'une ligne — un ",
+          "sélect s'ouvre juste sous la cellule, la valeur est ",
+          "enregistrée à la sélection (« — Non ventilée » pour retirer ",
+          "l'affectation) ; cliquez sur la cellule « Note » pour la ",
+          "modifier (Entrée ou clic en dehors valide, Échap annule)."
         ),
         tags$li(
-          tags$strong("Individuelle : "),
-          "« Affecter » sur une ligne ouvre une modale (rubrique + note ",
-          "libre)."
+          tags$strong("Page masquée : "),
+          "elle est cachée de la navigation tant qu'aucune rubrique ",
+          "(catégorie de ventilation) n'est définie ou qu'aucune ",
+          "dépense n'est chargée (rien à affecter)."
         ),
         tags$li(
           tags$strong("Affectations orphelines : "),
@@ -6170,7 +6233,8 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
           tags$strong("Export : "),
           "l'état en mémoire s'exporte en Excel ou ODS (format figé : ",
           "feuilles ", tags$code("configuration"), " et ",
-          tags$code("ventilation"), ")."
+          tags$code("ventilation"), ") — encadré de sauvegarde en début ",
+          "de page."
         )
       )
     ),
@@ -6608,6 +6672,13 @@ page_depenses <- function() {
 page_vent_config <- function() {
   tags$div(
     class = "page-vent",
+    # Encadré de rappel de sauvegarde (décision du 26/12/2026) : EN
+    # DÉBUT D'ONGLET (décision utilisateur du 26/12/2026 — l'info est
+    # importante), AVANT la carte — même présentation que la page
+    # « Affectation des dépenses » ; affiché une fois la ventilation
+    # constituée ; boutons de téléchargement XLSX / ODS (output dédié —
+    # ids suffixés « cfg »).
+    uiOutput("vent_sauvegarde_cfg"),
     card(
       card_header(icon("folder"), "Rubriques de ventilation"),
       tags$p(
@@ -6635,11 +6706,7 @@ page_vent_config <- function() {
         actionButton("vent_cfg_ajouter", "Ajouter une rubrique",
                      icon = icon("plus"), class = "btn-sm btn-primary")
       ),
-      reactableOutput("vent_cfg_table"),
-      # Encadré de rappel de sauvegarde (décision du 26/12/2026) :
-      # affiché une fois la ventilation constituée ; boutons de
-      # téléchargement XLSX / ODS (output dédié — ids suffixés « cfg »).
-      uiOutput("vent_sauvegarde_cfg")
+      reactableOutput("vent_cfg_table")
     )
   )
 }
@@ -6647,6 +6714,12 @@ page_vent_config <- function() {
 page_vent_affectation <- function() {
   tags$div(
     class = "page-vent",
+    # Encadré de rappel de sauvegarde (décision du 26/12/2026) : EN
+    # DÉBUT D'ONGLET (décision utilisateur du 26/12/2026 — l'info est
+    # importante), avant la bannière des orphelines ; deux boutons de
+    # téléchargement directs XLSX / ODS (ids suffixés « aff » — une
+    # instance par page).
+    uiOutput("vent_sauvegarde_aff"),
     # Bannière des affectations orphelines (E4.5) — output dédié
     # (dépend de l'état + des dépenses + configuration) ; contient des
     # tags$button + Shiny.setInputValue (PAS d'actionButton — bannière
@@ -6657,35 +6730,28 @@ page_vent_affectation <- function() {
       tags$p(
         class = "note-explicative",
         icon("circle-info"),
-        " Affectez les dépenses aux rubriques : cochez des lignes puis ",
-        "appliquez par lot, ou cliquez sur « Affecter » d'une ligne pour ",
-        "une affectation individuelle (avec note libre). Sans sélection, ",
-        "l'application par lot porte sur TOUTES les lignes affichées."
+        " Affectez les dépenses aux rubriques : cliquez sur la cellule ",
+        "« Ventilation » d'une ligne — un sélect s'ouvre juste sous la ",
+        "cellule, la valeur est enregistrée à la sélection ; cliquez sur ",
+        "la cellule « Note » pour la modifier (Entrée ou clic en dehors ",
+        "valide, Échap annule). La page est masquée de la navigation tant ",
+        "qu'aucune rubrique n'est définie ou qu'aucune dépense n'est ",
+        "chargée."
       ),
       # Filtres — output DÉDIÉ (rendu indépendamment de la table : un
       # select dans le même output que la table filtrée serait remonté
       # à chaque changement de filtre — piège AGENTS.md).
       uiOutput("vent_affectation_filtres"),
-      # Barre d'affectation par lot : select (output dédié — choix
-      # dépendant de la CONFIGURATION uniquement, jamais de la
-      # sélection) + boutons STATIQUES + compteur (texte seul).
-      tags$div(
-        class = "depenses-actions",
-        uiOutput("vent_lot_rubrique_output"),
-        actionButton("vent_lot_appliquer", "Appliquer à la sélection",
-                     icon = icon("check"), class = "btn-sm btn-primary"),
-        actionButton("vent_lot_vidier", "Vider la sélection",
-                     icon = icon("eraser"),
-                     class = "btn-sm btn-outline-secondary"),
-        uiOutput("vent_lot_compteur")
-      ),
-      reactableOutput("vent_affectation_table"),
-      # Encadré de rappel de sauvegarde (décision du 26/12/2026 — remplace
-      # l'ancien bloc « Exporter la ventilation » : select de format +
-      # bouton unique) : affiché une fois la ventilation constituée ;
-      # deux boutons de téléchargement directs XLSX / ODS (ids suffixés
-      # « aff » — une instance par page).
-      uiOutput("vent_sauvegarde_aff")
+      # ÉDITION EN PLACE (décision utilisateur du 26/12/2026 — remplace
+      # la sélection par cases + l'affectation par lot + la modale
+      # individuelle) : les cellules « Ventilation » et « Note » sont
+      # cliquables (creer_cellule_edition_affectation /
+      # creer_cellule_edition_note) ; le script délégué du <head> ouvre
+      # le contrôle sous la cellule et renvoie la valeur
+      # (input$vent_cellule_affectation / input$vent_cellule_note).
+      # L'ancienne barre « rubrique du lot + Appliquer/Vider la
+      # sélection » est supprimée (plus de colonne de sélection).
+      reactableOutput("vent_affectation_table")
     )
   )
 }
@@ -6975,14 +7041,35 @@ page_aide <- function() {
 # « nav_visibilite » (gestionnaire JS dans le <head>, cf. UI). Les
 # identifiants de panneaux bslib étant aléatoires, le JS cible les onglets
 # par leur TITRE (convention déjà employée pour le suivi d'onglet actif).
-nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
+nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok,
+                           rubriques_ok = FALSE, depenses_ok = FALSE) {
   sources_depenses <- metas_ok || map_ok || sifac_ok
+  ventilation <- vent_ok || sources_depenses
   c(
-    conso       = sources_depenses,   # Vue annuelle
-    detail      = sources_depenses,   # Dépenses (onglet « Détail des
-                                      # dépenses » renommé le 26/12/2026)
-    ventilation = vent_ok || sources_depenses  # Menu « Ventilation »
-                                              # (E4 : 3 sous-pages)
+    conso       = sources_depenses,   # Vue annuelle (le prévisionnel des
+                                      # métadonnées suffit — décision du
+                                      # 26/12/2026 : « prévisionnel seul
+                                      # affiché »)
+    # Dépenses (onglet « Détail des dépenses » renommé le 26/12/2026) —
+    # MASQUÉ quand il n'y a AUCUNE dépense (décision utilisateur du
+    # 26/12/2026) : `depenses_ok` = au moins une ligne dans le tableau
+    # intermédiaire (toute source : métadonnées / MAP / SIFAC). Critère
+    # STABLE (avant options « exclure les dépenses nulles » /
+    # « simplification AE » — l'onglet ne disparaît pas au survol d'une
+    # option). Si aucune dépense, la page serait vide : mieux vaut la
+    # masquer (la Synthèse et la Vue annuelle restent).
+    detail      = depenses_ok,
+    ventilation = ventilation,        # Menu « Ventilation »
+                                      # (E4 : 3 sous-pages)
+    # « Affectation des dépenses » — MASQUÉ quand aucune catégorie de
+    # ventilation n'est définie OU quand il n'y a AUCUNE dépense
+    # (décisions utilisateur du 26/12/2026) : `rubriques_ok` = au moins
+    # une rubrique (identifiant non vide) dans l'état de ventilation
+    # (fichier importé ou rubriques créées dans l'app) ; `depenses_ok` =
+    # au moins une dépense (cf. « Dépenses » — rien à affecter sans
+    # dépense). Clé DISTINCTE de « ventilation » (les deux autres
+    # sous-pages gardent la clé commune).
+    affectation = ventilation && rubriques_ok && depenses_ok
   )
 }
 
@@ -7087,6 +7174,170 @@ ui <- tagList(
         });
       })();
     ")),
+    # Édition EN PLACE des cellules « Ventilation » / « Note » de la
+    # table d'affectation (décision utilisateur du 26/12/2026 — remplace
+    # la modale « Affecter » et l'affectation par lot) : le clic sur une
+    # cellule (rendue par creer_cellule_edition_affectation /
+    # creer_cellule_edition_note — classes .cellule-edition + data-*)
+    # ouvre un contrôle (select des rubriques / textarea de note)
+    # positionné JUSTE SOUS la cellule (.edition-cellule, absolute ; le
+    # td passe en position relative via .cellule-edition-ouverte — CSS).
+    # Un seul contrôle ouvert à la fois ; clic en dehors et Échap
+    # ferment (Échap sur la note = ANNULER sans enregistrer) ; Entrée
+    # (sans Maj) valide la note ; la perte de focus valide aussi la
+    # note (le clic sur une autre cellule enchaîne : blur → validation
+    # → ouverture de la nouvelle cellule). Les valeurs partent à
+    # Shiny par Shiny.setInputValue priorité « event »
+    # (input$vent_cellule_affectation / input$vent_cellule_note —
+    # listes {id, valeur|note}, état clée par id_depense).
+    # Les choix du select (rubriques) voyagent par message personnalisé
+    # « vent_rubriques_choix » (serveur : observe sur la configuration
+    # normalisée) — même mécanisme que « nav_visibilite » (un premier
+    # envoi éventuellement perdu est sans risque : la configuration ne
+    # devient non vide qu'après un import, client déjà connecté).
+    tags$script(HTML("
+      (function() {
+        var ouvert = null;    /* {td, wrap} — contrôle actuellement ouvert */
+        var annuler = false;  /* Échap pressé : ne pas enregistrer au blur */
+        window.__ventRubriques = [];
+
+        function fermer() {
+          if (!ouvert) return;
+          var w = ouvert.wrap, t = ouvert.td;
+          ouvert = null;
+          /* DEFENSIF : le DOM peut avoir été REMPLACÉ entre-temps par
+             le re-rendu de reactable (changement de données / filtres) —
+             le nœud peut être détaché ou réarrangé par la
+             réconciliation React ; un removeChild dans cet état lève
+             NotFoundError (constat en validation navigateur : blur du
+             textarea déclenché par le remplacement du DOM). */
+          if (w && w.parentNode) {
+            try { w.parentNode.removeChild(w); } catch (e) { /* déjà retiré */ }
+          }
+          if (t && t.classList) {
+            try { t.classList.remove('cellule-edition-ouverte'); } catch (e) {}
+          }
+        }
+
+        function afficher(td, wrap) {
+          fermer();
+          td.classList.add('cellule-edition-ouverte');
+          td.appendChild(wrap);
+          ouvert = {td: td, wrap: wrap};
+        }
+
+        function option(sel, v, l) {
+          var o = document.createElement('option');
+          o.value = v;
+          o.textContent = l;
+          sel.appendChild(o);
+        }
+
+        function ouvrirAffectation(td, id, valeur) {
+          var wrap = document.createElement('div');
+          wrap.className = 'edition-cellule';
+          var sel = document.createElement('select');
+          sel.className = 'form-select form-select-sm';
+          option(sel, '', '— Non ventilée —');
+          (window.__ventRubriques || []).forEach(function(c) {
+            option(sel, c.v, c.l);
+          });
+          sel.value = valeur || '';
+          if (valeur && sel.value !== valeur) {
+            /* Rubrique courante absente de la configuration (orpheline
+               — E4.5) : option dédiée, rien n'est perdu. */
+            option(sel, valeur, '[' + valeur + '] (rubrique inconnue)');
+            sel.value = valeur;
+          }
+          sel.addEventListener('change', function() {
+            Shiny.setInputValue('vent_cellule_affectation',
+              {id: id, valeur: sel.value}, {priority: 'event'});
+            fermer();
+          });
+          wrap.appendChild(sel);
+          afficher(td, wrap);
+          sel.focus();
+        }
+
+        function ouvrirNote(td, id, note) {
+          annuler = false;
+          var wrap = document.createElement('div');
+          wrap.className = 'edition-cellule';
+          var ta = document.createElement('textarea');
+          ta.className = 'form-control form-control-sm';
+          ta.rows = 2;
+          ta.placeholder = 'Note libre…';
+          ta.value = note || '';
+          function validerNote() {
+            if (annuler) return;
+            /* DOM remplacé entre-temps (re-rendu reactable) : la note
+               n'est PAS renvoyée — la cellule n'existe plus et un envoi
+               créerait une affectation fantôme (voire une orpheline si
+               l'id a disparu des dépenses). */
+            if (!ta.isConnected) return;
+            Shiny.setInputValue('vent_cellule_note',
+              {id: id, note: ta.value}, {priority: 'event'});
+            fermer();
+          }
+          ta.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Escape') {
+              annuler = true;
+              fermer();
+            } else if (ev.key === 'Enter' && !ev.shiftKey) {
+              ev.preventDefault();
+              validerNote();
+            }
+          });
+          ta.addEventListener('blur', validerNote);
+          wrap.appendChild(ta);
+          afficher(td, wrap);
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+
+        /* Clic délégué : ouverture d'une cellule (bascule si la même
+           cellule est re-cliquée) ; fermeture sur clic en dehors.
+           NB : reactable rend ses cellules en DIV (rt-td), PAS en <td>
+           — le closest doit cibler .rt-td (repli <td> pour une table
+           HTML classique). */
+        document.addEventListener('click', function(e) {
+          var lien = e.target.closest('.cellule-edition');
+          if (lien) {
+            e.preventDefault();
+            var td = lien.closest('.rt-td') || lien.closest('td');
+            if (!td) return;
+            if (ouvert && ouvert.td === td) {
+              fermer();
+              return;
+            }
+            annuler = false;
+            var id = lien.getAttribute('data-id') || '';
+            if (lien.classList.contains('cellule-edition-vent'))
+              ouvrirAffectation(td, id,
+                                lien.getAttribute('data-valeur') || '');
+            else
+              ouvrirNote(td, id, lien.getAttribute('data-note') || '');
+            return;
+          }
+          if (ouvert && !e.target.closest('.edition-cellule'))
+            fermer();
+        });
+
+        /* Choix du select (rubriques) — message personnalisé serveur. */
+        function enregistrer() {
+          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
+            Shiny.addCustomMessageHandler('vent_rubriques_choix',
+              function(etat) {
+                window.__ventRubriques = (etat && etat.choix) || [];
+              });
+            return true;
+          }
+          return false;
+        }
+        if (!enregistrer())
+          document.addEventListener('DOMContentLoaded', enregistrer);
+      })();
+    ")),
     # Impression SEULEMENT d'un tableau (bouton « Imprimer » — décision
     # utilisateur du 26/12/2026) : `selecteur` est le conteneur du tableau
     # (ex. « #depenses_table »). Ouvre une nouvelle fenêtre ne contenant que
@@ -7157,7 +7408,7 @@ ui <- tagList(
           'Vue annuelle': 'conso',
           'Dépenses': 'detail',
           'Rubriques (configuration)': 'ventilation',
-          'Affectation des dépenses': 'ventilation',
+          'Affectation des dépenses': 'affectation',
           'Consommation par rubrique': 'ventilation'
         };
         function titre(el) {
@@ -7247,8 +7498,11 @@ ui <- tagList(
     nav_panel("Dépenses", icon = icon("euro-sign"), page_depenses()),
     # Menu « Ventilation » (E4.3 — décision du 26/12/2026) : trois
     # sous-pages (configuration des rubriques, affectation des dépenses,
-    # consommation par rubrique). Les trois titres sont dans le JS CLES
-    # (clé « ventilation » — visibilité commune, nav_dispo_calc).
+    # consommation par rubrique). Les titres sont dans le JS CLES : clé
+    # commune « ventilation » (Rubriques, Consommation) et clé DISTINCTE
+    # « affectation » — « Affectation des dépenses » est masquée quand
+    # aucune rubrique n'est définie OU aucune dépense n'existe
+    # (décisions du 26/12/2026, nav_dispo_calc).
     nav_menu("Ventilation", icon = icon("chart-pie"),
              nav_panel("Rubriques (configuration)",
                        page_vent_config()),
@@ -7861,13 +8115,29 @@ server <- function(input, output, session) {
 
   # --- Navbar : disponibilité des onglets (cf. nav_dispo_calc) ---------
   # « Au moins un fichier valide » par source — même critère que la
-  # checklist « Premiers pas » (chips_*$verifs()).
+  # checklist « Premiers pas » (chips_*$verifs()). « Affectation des
+  # dépenses » en plus : masquée tant qu'AUCUNE rubrique (catégorie de
+  # ventilation) n'est définie dans l'état (décision utilisateur du
+  # 26/12/2026) — identifiant non vide dans la configuration
+  # normalisée (fichier importé ou rubriques créées dans l'app).
+  # « Dépenses » : masquée tant qu'IL N'Y A AUCUNE dépense (décision
+  # utilisateur du 26/12/2026) — au moins une ligne dans le tableau
+  # intermédiaire (toute source ; NULL si aucune).
   nav_dispo <- reactive(
     nav_dispo_calc(
       metas_ok = any(vapply(chips_metas$verifs(), function(v) v$ok, logical(1))),
       map_ok   = any(vapply(chips_map$verifs(), function(v) v$ok, logical(1))),
       sifac_ok = any(vapply(chips_sifac$verifs(), function(v) v$ok, logical(1))),
-      vent_ok  = any(vapply(chips_vent$verifs(), function(v) v$ok, logical(1)))
+      vent_ok  = any(vapply(chips_vent$verifs(), function(v) v$ok, logical(1))),
+      rubriques_ok = {
+        cfg <- config_ventilation_etat()
+        !is.null(cfg) && nrow(cfg) > 0 &&
+          any(nzchar(trimws(as.character(cfg$id_ventilation))))
+      },
+      depenses_ok = {
+        inter <- tbl_inter()
+        !is.null(inter) && nrow(inter) > 0
+      }
     )
   )
 
@@ -8074,7 +8344,6 @@ server <- function(input, output, session) {
     config = NULL,                  # configuration BRUTE (fichier + modales)
     affectations = NULL,            # état d'affectation (contrat du fichier)
     saisie_locale = FALSE,          # saisie en mémoire absente du fichier
-    sel_affectations = character(), # ids cochés — page d'affectation
     # fichier de ventilation en attente de CONFIRMATION (hook
     # avant_ajout_ventilation — saisie en mémoire à écraser, décision du
     # 26/12/2026) ; NULL si aucune confirmation en cours.
@@ -8116,7 +8385,6 @@ server <- function(input, output, session) {
       rv_vent$config <- NULL
       rv_vent$affectations <- NULL
       rv_vent$saisie_locale <- FALSE
-      rv_vent$sel_affectations <- character()
       return()
     }
 
@@ -8141,7 +8409,6 @@ server <- function(input, output, session) {
     rv_vent$config <- config_avec_colonnes(vent$configuration)
     rv_vent$affectations <- affectations_depuis_fichier(vent$ventilation)
     rv_vent$saisie_locale <- FALSE
-    rv_vent$sel_affectations <- character()
   })
 
   # Confirmation d'écrasement (hook avant_ajout_ventilation — décision
@@ -8380,13 +8647,11 @@ server <- function(input, output, session) {
   # ==================================================================
   # État en mémoire (rv_vent, cf. plus haut) ; les boutons STATIQUES des
   # pages ne sont jamais recréés (pas de renderUI autour — les
-  # actionButton sont stables). Sélection des tableaux reactable :
-  # input <outputId>__reactable__selected (indices 1-based dans la table
-  # ENVOYÉE côté serveur — stables face au tri/pagination CLIENT ;
-  # réinitialisée à chaque changement de données par le remontage via
-  # `dataKey`, reactable >= 0.3.0 / issue #110 — d'où la réinitialisation
-  # automatique de la sélection au changement de filtre et après une
-  # application par lot).
+  # actionButton sont stables). NB : plus AUCUNE table de l'app n'utilise
+  # la sélection reactable (input <outputId>__reactable__selected) —
+  # l'affectation par lot de la ventilation, unique usager, a été
+  # supprimée le 26/12/2026 (édition en place des cellules — cf.
+  # reactable_std, paramètre `selection`).
 
   # --- Page « Rubriques (configuration) » (E4.1) -------------------
 
@@ -8687,30 +8952,40 @@ server <- function(input, output, session) {
                       config_ventilation_etat())
   )
 
-  # Table FILTRÉE (filtres de la page — exercice, nature, rubrique,
-  # recherche). Les selects sont rendus dans un output DÉDIÉ
-  # (vent_affectation_filtres) — jamais dans le même output que la table
-  # (piège du remontage, AGENTS.md).
+  # Table FILTRÉE (filtres de la page — exercice, nature, CFI, eOTP,
+  # source, recherche ; révision du 26/12/2026 : le filtre RUBRIQUE est
+  # supprimé, CFI/eOTP/source ajoutés — la restriction CFI/eOTP passe
+  # par `ids` (ids_cfi_eotp sur le tableau intermédiaire, même
+  # mécanisme que la page Dépenses)). Les selects sont rendus dans un
+  # output DÉDIÉ (vent_affectation_filtres) — jamais dans le même
+  # output que la table (piège du remontage, AGENTS.md).
   tbl_aff_filtree <- reactive({
     filtrer_lignes_affectation(
       tbl_aff(),
       annee = input$filtre_aff_annee,
       nature = input$filtre_aff_nature,
-      rubrique = input$filtre_aff_rubrique,
+      source = input$filtre_aff_source,
+      ids = ids_cfi_eotp(tbl_inter(), input$filtre_aff_cfi,
+                         input$filtre_aff_eotp),
       recherche = input$filtre_aff_recherche
     )
   })
 
   output$vent_affectation_filtres <- renderUI({
-    filtres_affectation_ui(tbl_aff(), config_ventilation_etat())
+    filtres_affectation_ui(tbl_aff(), tbl_inter())
   })
 
   # Table d'affectation : montants numériques formatés par reactable
   # (colFormat, locale fr — même convention que le détail des dépenses) ;
-  # colonne « id_ventilation » MASQUÉE (filtrage serveur) ; colonne
-  # « Action » = lien « Affecter » (modale individuelle — le clic envoie
-  # l'identifiant, Shiny.setInputValue priorité « event », PAS de href —
-  # piège reactR documenté plus haut).
+  # colonne « id_ventilation » MASQUÉE (lue côté serveur par les
+  # renderers) ; AUCUNE colonne de sélection (l'affectation par lot est
+  # supprimée — révision du 26/12/2026) ; les cellules « Ventilation »
+  # et « Notes » sont CLIQUABLES (édition en place —
+  # creer_cellule_edition_affectation / creer_cellule_edition_note +
+  # script délégué du <head> : le contrôle s'ouvre juste sous la
+  # cellule). « Ventilation » PRÉCÈDE « Notes » (décision utilisateur
+  # du 26/12/2026) ; la note vide affiche « — » (cellule restant
+  # cliquable).
   output$vent_affectation_table <- renderReactable({
     tbl <- tbl_aff_filtree()
     if (is.null(tbl) || !nrow(tbl)) {
@@ -8720,177 +8995,85 @@ server <- function(input, output, session) {
           id_depense = character(), annee = numeric(),
           nature = character(), description = character(),
           montant = numeric(), id_ventilation = character(),
-          notes = character(), Ventilation = character(),
-          Action = character()),
+          Ventilation = character(), notes = character()),
         searchable = FALSE, pagination = FALSE))
     }
     aff <- tbl |>
       dplyr::rename(Identifiant = id_depense, `Année` = annee,
                     Nature = nature, Description = description,
-                    Montant = montant, `Notes` = notes) |>
-      dplyr::mutate(Action = "")
+                    Montant = montant, `Notes` = notes)
     reactable_std(
       aff,
       colonnes_euro = "Montant",
       colonnes_largeur = c(Identifiant = 140, `Année` = 70,
-                           Nature = 110, Montant = 110, `Notes` = 130,
-                           Ventilation = 160, Action = 110),
+                           Nature = 110, Montant = 110,
+                           Ventilation = 160, `Notes` = 150),
       colonnes_cachees = "id_ventilation",
-      selection = "multiple",
       renderers = list(
-        Action = creer_cellule_lien_affectation(aff, "Identifiant"))
+        Ventilation = creer_cellule_edition_affectation(aff, "Identifiant"),
+        `Notes` = creer_cellule_edition_note(aff, "Identifiant", "Notes")
+      )
     )
   })
 
-  # Indices / identifiants cochés (mapping via la table FILTRÉE — les
-  # indices reactable sont des positions dans la table envoyée).
-  sel_aff_indices <- reactive({
-    sel <- input$vent_affectation_table__reactable__selected
-    if (is.null(sel) || !length(sel))
-      integer()
-    else
-      as.integer(unlist(sel))
-  })
-
-  sel_aff_ids <- reactive({
-    idx <- sel_aff_indices()
-    tbl <- tbl_aff_filtree()
-    if (!length(idx) || is.null(tbl) || !nrow(tbl))
-      return(character())
-    idx <- idx[idx >= 1 & idx <= nrow(tbl)]
-    as.character(tbl$id_depense[idx])
-  })
-
-  # Synchronisation de l'état (rv_vent$sel_affectations) — la sélection
-  # reactable est réinitialisée à chaque changement de données
-  # (remontage) ; l'état suit.
-  observe({
-    rv_vent$sel_affectations <- sel_aff_ids()
-  })
-
-  output$vent_lot_compteur <- renderUI({
-    n <- length(sel_aff_ids())
-    if (!n)
-      return(NULL)
-    tags$span(class = "text-muted small",
-              paste0(n, " ligne(s) sélectionnée(s)"))
-  })
-
-  # Select « rubrique du lot » — output dédié : les choix ne dépendent
-  # que de la CONFIGURATION (jamais de la sélection ni des filtres —
-  # sinon remontage et réinitialisation, piège AGENTS.md). L'output
-  # porte un suffixe _output : le selectInput interne a déjà l'id
-  # « vent_lot_rubrique » (input$) — pas de collision d'ids dans le DOM.
-  output$vent_lot_rubrique_output <- renderUI({
-    cfg <- config_ventilation_etat()
-    choix <- c(
-      setNames("__non_ventilees__", "— Non ventilée —"),
-      if (nrow(cfg))
-        setNames(cfg$id_ventilation,
-                 noms_ventilation(cfg$id_ventilation, cfg$rubrique))
-      else character(0)
-    )
-    tags$div(
-      class = "filtre-item",
-      tags$span(class = "filtre-label", "Rubrique du lot"),
-      selectInput("vent_lot_rubrique", NULL, choix,
-                  selected = "__non_ventilees__", selectize = FALSE)
-    )
-  })
-
-  # Application par lot (décision E4.2) : sans sélection, TOUTES les
-  # lignes affichées avec notification explicite. Les notes libres ne
-  # sont JAMAIS modifiées par le lot (id_ventilation seul).
-  observeEvent(input$vent_lot_appliquer, {
-    iv <- input$vent_lot_rubrique
-    iv <- if (is.null(iv) || identical(iv, "__non_ventilees__"))
-      NA_character_ else iv
-    ids <- sel_aff_ids()
-    tbl <- tbl_aff_filtree()
-    if (!length(ids)) {
-      if (is.null(tbl) || !nrow(tbl))
-        return()
-      ids <- as.character(tbl$id_depense)
+  # ÉDITION EN PLACE d'une cellule (décision utilisateur du 26/12/2026
+  # — remplace la modale individuelle et l'affectation par lot) : le
+  # select « Ventilation » d'une ligne envoie {id, valeur}
+  # (Shiny.setInputValue priorité « event » ; valeur '' = non ventilée).
+  # L'état est clée par id_depense (affectations_maj). Feedback : la
+  # table se re-rend (valeur à jour) + l'encadré de sauvegarde passe en
+  # warning (saisie en mémoire) — pas de notification (édite unitaire).
+  observeEvent(input$vent_cellule_affectation, {
+    dat <- input$vent_cellule_affectation
+    if (is.null(dat) || is.null(dat$id))
+      return()
+    id <- as.character(dat$id)
+    iv <- dat$valeur
+    iv <- if (is.null(iv) || !nzchar(trimws(as.character(iv))))
+      NA_character_ else trimws(as.character(iv))
+    # Garde : la rubrique doit exister (ou '' = non ventilée) — le
+    # select ne propose que des rubriques valides, sauf état périmé
+    # entre le rendu de la table et le clic (rubrique supprimée entre
+    # les deux).
+    cfg_ids <- config_ventilation_etat()$id_ventilation
+    if (!is.na(iv) && !(iv %in% cfg_ids)) {
       showNotification(
-        paste0("Aucune ligne sélectionnée : l'application a porté sur ",
-               "TOUTES les lignes affichées (", length(ids), ")."),
-        type = "warning", duration = 8)
-    }
-    rv_vent$affectations <- affectations_maj(
-      rv_vent$affectations, ids, id_ventilation = iv)
-    rv_vent$saisie_locale <- TRUE
-    # La table va se re-rendre (données changées → remontage → sélection
-    # réinitialisée) ; updateReactable par sécurité (cas où les données
-    # ne changent pas — ré-application de la même rubrique).
-    updateReactable("vent_affectation_table", selected = integer(0))
-    lib <- if (is.na(iv)) "des dépenses non ventilées"
-      else paste0("la rubrique « ", iv, " »")
-    showNotification(
-      paste0(length(ids), " dépense(s) affectée(s) à ", lib, "."),
-      type = "message")
-  }, ignoreInit = TRUE)
-
-  # Vider la sélection (décision E4.2) : retire l'affectation (notes
-  # CONSERVÉES).
-  observeEvent(input$vent_lot_vidier, {
-    ids <- sel_aff_ids()
-    if (!length(ids)) {
-      showNotification("Aucune ligne sélectionnée.", type = "warning")
+        paste0("La rubrique « ", iv, " » n'existe plus dans la ",
+               "configuration."),
+        type = "error", duration = 8)
       return()
     }
     rv_vent$affectations <- affectations_maj(
-      rv_vent$affectations, ids, id_ventilation = NA_character_)
+      rv_vent$affectations, id, id_ventilation = iv)
     rv_vent$saisie_locale <- TRUE
-    updateReactable("vent_affectation_table", selected = integer(0))
-    showNotification(
-      paste0(length(ids), " dépense(s) désaffectée(s) (notes conservées)."),
-      type = "message")
   }, ignoreInit = TRUE)
 
-  # Affectation INDIVIDUELLE (modale) : le lien « Affecter » d'une ligne
-  # envoie l'identifiant (input$affectation_clic, priorité « event »).
-  vent_aff_modale <- reactiveValues(id = NULL)
-
-  observeEvent(input$affectation_clic, {
-    id <- input$affectation_clic
-    aff <- rv_vent$affectations
-    ligne <- if (!is.null(aff) && nrow(aff))
-      aff[aff$id_depense == id, , drop = FALSE] else NULL
-    vent_aff_modale$id <- id
-    showModal(modale_affectation_ui(
-      id,
-      iv_actuelle = if (!is.null(ligne)) ligne$id_ventilation[1] else NULL,
-      note_actuelle = if (!is.null(ligne)) ligne$notes[1] else NULL,
-      config = config_ventilation_etat()
-    ))
-  }, ignoreInit = TRUE)
-
-  observeEvent(input$vent_aff_sauver, {
-    id <- vent_aff_modale$id
-    if (is.null(id))
+  # Cellule « Note » : le textarea envoie {id, note} (note libre —
+  # trim ; vide -> NA). Les notes libres ne sont jamais touchées par
+  # une affectation de rubrique (id_ventilation seul — inchangé).
+  observeEvent(input$vent_cellule_note, {
+    dat <- input$vent_cellule_note
+    if (is.null(dat) || is.null(dat$id))
       return()
-    iv <- input$vent_aff_rubrique
-    iv <- if (is.null(iv) || identical(iv, "__non_ventilees__"))
-      NA_character_ else iv
-    note <- trimws(as.character(input$vent_aff_note %||% ""))
+    id <- as.character(dat$id)
+    note <- trimws(as.character(dat$note %||% ""))
     note <- if (!nzchar(note)) NA_character_ else note
     rv_vent$affectations <- affectations_maj(
-      rv_vent$affectations, id, id_ventilation = iv, notes = note)
+      rv_vent$affectations, id, notes = note)
     rv_vent$saisie_locale <- TRUE
-    removeModal()
-    vent_aff_modale$id <- NULL
-    # Retirer la ligne de la sélection (décision E4.2) : si les données
-    # ne changent pas (mêmes valeurs), le remontage n'aura pas lieu —
-    # updateReactable rend la soustraction explicite.
-    idx <- sel_aff_indices()
-    tbl <- tbl_aff_filtree()
-    if (length(idx) && !is.null(tbl) && nrow(tbl)) {
-      idx <- idx[idx >= 1 & idx <= nrow(tbl)]
-      garder <- idx[as.character(tbl$id_depense[idx]) != id]
-      updateReactable("vent_affectation_table", selected = garder)
-    }
-    showNotification("Affectation enregistrée.", type = "message")
   }, ignoreInit = TRUE)
+
+  # Choix du select « Ventilation » de l'édition en place — envoyés au
+  # client par message personnalisé « vent_rubriques_choix » (le script
+  # délégué du <head> les stocke dans window.__ventRubriques ; lus à
+  # l'ouverture d'un contrôle). Même mécanisme que « nav_visibilite » :
+  # un premier envoi éventuellement perdu (client pas encore prêt) est
+  # sans risque — la configuration ne devient non vide qu'après un
+  # import, client déjà connecté.
+  observe({
+    session$sendCustomMessage("vent_rubriques_choix", list(
+      choix = choix_rubriques_vent(config_ventilation_etat())))
+  })
 
   # Affectations ORPHELINES (E4.5) : dépense non retrouvée (cas A —
   # fichier de dépenses non chargé) ou rubrique inconnue (cas B —

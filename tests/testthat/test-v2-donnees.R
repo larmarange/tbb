@@ -652,24 +652,56 @@ test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées"
   # toujours visibles, gérés côté JS). NB : les pages « Détails MAP » /
   # « Détails SIFAC » ont été supprimées (absorbées par la modale de détail
   # — décision du 26/12/2026) ; les clés map/sifac n'existent plus.
+  # « affectation » (clé DISTINCTE, révision du 26/12/2026) : masquée
+  # quand aucune rubrique n'est définie (rubriques_ok = FALSE par défaut).
+  # « detail » (Dépenses) : masqué sans dépense (depenses_ok = FALSE par
+  # défaut — décision du 26/12/2026).
   expect_equal(f(FALSE, FALSE, FALSE, FALSE),
-               c(conso = FALSE, detail = FALSE, ventilation = FALSE))
-  # Métadonnées seules : consommation, détail, ventilation
+               c(conso = FALSE, detail = FALSE, ventilation = FALSE,
+                 affectation = FALSE))
+  # Métadonnées seules : consommation, ventilation (pas de dépense →
+  # « Dépenses » masquée par défaut)
   expect_equal(f(TRUE, FALSE, FALSE, FALSE),
-               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
-  # MAP seule : consommation, détail, ventilation (pas d'onglet dédié)
+               c(conso = TRUE, detail = FALSE, ventilation = TRUE,
+                 affectation = FALSE))
+  # Métadonnées avec au moins une dépense (depenses_ok) : « Dépenses »
+  expect_equal(f(TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE,
+                 affectation = FALSE))
+  # MAP seule : consommation, ventilation (pas de dépense par défaut)
   expect_equal(f(FALSE, TRUE, FALSE, FALSE),
-               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
-  # SIFAC seul : consommation, détail, ventilation
+               c(conso = TRUE, detail = FALSE, ventilation = TRUE,
+                 affectation = FALSE))
+  # SIFAC seul : consommation, ventilation
   expect_equal(f(FALSE, FALSE, TRUE, FALSE),
-               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
+               c(conso = TRUE, detail = FALSE, ventilation = TRUE,
+                 affectation = FALSE))
   # Ventilation seule : onglet ventilation (configuration des rubriques),
   # pas de dépenses à afficher ailleurs
   expect_equal(f(FALSE, FALSE, FALSE, TRUE),
-               c(conso = FALSE, detail = FALSE, ventilation = TRUE))
-  # Tout chargé
-  expect_equal(f(TRUE, TRUE, TRUE, TRUE),
-               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
+               c(conso = FALSE, detail = FALSE, ventilation = TRUE,
+                 affectation = FALSE))
+  # Tout chargé + dépense présente
+  expect_equal(f(TRUE, TRUE, TRUE, TRUE, FALSE, TRUE),
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE,
+                 affectation = FALSE))
+  # « Affectation des dépenses » : visible UNIQUEMENT si au moins une
+  # rubrique EST définie (rubriques_ok) ET au moins une dépense existe
+  # (depenses_ok) — décisions du 26/12/2026
+  expect_equal(f(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE,
+                 affectation = TRUE))
+  expect_equal(f(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE),
+               c(conso = FALSE, detail = TRUE, ventilation = TRUE,
+                 affectation = TRUE))
+  # Sans rubrique définie, même avec toutes les sources : masquée
+  expect_false(f(TRUE, TRUE, TRUE, TRUE, FALSE, TRUE)[["affectation"]])
+  # Sans dépense, même avec rubriques + toutes les sources : masquée
+  # (rien à affecter — décision du 26/12/2026)
+  expect_false(f(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE)[["affectation"]])
+  # Sans dépense, même avec toutes les sources : « Dépenses » masquée
+  # (décision du 26/12/2026)
+  expect_false(f(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE)[["detail"]])
 })
 
 test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
