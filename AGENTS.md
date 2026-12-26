@@ -197,6 +197,17 @@ consignées dans `PLAN.md`, chantier D).
   héritée de flexdashboard ne s'applique plus à la v2 (décision du
   25/12/2026 ; PLAN.md D.5). Une future version majeure irait dans un
   sous-répertoire `v3/` (convention analogue).
+  **Import par « chips » harmonisés (onboarding, décision PLAN.md O1)** :
+  les 4 sources (métadonnées, MAP, SIFAC, ventilation) partagent le même
+  mécanisme — sections numérotées de la sidebar, bouton « + Ajouter »
+  (MAP/SIFAC, multi-fichiers) ou « Charger » (métadonnées/ventilation,
+  mono-fichier, remplacé à l'ajout), puce retirable par fichier avec
+  statut ✔/✖, liste d'erreurs par fichier invalide (fond rouge clair —
+  lisible sur le pétrole). Validation par source : fonctions pures
+  `valider_*` → `list(ok, raison, donnees)` (chip ✔/✖ + pipelines
+  partagent la même validation mémoïsée). La lecture/vérification SIFAC
+  (`cols_sifac_requises`, `lire_sifac`, `verifier_sifac`) est portée de
+  la v1 (pipeline E3 à venir).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
 - gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait

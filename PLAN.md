@@ -344,6 +344,14 @@ Chaque étape = commit/PR validée, re-test de l'app, documentation mise à jour
 | D7 | Saisie de la ventilation | **Filtrer + affectation par lot** (tranché le 25/12/2026) — filtre (année/nature/rubrique) pour réduire les inputs montés, affectation d'une rubrique à un lot ; Excel comme source de vérité (concerne C1) |
 | D4 | Moteur de tableaux | **reactable + exports serveur avec ODS** (tranché le 25/12/2026) — question posée par l'utilisateur (complexité de recoder les exports ; enjeu LibreOffice de l'unité) tranchée par l'analyse : exports serveur plus simples/robustes que le client-side DT, ODS via `readODS` ; impression navigateur pour PDF (équivalent des boutons `pdf`/`print` actuels) ; dépendance ajoutée : `readODS` (concerne C5) |
 
+### ✅ Pris le 26 décembre 2026 (onboarding v2)
+
+| # | Décision | Choix retenu |
+|---|----------|--------------|
+| O1 | Import de fichiers harmonisé | **Mécanisme « chips » identique aux 4 sources** (né en E2 pour MAP) : sections numérotées de la sidebar (1 métadonnées → 2 MAP → 3 SIFAC → 4 ventilation), bouton « + Ajouter » (MAP/SIFAC, multi-fichiers — accumulation) ou « Charger » (métadonnées/ventilation, mono-fichier — remplacement à l'ajout), puce retirable par fichier avec statut ✔/✖, **liste d'erreurs par fichier** (fond rouge clair — le cramoisi était illisible sur le pétrole de la sidebar, constat onboarding). Un fichier invalide ne s'exclut que lui-même (C4 assoupli). Validation par source en fonctions pures `valider_*` → `list(ok, raison, donnees)` (stratégie E1) ; la lecture/vérification SIFAC (`cols_sifac_requises`, `lire_sifac`, `verifier_sifac`) est portée (pipeline E3 à venir) |
+| O2 | Onboarding | Carte **« Premiers pas »** sur l'Accueil (checklist ordonnée avec statut vivant), **modale de bienvenue** en début de session (sans persistance — réapparaît à chaque session), **tiroir d'aide réel** (aide contextuelle par page + glossaire enrichi), **pied de page supprimé** (info logiciel/GitHub reportée dans l'onglet Aide) |
+| O3 | Surfaces d'aide | **Onglet « Aide » de la navbar = référence globale** (modèle de métadonnées XLSX + ODS **embarqués** dans `v2/www/`, attendus des fichiers MAP/SIFAC, mention logiciel) ; **tiroir = aide contextuelle par page + glossaire** |
+
 ### 🔜 À discuter avant le chantier concerné (recommandations maintenues)
 
 | # | Décision | Recommandation | Chantier |

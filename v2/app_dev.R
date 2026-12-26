@@ -1122,6 +1122,127 @@ fusionner_map <- function(res) {
   bind_rows(res)
 }
 
+# --- Dépenses SIFAC (E3 — lecture et vérification seulement) ----------
+# Portage fidèle de la lecture SIFAC de la v1 (contrat figé, AGENTS.md) :
+# colonnes requises + lecture brute protégée. Le nettoyage et le calcul
+# (nettoyer_sifac / calcul_depenses_sifac) et le câblage dans depenses()
+# arrivent en E3 ; pour l'instant (harmonisation onboarding), les puces
+# SIFAC s'appuient sur la lecture + la vérification des colonnes pour le
+# statut et les erreurs par fichier.
+
+cols_sifac_requises <- c(
+  "Numéro de flux",
+  "Libellé du flux",
+  "Date initiale de l'engagement",
+  "Nom du tiers",
+  "Libellé Compte général",
+  "Montant engagé HTR",
+  "Montant payé HTR",
+  "Centre fin.",
+  "Elément d'OTP",
+  "Rubrique de la pièce"
+)
+
+# C4 : lecture brute séparée de la vérification des colonnes — voir lire_map.
+lire_sifac <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+  tryCatch(
+    readxl::read_excel(fichier),
+    error = function(e) {NULL}
+  )
+}
+
+verifier_sifac <- function(depenses_sifac) {
+  if (is.null(depenses_sifac))
+    return(NULL)
+
+  if (!all(cols_sifac_requises %in% names(depenses_sifac)))
+    return(NULL)
+
+  depenses_sifac
+}
+
+# --- Validation par fichier (chips d'import, onboarding) --------------
+# Chaque source fournit une fonction `valider(fichier)` PURE renvoyant
+#   list(ok, raison, donnees) :
+#   ok     — fichier valide (lisible + colonnes/feuilles requises) ;
+#   raison — message lisible si invalide (puce ✖ + liste d'erreurs) ;
+#   donnees— données nettoyées exploitables par le pipeline (NULL sinon).
+# Les puces affichent le statut ; les pipelines fusionnent les `donnees`.
+# Un fichier invalide ne s'exclut que lui-même (C4 assoupli, PLAN.md).
+
+valider_map <- function(fichier) {
+  brut <- tryCatch(lire_map(fichier$datapath), error = function(e) NULL)
+  if (is.null(brut))
+    return(list(ok = FALSE, raison = "illisible (corrompu ou non-Excel)",
+                donnees = NULL))
+  m <- nettoyer_map(brut)
+  if (is.null(m) || nrow(m) == 0) {
+    manquantes <- cols_map_requises[!(cols_map_requises %in% names(brut))]
+    raison <- if (length(manquantes) > 0)
+      paste0("colonnes requises manquantes : ",
+             paste(manquantes, collapse = ", "))
+    else
+      "aucune dépense exploitable"
+    return(list(ok = FALSE, raison = raison, donnees = NULL))
+  }
+  list(ok = TRUE, raison = NULL, donnees = m)
+}
+
+valider_sifac <- function(fichier) {
+  brut <- tryCatch(lire_sifac(fichier$datapath), error = function(e) NULL)
+  if (is.null(brut))
+    return(list(ok = FALSE, raison = "illisible (corrompu ou non-Excel)",
+                donnees = NULL))
+  s <- verifier_sifac(brut)
+  if (is.null(s)) {
+    manquantes <- cols_sifac_requises[!(cols_sifac_requises %in% names(brut))]
+    return(list(
+      ok = FALSE,
+      raison = paste0("colonnes requises manquantes : ",
+                      paste(manquantes, collapse = ", ")),
+      donnees = NULL
+    ))
+  }
+  # nettoyage + calcul : E3 — `donnees` n'est pas encore versé depenses()
+  list(ok = TRUE, raison = NULL, donnees = s)
+}
+
+valider_metas <- function(fichier) {
+  m <- tryCatch(
+    transformer_metas(lecture_metadonnees(fichier)),
+    error = function(e) NULL
+  )
+  if (is.null(m))
+    return(list(
+      ok = FALSE,
+      raison = paste0(
+        "feuilles manquantes ou illisibles (metadonnees, repartition, ",
+        "personnel, autres_depenses) — voir la page Aide"
+      ),
+      donnees = NULL
+    ))
+  list(ok = TRUE, raison = NULL, donnees = m)
+}
+
+valider_ventilation <- function(fichier) {
+  # E4 : lecture/affectation pas encore câblées — contrôle minimal ici :
+  # fichier ouvrable (xlsx ou ods). La validation métier (feuilles
+  # configuration/ventilation) arrive en E4.
+  ok <- tryCatch({
+    if (grepl("\\.ods$", fichier$name %||% "", ignore.case = TRUE))
+      readODS::read_ods(fichier$datapath, sheet = 1)
+    else
+      readxl::read_excel(fichier$datapath)
+    TRUE
+  }, error = function(e) FALSE)
+  if (!ok)
+    return(list(ok = FALSE, raison = "illisible (corrompu ou non-Excel/ODS)",
+                donnees = NULL))
+  list(ok = TRUE, raison = NULL, donnees = NULL)
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
@@ -1461,9 +1582,17 @@ body, .navbar, .btn, .form-control, .form-select {
   font-style: italic;
   margin: 0.25rem 0 0.75rem;
 }
-/* Statuts d'import (sidebar) : neutre (attente), vert (OK), cramoisi (KO). */
-.statut-import.statut-ok { color: #228833; }
-.statut-import.statut-ko { color: #b30e2a; }
+/* Statuts d'import (sidebar) : neutre (attente), vert (OK). Le KO est
+   illisible en cramoisi sur le pétrole de la sidebar — fond ROUGE CLAIR
+   + texte rouge foncé (constaté : onboarding). */
+.statut-import.statut-ok { color: #7ed99f; }
+.statut-import.statut-ko {
+  color: #7a0c1e;
+  background: #f3d3d8;
+  border-radius: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  margin-top: 0.15rem;
+}
 /* Note « mode partiel » de l'Accueil (métadonnées absentes) : encart tan
    clair, accord avec l'identité « aide = tan » du tiroir. */
 .note-import {
@@ -1569,6 +1698,49 @@ body, .navbar, .btn, .form-control, .form-select {
   color: rgba(242, 238, 231, 0.55);
   margin: 0.2rem 0 0.6rem;
 }
+/* Sections d'import numérotées (onboarding) : pastille de rang dans le
+   titre + micro-texte discret sous le titre. */
+.section-import { margin-bottom: 0.8rem; }
+.chip-num {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: rgba(242, 238, 231, 0.18);
+  border: 1px solid rgba(242, 238, 231, 0.45);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.chip-texte {
+  font-size: 0.75rem;
+  color: rgba(242, 238, 231, 0.65);
+  margin: -0.2rem 0 0.4rem;
+}
+/* Liste des erreurs par fichier invalide (sous les puces) : fond rouge
+   clair, texte rouge foncé — lisible sur le pétrole de la sidebar. */
+.chips-erreurs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.3rem 0 0.5rem;
+}
+.chip-erreur {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  background: #f3d3d8;
+  color: #7a0c1e;
+  border-radius: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.chip-erreur-symbole { flex: 0 0 auto; }
+.chip-erreur-nom { font-weight: 600; overflow-wrap: anywhere; }
+.chip-erreur-msg { flex: 1 1 auto; }
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -1610,6 +1782,27 @@ aide_tip <- function(texte, placement = "top") {
 }
 
 # --- Sidebar (repliable — bouton intégré par bslib) -------------
+# Section d'import numérotée (onboarding) : titre + pastille de rang +
+# infobulle + micro-texte, puis zone d'ajout / puces / statut (rendus
+# produits par la fabrique creer_chips côté serveur). La numérotation
+# suggère l'ordre de chargement : 1 métadonnées → 2 MAP → 3 SIFAC →
+# 4 ventilation.
+section_import <- function(n, id, titre, tip, texte) {
+  tags$div(
+    class = "section-import",
+    tags$p(
+      class = "chip-titre",
+      tags$span(class = "chip-num", as.character(n)),
+      titre,
+      aide_tip(tip)
+    ),
+    tags$p(class = "chip-texte", texte),
+    uiOutput(paste0(id, "_zone_ajout")),
+    uiOutput(paste0(id, "_zone_chips")),
+    uiOutput(paste0("statut_", id))
+  )
+}
+
 sidebar_tbb <- sidebar(
   id = "sidebar",
   # Ouverte au chargement sur desktop, repliée sur mobile (sinon elle
@@ -1617,45 +1810,51 @@ sidebar_tbb <- sidebar(
   open = list(desktop = "open", mobile = "closed"),
   width = 300,
   # Imports — en HAUT de la sidebar : les sélections de fichiers sont
-  # immédiatement visibles. Métadonnées FACULTATIVES (v2 — cf. PLAN.md,
-  # « Métadonnées facultatives ») : sans fichier, le tableau de bord
-  # fonctionne en mode partiel (seules les dépenses importées sont
-  # affichées — ni budget, ni prévisionnel ; comportement déjà effectif
-  # dans la v1, officialisé ici). Les statuts d'import sont réactifs
-  # (uiOutput) ; MAP/SIFAC/ventilation seront câblés en E2/E3/E4.
-  fileInput(
-    "metadonnees_fichier",
-    tags$span(
-      "Métadonnées (facultatif)",
-      aide_tip(paste0(
-        "Fichier Excel ou ODS du projet : nom, porteur, budget, ",
-        "répartition, personnel, autres dépenses. Facultatif — sans lui, ",
-        "chargez un fichier de dépenses (MAP ou SIFAC) : le tableau de ",
-        "bord affichera les dépenses importées, mais pas le budget ni le ",
-        "prévisionnel."
-      ))
+  # immédiatement visibles. Quatre sources, un seul mécanisme (chips
+  # harmonisés — onboarding) : bouton d'ajout, puces retirables avec
+  # statut et erreurs par fichier. Métadonnées FACULTATIVES (v2 —
+  # cf. PLAN.md, « Métadonnées facultatives ») : sans fichier, le
+  # tableau de bord fonctionne en mode partiel (seules les dépenses
+  # importées sont affichées).
+  section_import(
+    1, "metas", "Métadonnées (facultatif)",
+    paste0(
+      "Fichier Excel ou ODS du projet : nom, porteur, budget, ",
+      "répartition, personnel, autres dépenses. Facultatif — sans lui, ",
+      "chargez un fichier de dépenses (MAP ou SIFAC) : le tableau de ",
+      "bord affichera les dépenses importées, mais pas le budget ni le ",
+      "prévisionnel."
     ),
-    accept = c(".xlsx", ".ods")
+    "Budget, personnel, autres dépenses — XLSX ou ODS."
   ),
-  uiOutput("statut_metadonnees"),
-  tags$p(
-    class = "chip-titre",
-    "Dépenses MAP IRD",
-    aide_tip(paste0(
-      "Fichiers Excel des dépenses exportées depuis MAP (plusieurs fichiers ",
-      "possibles — chacun s'ajoute comme une puce, retirable individuellement). ",
-      "Un fichier invalide est ignoré : les autres restent pris en compte."
-    ))
+  section_import(
+    2, "map", "Dépenses MAP IRD",
+    paste0(
+      "Fichiers Excel des dépenses exportées depuis MAP (plusieurs ",
+      "fichiers possibles — chacun s'ajoute comme une puce, retirable ",
+      "individuellement). Un fichier invalide est ignoré : les autres ",
+      "restent pris en compte."
+    ),
+    "Exports de dépenses MAP — un ou plusieurs fichiers."
   ),
-  uiOutput("map_zone_ajout"),
-  uiOutput("map_zone_chips"),
-  uiOutput("statut_map"),
-  fileInput("sifac_fichier", "Dépenses SIFAC (plusieurs fichiers)",
-            accept = ".xlsx", multiple = TRUE),
-  tags$div(class = "statut-import", "⏳ En attente de fichier"),
-  fileInput("ventilation_fichier", "Ventilation budgétaire",
-            accept = ".xlsx"),
-  tags$div(class = "statut-import", "⏳ En attente de fichier"),
+  section_import(
+    3, "sifac", "Dépenses SIFAC",
+    paste0(
+      "Fichiers Excel des flux SIFAC (plusieurs fichiers possibles — ",
+      "chacun s'ajoute comme une puce, retirable individuellement). Un ",
+      "fichier invalide est ignoré : les autres restent pris en compte."
+    ),
+    "Exports de flux SIFAC — un ou plusieurs fichiers."
+  ),
+  section_import(
+    4, "ventilation", "Ventilation budgétaire",
+    paste0(
+      "Affectation des dépenses aux rubriques budgétaires (export). ",
+      "Fichier Excel ou ODS ; l'affectation et la consommation par ",
+      "rubrique arrivent à l'étape E4."
+    ),
+    "Affectation des dépenses aux rubriques budgétaires."
+  ),
   tags$hr(),
   # Options (mêmes identifiants que la v1 — E1). « Simplification des
   # dépenses » est actif par défaut ; le jargon « AE » est retiré du
@@ -1911,62 +2110,170 @@ ui <- tagList(
 # tempdir() et disparaissent à la fermeture de session.
 server <- function(input, output, session) {
 
-  # --- Imports ---------------------------------------------------
-  # Métadonnées FACULTATIVES (v2) : toutes les lecture_* retournent NULL
-  # sans fichier — le mode partiel (seules les dépenses importées) en
-  # découle naturellement, comme dans la v1. MAP/SIFAC (E2/E3) et la
-  # ventilation (E4) viendront s'ajouter à la fusion.
-  metas <- reactive(
-    transformer_metas(lecture_metadonnees(input$metadonnees_fichier))
-  )
-  repartition <- reactive(lecture_repartition(input$metadonnees_fichier))
-  personnel <- reactive(lecture_personnel(input$metadonnees_fichier))
-  autres_depenses <- reactive(
-    lecture_autres_depenses(input$metadonnees_fichier)
-  )
-
-  # --- Dépenses MAP : import par « chips » (E2) --------------------
-  # Les fichiers MAP s'ajoutent un à un (puces retirables) plutôt que via
-  # un fileInput multiple unique. État en mémoire de session (aucune
-  # persistance — règle absolue) : liste indexée par id stable (f1, f2, …)
-  # pour éviter tout échappement JS dans les boutons « retirer ».
+  # --- Imports : fabrique « chips » harmonisée (onboarding) -----------
+  # Les quatre sources partagent le même mécanisme (chips nés en E2) :
+  # bouton d'ajout (fileInput remis à neuf via nonce), puces retirables
+  # avec statut ✔/✖ par fichier + raison d'invalidité, état en mémoire de
+  # session (règle absolue — aucune persistance). Sources multi-fichiers
+  # (MAP, SIFAC) : accumulation ; sources mono-fichier (métadonnées,
+  # ventilation) : REMPLACEMENT à l'ajout.
   # CHANGEMENT vs v1 (PLAN.md) : un fichier invalide n'exclut plus que
   # LUI-MEME du calcul (la v1 : un fichier invalide invalidait tout
   # l'import — règle C4 assouplie).
-  rv_map <- reactiveValues(fichiers = list(), compteur = 0L, nonce = 0L)
+  creer_chips <- function(id, valider, multiple = TRUE,
+                          accept = ".xlsx", bouton = "Charger") {
+    rv <- reactiveValues(fichiers = list(), compteur = 0L, nonce = 0L)
 
-  # ajout : chaque sélection alimente la liste via chip_ajouter() (doublons
-  # name+size ignorés) ; le nonce remet le fileInput à neuf (ré-ajout du
-  # même fichier possible).
-  observeEvent(input$map_ajouter, {
-    f <- input$map_ajouter
-    if (is.null(f) || nrow(f) == 0)
-      return()
-    res <- chip_ajouter(rv_map$fichiers, rv_map$compteur, f)
-    rv_map$fichiers <- res$fichiers
-    rv_map$compteur <- res$compteur
-    rv_map$nonce <- rv_map$nonce + 1L
-  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+    # ajout : chip_ajouter (doublons name+size ignorés) ; le nonce remet
+    # le fileInput à neuf (ré-ajout du même fichier possible).
+    observeEvent(input[[paste0(id, "_ajouter")]], {
+      f <- input[[paste0(id, "_ajouter")]]
+      if (is.null(f) || nrow(f) == 0)
+        return()
+      if (!multiple)
+        rv$fichiers <- list()   # source mono-fichier : remplacement
+      res <- chip_ajouter(rv$fichiers, rv$compteur, f)
+      rv$fichiers <- res$fichiers
+      rv$compteur <- res$compteur
+      rv$nonce <- rv$nonce + 1L
+    }, ignoreNULL = TRUE, ignoreInit = TRUE)
 
-  # retrait par puce (id stable + nonce : re-déclenchement garanti)
-  observeEvent(input$map_retirer, {
-    req(input$map_retirer)
-    rv_map$fichiers <- chip_retirer(rv_map$fichiers, input$map_retirer$id)
-    rv_map$nonce <- rv_map$nonce + 1L
-  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+    # retrait par puce (id stable + nonce : re-déclenchement garanti)
+    observeEvent(input[[paste0(id, "_retirer")]], {
+      req(input[[paste0(id, "_retirer")]])
+      rv$fichiers <- chip_retirer(rv$fichiers,
+                                  input[[paste0(id, "_retirer")]]$id)
+      rv$nonce <- rv$nonce + 1L
+    }, ignoreNULL = TRUE, ignoreInit = TRUE)
 
-  # nettoyage par fichier (mémoïsé : partagé entre les puces — statut ✔/✖ —
-  # et la fusion). tryCatch : un fichier corrompu vaut NULL (illisible).
-  map_nettoyes <- reactive(
-    lapply(rv_map$fichiers, function(f)
-      tryCatch(nettoyer_map(lire_map(f$datapath)), error = function(e) NULL))
+    # validation par fichier (mémoïsée : partagée entre les puces et les
+    # pipelines). tryCatch : une erreur inattendue vaut « illisible ».
+    verifs <- reactive(
+      lapply(rv$fichiers, function(f)
+        tryCatch(valider(f),
+                 error = function(e)
+                   list(ok = FALSE, raison = "illisible", donnees = NULL)))
+    )
+
+    # zone d'ajout : fileInput remis à neuf à chaque opération (nonce)
+    output[[paste0(id, "_zone_ajout")]] <- renderUI({
+      rv$nonce
+      fileInput(
+        paste0(id, "_ajouter"), NULL, multiple = multiple, accept = accept,
+        buttonLabel = bouton
+      )
+    })
+
+    # puces : statut ✔/✖ + nom + bouton « retirer » (id algonumérique :
+    # aucun échappement JS) ; sous les puces, la liste des erreurs par
+    # fichier invalide (raison lisible — onboarding).
+    output[[paste0(id, "_zone_chips")]] <- renderUI({
+      fich <- rv$fichiers
+      if (length(fich) == 0)
+        return(tags$div(class = "chip-vide", "Aucun fichier chargé"))
+
+      v <- verifs()
+      ko <- v[!vapply(v, function(x) x$ok, logical(1))]
+      tagList(
+        tags$div(
+          class = "chips",
+          lapply(names(fich), function(i) {
+            f <- fich[[i]]
+            ok <- v[[i]]$ok
+            tags$span(
+              class = "chip",
+              tags$span(
+                class = if (ok) "chip-statut chip-ok" else "chip-statut chip-ko",
+                title = if (ok) "Fichier valide" else v[[i]]$raison,
+                if (ok) "✔" else "✖"
+              ),
+              tags$span(class = "chip-nom", title = f$name, f$name),
+              tags$button(
+                class = "chip-retirer", type = "button", "×",
+                title = "Retirer ce fichier",
+                onclick = paste0(
+                  "Shiny.setInputValue('", id, "_retirer', {id: '", i,
+                  "', nonce: Math.random()});"
+                )
+              )
+            )
+          })
+        ),
+        if (length(ko) > 0)
+          tags$div(
+            class = "chips-erreurs",
+            lapply(names(ko), function(i)
+              tags$div(
+                class = "chip-erreur",
+                tags$span(class = "chip-erreur-symbole", "✖"),
+                tags$span(class = "chip-erreur-nom", fich[[i]]$name),
+                tags$span(class = "chip-erreur-msg", ko[[i]]$raison)
+              ))
+          )
+      )
+    })
+
+    list(rv = rv, verifs = verifs)
+  }
+
+  chips_metas <- creer_chips(
+    "metas", valider_metas, multiple = FALSE,
+    accept = c(".xlsx", ".ods"), bouton = "Charger"
+  )
+  chips_map <- creer_chips(
+    "map", valider_map, multiple = TRUE, accept = ".xlsx",
+    bouton = tags$span(icon("plus"), " Ajouter")
+  )
+  chips_sifac <- creer_chips(
+    "sifac", valider_sifac, multiple = TRUE, accept = ".xlsx",
+    bouton = tags$span(icon("plus"), " Ajouter")
+  )
+  chips_vent <- creer_chips(
+    "ventilation", valider_ventilation, multiple = FALSE,
+    accept = c(".xlsx", ".ods"), bouton = "Charger"
   )
 
-  # fusion des fichiers VALIDES uniquement (fusionner_map : un invalide
-  # s'exclut lui-même — C4 assoupli)
-  depenses_map_brutes <- reactive(fusionner_map(map_nettoyes()))
+  # --- Métadonnées (puce mono-fichier) --------------------------------
+  # Métadonnées FACULTATIVES (v2) : sans fichier, toutes les lecture_*
+  # retournent NULL — le mode partiel (seules les dépenses importées) en
+  # découle naturellement, comme dans la v1.
+  fichier_meta <- reactive({
+    fich <- chips_metas$rv$fichiers
+    if (length(fich) == 0)
+      return(NULL)
+    fich[[1]]
+  })
+  metas <- reactive({
+    f <- fichier_meta()
+    if (is.null(f))
+      return(NULL)
+    valider_metas(f)$donnees
+  })
+  repartition <- reactive({
+    f <- fichier_meta()
+    if (is.null(f)) NULL else lecture_repartition(f)
+  })
+  personnel <- reactive({
+    f <- fichier_meta()
+    if (is.null(f)) NULL else lecture_personnel(f)
+  })
+  autres_depenses <- reactive({
+    f <- fichier_meta()
+    if (is.null(f)) NULL else lecture_autres_depenses(f)
+  })
+
+  # --- Dépenses MAP (pipeline) ----------------------------------------
+  # Fusion des fichiers VALIDES uniquement (fusionner_map : un invalide
+  # s'exclut lui-même — C4 assoupli) ; les `donnees` validées viennent
+  # des puces (chips_map$verifs()).
+  depenses_map_brutes <- reactive(
+    fusionner_map(lapply(chips_map$verifs(), function(v) v$donnees))
+  )
 
   depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
+
+  # SIFAC (E3) et ventilation (E4) : puces + statuts câblés, mais
+  # pipelines (nettoyage, calcul, affectation) pas encore branchés.
 
   # Fusion des dépenses : corps du reactive v1 `depenses()`, extrait en
   # fonction pure pour les tests (E1.3). SIFAC (E3) reste absent (NULL).
@@ -2007,30 +2314,21 @@ server <- function(input, output, session) {
   disponible <- reactive(total_disponible(depenses(), repartition()))
   proportion <- reactive(proportion_consomme(depenses(), repartition()))
 
-  # --- Statut d'import des métadonnées (sidebar) -------------------
-  output$statut_metadonnees <- renderUI({
-    f <- input$metadonnees_fichier
-    if (is.null(f))
+  # --- Statuts d'import (sidebar) ------------------------------------
+  # Un badge par source : en attente / erreur (la raison détaillée par
+  # fichier est portée par la liste d'erreurs sous les puces) / succès.
+  # Le détail des colonnes attendues est renvoyé vers la page Aide.
+
+  output$statut_metas <- renderUI({
+    fich <- chips_metas$rv$fichiers
+    if (length(fich) == 0)
       return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
 
-    # Fichier chargé : comme la v1, on liste les feuilles manquantes ou
-    # illisibles (contrat : metadonnees, repartition, personnel,
-    # autres_depenses). Message COURT ici — le détail (colonnes, offsets
-    # « skip », modèle Excel) est renvoyé vers l'Aide.
-    manquantes <- character(0)
-    if (is.null(metas()))           manquantes <- c(manquantes, "metadonnees")
-    if (is.null(repartition()))     manquantes <- c(manquantes, "repartition")
-    if (is.null(personnel()))       manquantes <- c(manquantes, "personnel")
-    if (is.null(autres_depenses())) manquantes <- c(manquantes, "autres_depenses")
-
-    if (length(manquantes) > 0)
+    v <- chips_metas$verifs()[[1]]
+    if (!v$ok)
       return(tags$div(
         class = "statut-import statut-ko",
-        paste0(
-          "✖ Feuilles manquantes ou illisibles : ",
-          paste(manquantes, collapse = ", "),
-          ". Vérifiez le fichier (modèle disponible dans l'Aide)."
-        )
+        paste0("✖ ", v$raison, ".")
       ))
 
     # Dépenses apportées par le FICHIER de métadonnées (RH + autres) :
@@ -2044,71 +2342,71 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Import MAP : zone d'ajout + puces + badge (sidebar) ----------
-  # Le fileInput est remis à neuf à chaque ajout/retrait (nonce) : le
-  # champ se vide après chaque ajout et le ré-ajout du même fichier
-  # fonctionne (un nouveau datapath Shiny déclenche l'observateur).
-  output$map_zone_ajout <- renderUI({
-    rv_map$nonce   # dépendance : re-rend (champ neuf) à chaque ajout/retrait
-    fileInput(
-      "map_ajouter", NULL, multiple = TRUE, accept = ".xlsx",
-      buttonLabel = tags$span(icon("plus"), " Ajouter")
-    )
-  })
-
-  # Puces : nom du fichier + statut ✔/✖ (validité calculée une fois par
-  # fichier via map_nettoyes(), partagé avec la fusion) + bouton « retirer ».
-  # L'id (f1, f2, …) est algonumérique : aucun échappement JS nécessaire.
-  output$map_zone_chips <- renderUI({
-    fich <- rv_map$fichiers
-    if (length(fich) == 0)
-      return(tags$div(class = "chip-vide", "Aucun fichier chargé"))
-
-    net <- map_nettoyes()
-    tags$div(
-      class = "chips",
-      lapply(names(fich), function(id) {
-        f <- fich[[id]]
-        cleaned <- net[[id]]
-        ok <- !is.null(cleaned) && nrow(cleaned) > 0
-        tags$span(
-          class = "chip",
-          tags$span(
-            class = if (ok) "chip-statut chip-ok" else "chip-statut chip-ko",
-            title = if (ok) "Fichier valide"
-                    else "Fichier invalide (illisible ou colonnes requises manquantes)",
-            if (ok) "✔" else "✖"
-          ),
-          tags$span(class = "chip-nom", title = f$name, f$name),
-          tags$button(
-            class = "chip-retirer", type = "button", "×",
-            title = "Retirer ce fichier",
-            onclick = paste0(
-              "Shiny.setInputValue('map_retirer', {id: '", id,
-              "', nonce: Math.random()});"
-            )
-          )
-        )
-      })
-    )
-  })
-
-  # Badge agrégé : nombre de dépenses MAP fusionnées. Le détail par fichier
-  # (✔/✖) est porté par les puces ; le détail des colonnes par l'Aide.
   output$statut_map <- renderUI({
-    if (length(rv_map$fichiers) == 0)
+    fich <- chips_map$rv$fichiers
+    if (length(fich) == 0)
       return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
 
     d <- depenses_map()
     if (is.null(d))
       return(tags$div(
         class = "statut-import statut-ko",
-        "✖ Aucun fichier MAP valide (illisible ou colonnes requises manquantes)."
+        "✖ Aucun fichier MAP valide (voir l'erreur ci-dessous)."
       ))
 
+    n_fich <- sum(vapply(chips_map$verifs(), function(v) v$ok, logical(1)))
     tags$div(
       class = "statut-import statut-ok",
-      paste0("✔ ", nrow(d), " dépense(s) MAP chargée(s).")
+      paste0("✔ ", nrow(d), " dépense(s) MAP chargée(s) (",
+             n_fich, " fichier(s)).")
+    )
+  })
+
+  output$statut_sifac <- renderUI({
+    fich <- chips_sifac$rv$fichiers
+    if (length(fich) == 0)
+      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
+
+    n_ok <- sum(vapply(chips_sifac$verifs(), function(v) v$ok, logical(1)))
+    if (n_ok == 0)
+      return(tags$div(
+        class = "statut-import statut-ko",
+        "✖ Aucun fichier SIFAC valide (voir l'erreur ci-dessous)."
+      ))
+
+    tagList(
+      tags$div(
+        class = "statut-import statut-ok",
+        paste0("✔ ", n_ok, " fichier(s) SIFAC chargé(s).")
+      ),
+      tags$div(
+        class = "statut-import",
+        "Calcul et détail des dépenses : étape E3."
+      )
+    )
+  })
+
+  output$statut_ventilation <- renderUI({
+    fich <- chips_vent$rv$fichiers
+    if (length(fich) == 0)
+      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
+
+    v <- chips_vent$verifs()[[1]]
+    if (!v$ok)
+      return(tags$div(
+        class = "statut-import statut-ko",
+        paste0("✖ ", v$raison, ".")
+      ))
+
+    tagList(
+      tags$div(
+        class = "statut-import statut-ok",
+        "✔ Fichier de ventilation chargé."
+      ),
+      tags$div(
+        class = "statut-import",
+        "Affectation et consommation par rubrique : étape E4."
+      )
     )
   })
 

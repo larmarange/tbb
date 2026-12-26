@@ -566,7 +566,7 @@ test_that("v2 serveur : état initial sans fichier — mode partiel", {
     # Aucun fichier chargé : totaux à « — », note « mode partiel »,
     # statut en attente — le tableau de bord reste lançable (v2 : les
     # métadonnées sont facultatives, cf. PLAN.md).
-    expect_match(out_html(output, "statut_metadonnees"), "En attente")
+    expect_match(out_html(output, "statut_metas"), "En attente")
     expect_match(out_html(output, "accueil_note"), "mode partiel")
     expect_match(out_html(output, "vb_budget"), "—")
     expect_match(out_html(output, "vb_composantes"), "—")
@@ -583,6 +583,14 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
   # dur — leçon E1.4 : l'affichage R arrondit à 7 chiffres significatifs,
   # 284814.36 s'affiche « 284814.4 »).
   fil <- list(name = basename(f), datapath = f)
+  # input des chips : structure fileInput (data.frame name/size/type/datapath)
+  fil_df <- data.frame(
+    name = basename(f),
+    size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f,
+    stringsAsFactors = FALSE
+  )
   rep <- env$lecture_repartition(fil)
   budget <- env$budget_total_hors_fg(rep)
   dep <- env$assembler_depenses(
@@ -593,8 +601,9 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
   prop <- env$proportion_consomme(dep, rep)
 
   shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : course « init » des observeEvent
     session$setInputs(
-      metadonnees_fichier = fil,
+      metas_ajouter = fil_df,
       simplification_ae = TRUE,     # défaut de l'UI v2
       exclure_dep_nulles = FALSE
     )
@@ -612,7 +621,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
                  fixed = TRUE)
 
     # Statut : succès + nombre de dépenses fusionnées
-    statut <- out_html(output, "statut_metadonnees")
+    statut <- out_html(output, "statut_metas")
     expect_match(statut, "✔")
     expect_match(statut, paste0(nrow(dep), " dépense"), fixed = TRUE)
 
@@ -877,6 +886,97 @@ test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-
   expect_null(env$fusionner_map(list()))
 })
 
+# --- Validation par fichier (valider_*, onboarding) --------------------
+# Chaque source expose valider(fichier) → list(ok, raison, donnees) :
+# les puces affichent le statut + la raison ; les pipelines consomment
+# `donnees`. Tests sur jeux locaux + fixtures temporaires.
+
+test_that("v2 valider_map : valide / colonnes manquantes / illisible", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(), "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+
+  # valide : ok + données nettoyées non vides
+  v <- env$valider_map(list(name = basename(f), datapath = f))
+  expect_true(v$ok)
+  expect_null(v$raison)
+  expect_false(is.null(v$donnees))
+  expect_gt(nrow(v$donnees), 0)
+
+  # lisible mais colonnes requises absentes → raison détaillée
+  f_inval <- file.path(tempdir(), "map_colonnes_invalides.xlsx")
+  writexl::write_xlsx(data.frame(a = 1, b = 2), f_inval)
+  v2 <- env$valider_map(list(name = basename(f_inval), datapath = f_inval))
+  expect_false(v2$ok)
+  expect_match(v2$raison, "colonnes requises manquantes")
+  expect_null(v2$donnees)
+
+  # illisible (texte brut renommé .xlsx) → « illisible »
+  f_txt <- file.path(tempdir(), "map_texte.xlsx")
+  writeLines("ceci n'est pas un fichier Excel", f_txt)
+  v3 <- env$valider_map(list(name = basename(f_txt), datapath = f_txt))
+  expect_false(v3$ok)
+  expect_match(v3$raison, "illisible")
+  expect_null(v3$donnees)
+})
+
+test_that("v2 valider_sifac : valide / colonnes manquantes", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(), "dotation_ceped",
+                 "depenses_sifac_H02R196_v2026-12-07.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+
+  v <- env$valider_sifac(list(name = basename(f), datapath = f))
+  expect_true(v$ok)
+  expect_null(v$raison)
+  expect_false(is.null(v$donnees))
+
+  f_inval <- file.path(tempdir(), "sifac_colonnes_invalides.xlsx")
+  writexl::write_xlsx(data.frame(a = 1, b = 2), f_inval)
+  v2 <- env$valider_sifac(list(name = basename(f_inval),
+                               datapath = f_inval))
+  expect_false(v2$ok)
+  expect_match(v2$raison, "colonnes requises manquantes")
+  expect_null(v2$donnees)
+})
+
+test_that("v2 valider_metas : valide / feuilles invalides", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+
+  v <- env$valider_metas(list(name = basename(f), datapath = f))
+  expect_true(v$ok)
+  expect_null(v$raison)
+  expect_false(is.null(v$donnees))   # métadonnées pivotées (liste)
+
+  # fichier Excel sans les feuilles attendues → KO + raison
+  f_inval <- file.path(tempdir(), "metas_invalides.xlsx")
+  writexl::write_xlsx(list(autre = data.frame(a = 1)), f_inval)
+  v2 <- env$valider_metas(list(name = basename(f_inval),
+                               datapath = f_inval))
+  expect_false(v2$ok)
+  expect_match(v2$raison, "feuilles manquantes ou illisibles")
+  expect_null(v2$donnees)
+})
+
+test_that("v2 valider_ventilation : fichier ouvrable / illisible (E4 minimal)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+
+  # contrôle minimal E4 : fichier ouvrable (données pas encore câblées)
+  v <- env$valider_ventilation(list(name = basename(f), datapath = f))
+  expect_true(v$ok)
+
+  f_txt <- file.path(tempdir(), "ventilation_texte.xlsx")
+  writeLines("pas un Excel", f_txt)
+  v2 <- env$valider_ventilation(list(name = basename(f_txt),
+                                     datapath = f_txt))
+  expect_false(v2$ok)
+  expect_match(v2$raison, "illisible")
+})
+
 # --- Chips d'import (E2) : intégration serveur -----------------------
 # NOTE testServer : le premier flush consomme la course « init » des
 # observeEvent (ignoreInit = TRUE) — sans échauffement (`flushReact()`),
@@ -929,7 +1029,7 @@ test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut 
     expect_true(all(grepl("^map_", dep$id)))
 
     # statut métadonnées toujours en attente (mode partiel : MAP seules)
-    expect_match(out_html(output, "statut_metadonnees"), "En attente")
+    expect_match(out_html(output, "statut_metas"), "En attente")
 
     # la puce affiche le fichier avec le statut ✔
     chips <- out_html(output, "map_zone_chips")
