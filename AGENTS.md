@@ -364,6 +364,14 @@ Détails SIFAC, Aide.
   valeur importée. Et **pas d'`actionButton` dans `renderUI`** (compteur
   réinitialisé à chaque recréation → déclenchement rejoué) : préférer un
   `tags$button` + `onclick="Shiny.setInputValue(..., Math.random())"`.
+- **`testServer` + `observeEvent` : échauffement requis** (vérifié, chips E2).
+  Dans le banc de test, le premier flush consomme la course « init » des
+  `observeEvent` (`ignoreInit = TRUE`) : sans échauffement, le premier
+  `session$setInputs(...)` ne déclenche **pas** le handler (artefact du banc —
+  dans le navigateur le flush a lieu à chaque événement). Parer :
+  `session$flushReact()` en première instruction du bloc de test. D'où aussi
+  l'extraction de la logique d'état des chips en fonctions pures testables
+  hors session (`chip_ajouter` / `chip_retirer` / `fusionner_map`, E2).
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

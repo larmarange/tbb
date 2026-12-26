@@ -1049,6 +1049,58 @@ calcul_depenses_map <- function(map) {
     select(nature, annee, id, description, reserve, engage, paye, bloque, notes)
 }
 
+# --- Chips d'import (E2) : gestion d'état pure ----------------------
+# L'état des puces (fichiers ajoutés/retirés) est porté par de petites
+# FONCTIONS PURES — les observateurs Shiny ne font que les appeler et
+# stocker le résultat dans un reactiveValues (logique testable hors
+# session, cf. E1). Un fichier est une liste : id (stable, f1/f2/… —
+# algonumérique, aucun échappement JS dans les boutons « retirer »),
+# name, datapath, size, type.
+
+# Ajout des fichiers d'un fileInput (`nouveau` : data.frame name/size/
+# type/datapath, possiblement plusieurs lignes). Les doublons — nom ET
+# taille déjà présents — sont ignorés (isTRUE(all.equal(...)) tolère
+# int/double : la taille peut arriver sous deux types). Retourne
+# list(fichiers = ..., compteur = ...) ; les ids suivent le compteur.
+chip_ajouter <- function(fichiers, compteur, nouveau) {
+  for (i in seq_len(nrow(nouveau))) {
+    deja <- vapply(fichiers, function(x)
+      identical(x$name, nouveau$name[i]) &&
+        isTRUE(all.equal(x$size, nouveau$size[i])),
+      logical(1))
+    if (!any(deja)) {
+      compteur <- compteur + 1L
+      id_f <- paste0("f", compteur)
+      fichiers[[id_f]] <- list(
+        id = id_f, name = nouveau$name[i], datapath = nouveau$datapath[i],
+        size = nouveau$size[i], type = nouveau$type[i]
+      )
+    }
+  }
+  list(fichiers = fichiers, compteur = compteur)
+}
+
+# Retrait d'une puce par son id stable (inoffensif si l'id est inconnu).
+chip_retirer <- function(fichiers, id) {
+  fichiers[[id]] <- NULL
+  # cas limite : `list()[["x"]] <- NULL` vaut NULL (retrait sur un état
+  # déjà vide — ex. double-clic sur ×) ; on normalise en liste vide pour
+  # que l'état des puces soit toujours une liste.
+  if (is.null(fichiers)) list() else fichiers
+}
+
+# Fusion des fichiers MAP nettoyés (un élément par puce) : un fichier
+# invalide (NULL — illisible — ou vide) ne s'exclut que LUI-MEME du
+# calcul. Assouplit la règle C4 de la v1, où un fichier invalide
+# invalidait TOUT l'import (décision consignée PLAN.md, chips E2).
+# Retourne NULL si aucun fichier valide.
+fusionner_map <- function(res) {
+  res <- Filter(function(x) !is.null(x) && nrow(x) > 0, res)
+  if (length(res) == 0)
+    return(NULL)
+  bind_rows(res)
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
@@ -1425,6 +1477,66 @@ body, .navbar, .btn, .form-control, .form-select {
 .meta-table { font-size: 0.9rem; margin-bottom: 0; }
 .meta-table th, .meta-table td { text-align: right; }
 .meta-table th:first-child, .meta-table td:first-child { text-align: left; }
+/* ── Import par « chips » (E2) ───────────────────────────────────
+   Puces de fichiers ajoutables/retraitables sur le pétrole de la
+   sidebar : fond crème translucide, texte crème, statut ✔ vert clair /
+   ✖ cramoisi clair (contraste sur fond sombre). Un fichier invalide
+   n'exclut que lui-même du calcul (PLAN.md, assouplit C4). */
+.chip-titre {
+  color: #f2eee7;
+  font-size: 0.95rem;
+  margin: 0.25rem 0 0.4rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.6rem;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(242, 238, 231, 0.12);
+  border: 1px solid rgba(242, 238, 231, 0.35);
+  border-radius: 1rem;
+  padding: 0.15rem 0.3rem 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  color: #f2eee7;
+  max-width: 100%;
+}
+.chip-nom {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12rem;
+}
+.chip-statut { font-size: 0.85rem; flex: 0 0 auto; }
+.chip-ok { color: #7ed99f; }    /* vert clair lisible sur pétrole */
+.chip-ko { color: #ff9db0; }    /* cramoisi clair */
+.chip-retirer {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: rgba(242, 238, 231, 0.7);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 0.3rem;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.chip-retirer:hover, .chip-retirer:focus {
+  color: #ff9db0;
+  background: rgba(242, 238, 231, 0.15);
+}
+.chip-vide {
+  font-size: 0.78rem;
+  color: rgba(242, 238, 231, 0.55);
+  margin: 0.2rem 0 0.6rem;
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -1494,8 +1606,17 @@ sidebar_tbb <- sidebar(
     accept = c(".xlsx", ".ods")
   ),
   uiOutput("statut_metadonnees"),
-  fileInput("map_fichier", "Dépenses MAP IRD (plusieurs fichiers)",
-            accept = ".xlsx", multiple = TRUE),
+  tags$p(
+    class = "chip-titre",
+    "Dépenses MAP IRD",
+    aide_tip(paste0(
+      "Fichiers Excel des dépenses exportées depuis MAP (plusieurs fichiers ",
+      "possibles — chacun s'ajoute comme une puce, retirable individuellement). ",
+      "Un fichier invalide est ignoré : les autres restent pris en compte."
+    ))
+  ),
+  uiOutput("map_zone_ajout"),
+  uiOutput("map_zone_chips"),
   uiOutput("statut_map"),
   fileInput("sifac_fichier", "Dépenses SIFAC (plusieurs fichiers)",
             accept = ".xlsx", multiple = TRUE),
@@ -1772,42 +1893,46 @@ server <- function(input, output, session) {
     lecture_autres_depenses(input$metadonnees_fichier)
   )
 
-  # --- Dépenses MAP (E2, motif C4 de la v1) ------------------------
-  # Lecture Excel unique par fichier (liste brute — un élément par fichier,
-  # NULL si illisible), partagée entre les dépenses nettoyées (chaîne de
-  # calcul) et les données brutes (diagnostics de la sidebar). Aucune
-  # persistance : la liste vit dans la mémoire de la session Shiny. Un
-  # fichier vide ou invalide invalide tout l'import (retour NULL).
-  lectures_map <- reactive({
-    f <- input$map_fichier
-    if (is.null(f)) return(NULL)
+  # --- Dépenses MAP : import par « chips » (E2) --------------------
+  # Les fichiers MAP s'ajoutent un à un (puces retirables) plutôt que via
+  # un fileInput multiple unique. État en mémoire de session (aucune
+  # persistance — règle absolue) : liste indexée par id stable (f1, f2, …)
+  # pour éviter tout échappement JS dans les boutons « retirer ».
+  # CHANGEMENT vs v1 (PLAN.md) : un fichier invalide n'exclut plus que
+  # LUI-MEME du calcul (la v1 : un fichier invalide invalidait tout
+  # l'import — règle C4 assouplie).
+  rv_map <- reactiveValues(fichiers = list(), compteur = 0L, nonce = 0L)
 
-    f$datapath |> purrr::map(lire_map)
-  })
+  # ajout : chaque sélection alimente la liste via chip_ajouter() (doublons
+  # name+size ignorés) ; le nonce remet le fileInput à neuf (ré-ajout du
+  # même fichier possible).
+  observeEvent(input$map_ajouter, {
+    f <- input$map_ajouter
+    if (is.null(f) || nrow(f) == 0)
+      return()
+    res <- chip_ajouter(rv_map$fichiers, rv_map$compteur, f)
+    rv_map$fichiers <- res$fichiers
+    rv_map$compteur <- res$compteur
+    rv_map$nonce <- rv_map$nonce + 1L
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
 
-  depenses_map_brutes <- reactive({
-    res <- lectures_map()
-    if (is.null(res)) return(NULL)
+  # retrait par puce (id stable + nonce : re-déclenchement garanti)
+  observeEvent(input$map_retirer, {
+    req(input$map_retirer)
+    rv_map$fichiers <- chip_retirer(rv_map$fichiers, input$map_retirer$id)
+    rv_map$nonce <- rv_map$nonce + 1L
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
 
-    res <- res |> purrr::map(nettoyer_map)
+  # nettoyage par fichier (mémoïsé : partagé entre les puces — statut ✔/✖ —
+  # et la fusion). tryCatch : un fichier corrompu vaut NULL (illisible).
+  map_nettoyes <- reactive(
+    lapply(rv_map$fichiers, function(f)
+      tryCatch(nettoyer_map(lire_map(f$datapath)), error = function(e) NULL))
+  )
 
-    if (any(unlist(purrr::map(res, is.null))) ||
-        any(unlist(purrr::map(res, nrow)) == 0)) return(NULL)
-
-    bind_rows(res)
-  })
-
-  depenses_map_non_nettoyees <- reactive({
-    res <- lectures_map()
-    if (is.null(res)) return(NULL)
-
-    # ignorer les fichiers illisibles (NULL) plutôt que de laisser
-    # bind_rows() échouer
-    res <- Filter(Negate(is.null), res)
-    if (length(res) == 0) return(NULL)
-
-    bind_rows(res)
-  })
+  # fusion des fichiers VALIDES uniquement (fusionner_map : un invalide
+  # s'exclut lui-même — C4 assoupli)
+  depenses_map_brutes <- reactive(fusionner_map(map_nettoyes()))
 
   depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
 
@@ -1883,61 +2008,72 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Statut d'import MAP (sidebar) --------------------------------
-  # Même logique que la v1 (fichier illisible vs colonnes requises
-  # manquantes vs réussidi), en badge court ; le détail des colonnes est
-  # renvoyé vers l'Aide.
-  output$statut_map <- renderUI({
-    f <- input$map_fichier
-    if (is.null(f))
-      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
-
-    # Fichier(s) chargé(s) mais import invalide
-    if (is.null(depenses_map())) {
-      tmp <- depenses_map_non_nettoyees()
-
-      # A17 : message distinct si le fichier n'a pas pu être lu du tout
-      # (corrompu / non Excel) — éviter le trompeur « colonnes manquantes »
-      if (is.null(tmp))
-        return(tags$div(
-          class = "statut-import statut-ko",
-          "✖ Au moins un des fichiers MAP n'a pas pu être lu (corrompu ou format non Excel)."
-        ))
-
-      m <- !(cols_map_requises %in% names(tmp))
-      manquantes <- cols_map_requises[m] |> paste(collapse = ", ")
-      return(tags$div(
-        class = "statut-import statut-ko",
-        paste0("✖ Fichier(s) MAP incorrect(s) — colonnes requises manquantes : ",
-               manquantes, ".")
-      ))
-    }
-
-    # Import réussi : nombre de dépenses MAP + note sur les colonnes
-    # optionnelles (un seul fichier — sinon impossible de les vérifier).
-    n_map <- nrow(depenses_map())
-    badge <- tags$div(
-      class = "statut-import statut-ok",
-      paste0("✔ ", n_map, " dépense(s) MAP chargée(s).")
+  # --- Import MAP : zone d'ajout + puces + badge (sidebar) ----------
+  # Le fileInput est remis à neuf à chaque ajout/retrait (nonce) : le
+  # champ se vide après chaque ajout et le ré-ajout du même fichier
+  # fonctionne (un nouveau datapath Shiny déclenche l'observateur).
+  output$map_zone_ajout <- renderUI({
+    rv_map$nonce   # dépendance : re-rend (champ neuf) à chaque ajout/retrait
+    fileInput(
+      "map_ajouter", NULL, multiple = TRUE, accept = ".xlsx",
+      buttonLabel = tags$span(icon("plus"), " Ajouter")
     )
+  })
 
-    if (nrow(f) == 1) {
-      tmp <- depenses_map_non_nettoyees()
-      m <- !(cols_map_optionnelles_toutes %in% names(tmp))
-      if (any(m)) {
-        manquantes <- cols_map_optionnelles_toutes[m] |> paste(collapse = ", ")
-        badge <- tagList(
-          badge,
-          tags$div(
-            class = "statut-import",
-            paste0("Colonnes optionnelles manquantes : ", manquantes,
-                   " (ameliorent la description des dépenses).")
+  # Puces : nom du fichier + statut ✔/✖ (validité calculée une fois par
+  # fichier via map_nettoyes(), partagé avec la fusion) + bouton « retirer ».
+  # L'id (f1, f2, …) est algonumérique : aucun échappement JS nécessaire.
+  output$map_zone_chips <- renderUI({
+    fich <- rv_map$fichiers
+    if (length(fich) == 0)
+      return(tags$div(class = "chip-vide", "Aucun fichier chargé"))
+
+    net <- map_nettoyes()
+    tags$div(
+      class = "chips",
+      lapply(names(fich), function(id) {
+        f <- fich[[id]]
+        cleaned <- net[[id]]
+        ok <- !is.null(cleaned) && nrow(cleaned) > 0
+        tags$span(
+          class = "chip",
+          tags$span(
+            class = if (ok) "chip-statut chip-ok" else "chip-statut chip-ko",
+            title = if (ok) "Fichier valide"
+                    else "Fichier invalide (illisible ou colonnes requises manquantes)",
+            if (ok) "✔" else "✖"
+          ),
+          tags$span(class = "chip-nom", title = f$name, f$name),
+          tags$button(
+            class = "chip-retirer", type = "button", "×",
+            title = "Retirer ce fichier",
+            onclick = paste0(
+              "Shiny.setInputValue('map_retirer', {id: '", id,
+              "', nonce: Math.random()});"
+            )
           )
         )
-      }
-    }
+      })
+    )
+  })
 
-    badge
+  # Badge agrégé : nombre de dépenses MAP fusionnées. Le détail par fichier
+  # (✔/✖) est porté par les puces ; le détail des colonnes par l'Aide.
+  output$statut_map <- renderUI({
+    if (length(rv_map$fichiers) == 0)
+      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
+
+    d <- depenses_map()
+    if (is.null(d))
+      return(tags$div(
+        class = "statut-import statut-ko",
+        "✖ Aucun fichier MAP valide (illisible ou colonnes requises manquantes)."
+      ))
+
+    tags$div(
+      class = "statut-import statut-ok",
+      paste0("✔ ", nrow(d), " dépense(s) MAP chargée(s).")
+    )
   })
 
   # --- Page Accueil : value boxes ----------------------------------

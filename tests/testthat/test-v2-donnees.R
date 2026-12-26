@@ -746,14 +746,105 @@ test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
   expect_true(isTRUE(all.equal(d1, d2)))          # dépenses calculées identiques
 })
 
-test_that("v2 serveur : import MAP — dépenses fusionnées (préfixe map_), statut ✔", {
+# --- Chips d'import (E2) : fonctions pures --------------------------
+# La logique d'état des puces (ajout/retrait/dédoublonnage, fusion en
+# excluant seulement les fichiers invalides) est testable HORS session
+# (stratégie E1 : fonctions pures + observateurs Shiny minces).
+
+test_that("v2 chips : chip_ajouter — ids stables f1/f2/…, dédoublonnage nom+size", {
+  env <- tbb_v2_charger()
+  type_x <- "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  fil <- data.frame(
+    name = c("a.xlsx", "b.xlsx"),
+    size = c(100, 200),
+    type = rep(type_x, 2),
+    datapath = c("/tmp/a.xlsx", "/tmp/b.xlsx"),
+    stringsAsFactors = FALSE
+  )
+
+  # état vide : deux puces créées (f1, f2), compteur incrémenté
+  r <- env$chip_ajouter(list(), 0L, fil)
+  expect_equal(r$compteur, 2L)
+  expect_named(r$fichiers, c("f1", "f2"))
+  expect_equal(r$fichiers$f1$name, "a.xlsx")
+  expect_equal(r$fichiers$f2$datapath, "/tmp/b.xlsx")
+
+  # même fichier via un SECOND chemin (nom+size identiques) → doublon ignoré
+  fil2 <- fil[1, , drop = FALSE]
+  fil2$datapath <- "/tmp/copie_a.xlsx"
+  r2 <- env$chip_ajouter(r$fichiers, r$compteur, fil2)
+  expect_equal(r2$compteur, 2L)
+  expect_length(r2$fichiers, 2)
+
+  # fichier différent → ajoutée normalement (f3)
+  fil3 <- data.frame(name = "c.xlsx", size = 300, type = type_x,
+                     datapath = "/tmp/c.xlsx", stringsAsFactors = FALSE)
+  r3 <- env$chip_ajouter(r2$fichiers, r2$compteur, fil3)
+  expect_equal(r3$compteur, 3L)
+  expect_named(r3$fichiers, c("f1", "f2", "f3"))
+
+  # même nom mais taille différente → PAS un doublon (fichier distinct, f4)
+  fil4 <- data.frame(name = "a.xlsx", size = 999, type = type_x,
+                     datapath = "/tmp/a2.xlsx", stringsAsFactors = FALSE)
+  r4 <- env$chip_ajouter(r3$fichiers, r3$compteur, fil4)
+  expect_equal(r4$compteur, 4L)
+
+  # taille entier vs double (100L vs 100) → all.equal tolère → doublon ignoré
+  fil5 <- data.frame(name = "a.xlsx", size = 100L, type = type_x,
+                     datapath = "/tmp/a3.xlsx", stringsAsFactors = FALSE)
+  r5 <- env$chip_ajouter(r4$fichiers, r4$compteur, fil5)
+  expect_equal(r5$compteur, 4L)
+})
+
+test_that("v2 chips : chip_retirer — suppression par id (no-op si id inconnu)", {
+  env <- tbb_v2_charger()
+  fich <- list(
+    f1 = list(id = "f1", name = "a.xlsx"),
+    f2 = list(id = "f2", name = "b.xlsx")
+  )
+  r <- env$chip_retirer(fich, "f1")
+  expect_named(r, "f2")
+  # id inconnu : no-op (la puce existante est conservée)
+  expect_named(env$chip_retirer(r, "f9"), "f2")
+  # liste vide : no-op sans erreur (état normalisé en liste vide —
+  # names(list()) vaut NULL, d'où expect_length plutôt que expect_named)
+  r_empty <- env$chip_retirer(list(), "f1")
+  expect_type(r_empty, "list")
+  expect_length(r_empty, 0)
+})
+
+test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-même", {
+  env <- tbb_v2_charger()
+  t1 <- tibble::tibble(x = 1, y = "a")
+  t2 <- tibble::tibble(x = 2, y = "b")
+
+  # NULL (illisible) et tibble vide sont écartés ; les valides sont fusionnés
+  # (assouplit C4 : la v1 invalidait TOUT l'import si un fichier échouait)
+  r <- env$fusionner_map(list(a = t1, b = NULL,
+                              c = tibble::tibble(), d = t2))
+  expect_equal(nrow(r), 2)
+  expect_equal(r$x, c(1, 2))
+
+  # tous invalides (ou liste vide) → NULL (aucune dépense MAP)
+  expect_null(env$fusionner_map(list(a = NULL, b = tibble::tibble())))
+  expect_null(env$fusionner_map(list()))
+})
+
+# --- Chips d'import (E2) : intégration serveur -----------------------
+# NOTE testServer : le premier flush consomme la course « init » des
+# observeEvent (ignoreInit = TRUE) — sans échauffement (`flushReact()`),
+# le premier setInputs ne déclenche PAS le handler (artefact du banc de
+# test ; dans le navigateur le flush a lieu à chaque événement — chaîne
+# validée manuellement). Les observateurs ne font qu'appeler les fonctions
+# pures testées ci-dessus.
+
+test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut ✔, retrait", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
-  # `map_fichier` est un fileInput multiple = TRUE : dans l'app réelle,
-  # input$map_fichier est un data.frame (une ligne par fichier) — on mime
-  # cette structure (nrow(f) = nombre de fichiers dans statut_map).
+  # `map_ajouter` est un fileInput multiple = TRUE (remis à neuf via nonce) :
+  # input$map_ajouter est un data.frame (une ligne par fichier choisi).
   fil <- data.frame(
     name = basename(f),
     size = file.info(f)$size,
@@ -771,8 +862,9 @@ test_that("v2 serveur : import MAP — dépenses fusionnées (préfixe map_), st
   ))
 
   suppressWarnings(shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(
-      map_fichier = fil,
+      map_ajouter = fil,
       simplification_ae = TRUE,      # défaut de l'UI v2
       exclure_dep_nulles = FALSE
     )
@@ -791,5 +883,88 @@ test_that("v2 serveur : import MAP — dépenses fusionnées (préfixe map_), st
 
     # statut métadonnées toujours en attente (mode partiel : MAP seules)
     expect_match(out_html(output, "statut_metadonnees"), "En attente")
+
+    # la puce affiche le fichier avec le statut ✔
+    chips <- out_html(output, "map_zone_chips")
+    expect_match(chips, basename(f), fixed = TRUE)
+    expect_match(chips, "chip-ok")
+
+    # RETRAIT de la puce (id stable f1) → plus aucune dépense MAP
+    session$setInputs(map_retirer = list(id = "f1", nonce = 0.5))
+    expect_null(depenses())
+    expect_match(out_html(output, "statut_map"), "En attente")
+  }))
+})
+
+test_that("v2 chips MAP : un fichier invalide n'exclut que lui-même (C4 assoupli)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  # fichier invalide : colonnes requises manquantes (vs la règle C4 v1 où
+  # un fichier invalide invalidait TOUT l'import — assoupli en v2, PLAN.md)
+  tmp <- tempfile(fileext = ".xlsx")
+  writexl::write_xlsx(data.frame(a = 1, b = 2), tmp)
+  on.exit(unlink(tmp), add = TRUE)
+
+  type_x <- "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  fil_multi <- rbind(
+    data.frame(name = basename(f), size = file.info(f)$size,
+               type = type_x, datapath = f, stringsAsFactors = FALSE),
+    data.frame(name = "invalide.xlsx", size = file.info(tmp)$size,
+               type = type_x, datapath = tmp, stringsAsFactors = FALSE)
+  )
+
+  n_map <- nrow(suppressWarnings(
+    env$calcul_depenses_map(env$nettoyer_map(env$lire_map(f)))
+  ))
+
+  suppressWarnings(shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : consume la course « init »
+    session$setInputs(map_ajouter = fil_multi, simplification_ae = TRUE,
+                      exclure_dep_nulles = FALSE)
+
+    # seules les dépenses du fichier VALIDE sont fusionnées
+    dep <- depenses()
+    expect_equal(nrow(dep), n_map)
+    expect_true(all(grepl("^map_", dep$id)))
+    # statut agrégé ✔ (au moins un fichier valide)
+    expect_match(out_html(output, "statut_map"), "✔")
+    # les deux puces sont affichées : une ✔ (valide) et une ✖ (invalide)
+    chips <- out_html(output, "map_zone_chips")
+    expect_match(chips, "chip-ok")
+    expect_match(chips, "chip-ko")
+  }))
+})
+
+test_that("v2 chips MAP : dédoublonnage par nom+size (ajout en double ignoré)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  # même fichier via un SECOND chemin (datapath distinct → l'observateur se
+  # re-déclenche) mais nom+size identiques → dédoublonné (chip_ajouter)
+  tmp2 <- tempfile(fileext = ".xlsx")
+  file.copy(f, tmp2)
+  on.exit(unlink(tmp2), add = TRUE)
+
+  type_x <- "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  fil <- data.frame(name = basename(f), size = file.info(f)$size,
+                    type = type_x, datapath = f, stringsAsFactors = FALSE)
+  fil2 <- fil
+  fil2$datapath <- tmp2
+
+  n_map <- nrow(suppressWarnings(
+    env$calcul_depenses_map(env$nettoyer_map(env$lire_map(f)))
+  ))
+
+  suppressWarnings(shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : consume la course « init »
+    session$setInputs(map_ajouter = fil, simplification_ae = TRUE,
+                      exclure_dep_nulles = FALSE)
+    session$setInputs(map_ajouter = fil2, simplification_ae = TRUE,
+                      exclure_dep_nulles = FALSE)
+    # compté une seule fois (pas de doublon)
+    expect_equal(nrow(depenses()), n_map)
   }))
 })
