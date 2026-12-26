@@ -576,3 +576,69 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
     expect_false(grepl("mode partiel", note, fixed = TRUE))
   })
 })
+
+# --- E1.6b : panneau métadonnées (lister_metas, tableau_repartition) ------
+
+test_that("v2 tableau_repartition : agrégation, TOTAL, format euros", {
+  env <- tbb_v2_charger()
+  rep <- tibble::tibble(
+    annee = c(2025, 2025, 2026),
+    type = c("Fonctionnement", "Fonctionnement", "Personnel"),
+    montant = c(100, 200, 300)
+  )
+  tbl <- env$tableau_repartition(rep)
+  expect_true("Nature des dépenses" %in% names(tbl))
+  expect_true(all(c("2025", "2026", "TOTAL") %in% names(tbl)))
+  expect_true("TOTAL" %in% tbl[["Nature des dépenses"]])   # ligne TOTAL
+
+  fonct <- tbl |> dplyr::filter(`Nature des dépenses` == "Fonctionnement")
+  expect_equal(fonct[["2025"]], env$label_euro(300))        # 100 + 200
+  expect_equal(fonct[["2026"]], env$label_euro(0))
+  expect_equal(fonct[["TOTAL"]], env$label_euro(300))
+
+  tot <- tbl |> dplyr::filter(`Nature des dépenses` == "TOTAL")
+  expect_equal(tot[["TOTAL"]], env$label_euro(600))         # 100+200+300
+
+  expect_null(env$tableau_repartition(NULL))
+})
+
+test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés", {
+  env <- tbb_v2_charger()
+  metas <- tibble::tibble(
+    nom = "Projet X",
+    porteur = "IRD",
+    charge_projet = "M. Dupont",
+    debut = as.Date("2025-01-15"),
+    fin = as.Date("2026-12-31"),
+    frais_gestion = 5000
+  )
+  lignes <- env$lister_metas(metas, 100000)
+  labels <- vapply(lignes, function(l) l$label, character(1))
+  expect_true(all(c("Porteur", "Chargé·e de projet", "Début", "Fin",
+                    "Budget total", "Frais de gestion") %in% labels))
+  # « nom » n'est pas une ligne d'infos (utilisé comme sous-titre)
+  expect_false("nom" %in% labels)
+
+  porteur <- lignes[[which(labels == "Porteur")]]
+  expect_equal(porteur$valeur, "IRD")
+  debut <- lignes[[which(labels == "Début")]]
+  expect_match(debut$valeur, "15 janvier 2025")             # date en français
+  budget <- lignes[[which(labels == "Budget total")]]
+  expect_equal(budget$valeur, env$label_euro(105000))       # 100000 + 5000
+
+  # Pas de budget hors FG → ni « Budget total » ni « Frais de gestion »
+  lignes2 <- env$lister_metas(metas, NULL)
+  labels2 <- vapply(lignes2, function(l) l$label, character(1))
+  expect_false("Budget total" %in% labels2)
+  expect_false("Frais de gestion" %in% labels2)
+
+  # Colonnes NA ou absentes ignorées (plus robuste que la v1)
+  metas2 <- tibble::tibble(porteur = "IRD", charge_projet = NA_character_)
+  lignes3 <- env$lister_metas(metas2, NULL)
+  labels3 <- vapply(lignes3, function(l) l$label, character(1))
+  expect_true("Porteur" %in% labels3)
+  expect_false("Chargé·e de projet" %in% labels3)           # NA ignoré
+  expect_false("Bailleur / Financeur" %in% labels3)         # absente ignorée
+
+  expect_null(env$lister_metas(NULL, 100))
+})

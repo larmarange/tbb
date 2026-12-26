@@ -535,6 +535,101 @@ consommation_annuelle <- function(dep) {
     )
 }
 
+# --- Métadonnées : infos générales + répartition (E1.6b) ---------
+# Extraction PURE du panneau « Métadonnées » de l'Accueil v1.
+
+# Informations générales : liste de lignes {label, valeur} — valeur déjà
+# formatée (dates en français, montants en euros, parts en %). NULL si pas
+# de métadonnées. Les colonnes absentes ou NA sont ignorées (plus robuste
+# que la v1, qui affichait « NA »). Le « Budget total » (hors FG + frais de
+# gestion) et les « Frais de gestion » (avec leurs parts en %) ne sont
+# ajoutés que si un budget hors FG est disponible (feuille repartition).
+lister_metas <- function(metas, budget_total) {
+  if (is.null(metas))
+    return(NULL)
+
+  fmt <- function(id, libelle, date = FALSE) {
+    if (!(id %in% names(metas)))
+      return(NULL)
+    v <- metas[[id]]
+    if (length(v) == 0 || (length(v) == 1 && is.na(v)))
+      return(NULL)
+    if (date)
+      v <- format_date_fr(v)
+    list(label = libelle, valeur = as.character(v))
+  }
+
+  lignes <- Filter(Negate(is.null), list(
+    fmt("porteur", "Porteur"),
+    fmt("charge_projet", "Chargé·e de projet"),
+    fmt("bailleur", "Bailleur / Financeur"),
+    fmt("gestionnaire", "Organisme gestionnaire"),
+    fmt("eotp", "eOTP(s)"),
+    fmt("cfi", "Centre financier (CFI)"),
+    fmt("contrat", "Numéro de contrat"),
+    fmt("debut", "Début", date = TRUE),
+    fmt("fin", "Fin", date = TRUE)
+  ))
+
+  # Budget total (frais de gestion inclus) et frais de gestion — A10 :
+  # parts en % par division protégée.
+  if (!is.null(budget_total)) {
+    fg <- metas$frais_gestion %||% 0
+    lignes <- c(lignes, list(
+      list(label = "Budget total",
+           valeur = label_euro(budget_total + fg)),
+      list(label = "Frais de gestion",
+           valeur = paste0(
+             label_euro(fg), " (",
+             div_protegee(fg, budget_total) |> label_pourcent(),
+             " du total hors FG ; ",
+             div_protegee(fg, budget_total + fg) |> label_pourcent(),
+             " du total)"
+           ))
+    ))
+  }
+
+  lignes
+}
+
+# Répartition budgétaire prévisionnelle (hors frais de gestion) : somme par
+# (type, année), pivot en large (colonnes = années), colonne et ligne TOTAL,
+# montants en euros. NULL si pas de répartition. (Portage du reactive v1
+# `tableau_repartition`.)
+tableau_repartition <- function(repartition) {
+  if (is.null(repartition))
+    return(NULL)
+
+  tbl <- repartition |>
+    group_by(type, annee) |>
+    summarise(montant = sum(montant, na.rm = TRUE), .groups = "drop") |>
+    pivot_wider(
+      names_from = annee,
+      values_from = montant,
+      values_fill = 0
+    ) |>
+    # TOTAL par ligne : `sum(c_across(...))` exige rowwise() quand la table
+    # est « plate » — or cette version utilise .groups = "drop" (ci-dessus),
+    # où dplyr (>= 1.2) effondrerait la somme en total général recyclé sur
+    # toutes les lignes sans rowwise(). (La v1 s'en passe : son `summarise`
+    # sans .groups laisse la table groupée par type — une ligne par groupe —
+    # et `sum(c_across(...))` y est déjà exact par groupe.) ungroup() après
+    # pour aplatir avant l'agrégat TOTAL.
+    rowwise() |>
+    mutate(TOTAL = sum(c_across(where(is.numeric)))) |>
+    ungroup()
+
+  somme <- tbl |>
+    ungroup() |>
+    summarise(across(where(is.numeric), sum)) |>
+    mutate(type = "TOTAL")
+
+  tbl |>
+    bind_rows(somme) |>
+    rename(`Nature des dépenses` = type) |>
+    mutate(across(where(is.numeric), label_euro))
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
@@ -881,6 +976,36 @@ body, .navbar, .btn, .form-control, .form-select {
   margin: 1rem 0;
 }
 .note-import .bi, .note-import svg { color: #a98d76; }
+/* Panneau « Métadonnées » de l'Accueil (E1.6b) : carte infos générales
+   (dl en paires label/valeur) + carte répartition budgétaire (tableau). */
+.meta-panel {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.meta-dl {
+  margin: 0;
+}
+.meta-ligne {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  border-bottom: 1px solid #f0ede8;
+}
+.meta-ligne:last-child { border-bottom: none; }
+.meta-ligne dt {
+  font-weight: 600;
+  min-width: 13rem;
+  color: #3d3935;
+  margin: 0;
+}
+.meta-ligne dd {
+  margin: 0;
+  flex: 1;
+}
+.meta-table { font-size: 0.9rem; margin-bottom: 0; }
+.meta-table th, .meta-table td { text-align: right; }
+.meta-table th:first-child, .meta-table td:first-child { text-align: left; }
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -1135,7 +1260,10 @@ page_accueil <- function() {
     # + note d'aide à l'import (masquée une fois les métadonnées chargées).
     uiOutput("vb_budget"),
     uiOutput("vb_composantes"),
-    uiOutput("accueil_note")
+    uiOutput("accueil_note"),
+    # Panneau « Métadonnées » (infos générales + répartition budgétaire) —
+    # affiché uniquement quand des métadonnées sont chargées (E1.6b).
+    uiOutput("meta_panel")
   )
 }
 
@@ -1373,6 +1501,44 @@ server <- function(input, output, session) {
         "prévisionnel."
       )
     )
+  })
+
+  # --- Page Accueil : panneau métadonnées (E1.6b) ------------------
+  output$meta_panel <- renderUI({
+    m <- metas()
+    if (is.null(m))
+      return(NULL)
+
+    lignes <- lister_metas(m, budget_total())
+    rep <- tableau_repartition(repartition())
+
+    infos <- card(
+      class = "meta-card",
+      card_header("Informations générales"),
+      tags$dl(
+        class = "meta-dl",
+        lapply(lignes, function(l) {
+          tags$div(class = "meta-ligne",
+                   tags$dt(l$label),
+                   tags$dd(l$valeur))
+        })
+      )
+    )
+
+    repart <- if (!is.null(rep))
+      card(
+        class = "meta-card",
+        card_header("Répartition budgétaire prévisionnelle (hors frais de gestion)"),
+        tags$table(
+          class = "table table-sm meta-table",
+          tags$thead(tags$tr(lapply(names(rep), tags$th))),
+          tags$tbody(lapply(seq_len(nrow(rep)), function(i) {
+            tags$tr(lapply(unname(as.list(rep[i, ])), tags$td))
+          }))
+        )
+      )
+
+    tags$div(class = "meta-panel", infos, repart)
   })
 }
 
