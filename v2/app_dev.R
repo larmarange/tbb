@@ -1242,9 +1242,20 @@ body, .navbar, .btn, .form-control, .form-select {
 /* Badges de statut d'import (sidebar) — statiques au socle, dynamiques en E1 */
 .statut-import { font-size: 0.78rem; color: #6b6560; margin: -0.4rem 0 0.7rem; }
 /* Pied de page (bas de la zone de contenu, sous toutes les pages).
-   Sobre et discret : petite taille, gris, lien turquoise souligné. */
+   Sobre et discret : petite taille, gris, lien turquoise souligné.
+   Avec `fillable = TRUE`, page_navbar replie le conteneur des pages
+   (.tab-content, min-height: 0) à la hauteur disponible : le contenu
+   déborde alors VISUELLEMENT par-dessus le pied de page (constaté :
+   les tuiles « Composantes de la dépense » passaient sous le pied).
+   Correctif : le contenu défile dans SON propre conteneur
+   (.tab-content), le pied reste ancré en bas sans chevauchement ; la
+   marge du pied (héritée du flux normal) est neutralisée — le gap
+   flex de bslib suffit — et .main, qui ne scrolle plus rien, est
+   masqué (sinon une scrollbar secondaire parasite). */
+.bslib-page-main > .tab-content { overflow-y: auto; }
+.bslib-page-fill .main { overflow: hidden; }
 .pied-app {
-  margin-top: 2rem;
+  margin-top: 0;
   padding: 0.9rem 0 0.4rem;
   border-top: 1px solid rgba(0, 61, 76, 0.12);
   font-size: 0.8rem;
