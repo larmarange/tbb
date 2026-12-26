@@ -453,32 +453,66 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 
 # --- Compilation -------------------------------------------------------
 
-# Chemin de l'exécutable Quarto — ROBUSTE au PATH restreint de Shiny Server
-# (bug de prod du 26/12/2026 : « quarto --version » fonctionnait en terminal
-# — 1.11.9 — mais pas dans l'app : Shiny Server lance l'app via
-# « su --login », dont le PATH vient du profil de CONNEXION et non du
-# ~/.bashrc interactif — piège classique). Ordre de recherche : option
-# tbb_quarto, variable d'environnement TBB_QUARTO, PATH, puis emplacements
-# d'installation courants. Renvoie NULL si rien n'est trouvé.
-chemin_quarto <- function() {
+# Chemins candidats pour localiser l'exécutable Quarto, par ordre de
+# priorité : option tbb_quarto, variable d'environnement TBB_QUARTO, PATH,
+# puis emplacements d'installation courants — y compris les installations
+# versionnées (/opt/quarto-1.11.9/bin/quarto, ~/quarto-1.11.9/bin/quarto).
+chemins_quarto_candidats <- function() {
   home <- Sys.getenv("HOME")
-  candidats <- c(
+  c(
     getOption("tbb_quarto", NULL),
     Sys.getenv("TBB_QUARTO", ""),
     Sys.which("quarto"),
     "/usr/local/bin/quarto",
     "/usr/bin/quarto",
     "/opt/quarto/bin/quarto",
+    Sys.glob("/opt/quarto*/bin/quarto"),
     "/snap/bin/quarto",
     "/home/linuxbrew/.linuxbrew/bin/quarto",
     if (nzchar(home)) file.path(home, ".local/bin/quarto"),
-    ""
+    if (nzchar(home)) file.path(home, "bin/quarto"),
+    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/bin/quarto"))
   )
-  for (c in candidats) {
+}
+
+# Chemin de l'exécutable Quarto — ROBUSTE au PATH restreint de Shiny Server
+# (bug de prod du 26/12/2026 : « quarto --version » fonctionnait en terminal
+# — 1.11.9 — mais pas dans l'app : Shiny Server lance l'app via
+# « su --login », shell NON interactif — le PATH vient du profil de
+# CONNEXION et non du ~/.bashrc interactif, dont le garde-fou « si non
+# interactif, sortir » court-circuite même les ~/.profile qui le sourcent).
+# Renvoie NULL si rien n'est trouvé (cf. diagnostic_quarto pour le log).
+chemin_quarto <- function() {
+  for (c in c(chemins_quarto_candidats(), "")) {
     if (nzchar(c) && file.exists(c))
       return(c)
   }
   NULL
+}
+
+# Diagnostic de localisation de Quarto — STRING MULTILIGNE pour le message
+# d'erreur (et donc le log Shiny Server) : environnement technique du
+# processus Shiny uniquement (utilisateur, HOME, PATH, cwd) + état de
+# chaque chemin candidat. AUCUNE donnée utilisateur (RGPD respecté — ce
+# sont des variables d'environnement serveur). Sert à répondre à
+# « quarto marche en terminal mais pas dans l'app » : le log montre
+# exactement ce que le processus Shiny voit.
+diagnostic_quarto <- function() {
+  cands <- chemins_quarto_candidats()
+  etat <- if (length(cands))
+    ifelse(nzchar(cands) & file.exists(cands), "OUI", "non") else character()
+  paste0(
+    "\n--- Diagnostic Quarto (environnement du processus Shiny) ---",
+    "\nUSER    : ", Sys.getenv("USER", Sys.getenv("LOGNAME", "?")),
+    "\nHOME    : ", Sys.getenv("HOME", "?"),
+    "\nPATH    : ", Sys.getenv("PATH", "?"),
+    "\ncwd     : ", getwd(),
+    "\nwhich   : '", Sys.which("quarto"), "'",
+    "\ncandidats :",
+    paste0("\n  [", etat, "] ", ifelse(nzchar(cands), cands, "(vide)"),
+           collapse = ""),
+    "\n--- Fin du diagnostic ---"
+  )
 }
 
 # Compile le .qmd du dossier avec Quarto (format Typst) et retourne le
@@ -492,14 +526,15 @@ compiler_rapport <- function(dossier, timeout = 600) {
   pdf <- file.path(dossier, "rapport.pdf")
 
   # Quarto doit être joignable (cf. chemin_quarto — PATH restreint de
-  # Shiny Server) — sinon message explicite (la prod doit avoir quarto +
-  # typst installés — décision D11 du PLAN.md).
+  # Shiny Server) — sinon message explicite AVEC diagnostic (la prod doit
+  # avoir quarto + typst installés — décision D11 du PLAN.md).
   q <- chemin_quarto()
   if (is.null(q))
     stop("Quarto est introuvable sur le serveur (PATH et emplacements ",
          "courants ; option tbb_quarto ou variable d'environnement ",
          "TBB_QUARTO pour indiquer le chemin) — export PDF indisponible ",
-         "(quarto + typst doivent être installés — D11).")
+         "(quarto + typst doivent être installés — D11).",
+         diagnostic_quarto())
 
   sortie <- system2(
     q,

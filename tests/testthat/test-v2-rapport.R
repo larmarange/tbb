@@ -400,6 +400,14 @@ test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH re
   expect_true(is.null(q) ||
                 (is.character(q) && length(q) == 1L &&
                    nzchar(q) && file.exists(q)))
+
+  # Diagnostic (log de prod) : chaine multiligne avec l'environnement du
+  # processus et l'état des candidats — aucune donnée utilisateur (RGPD).
+  diag <- env$diagnostic_quarto()
+  expect_true(is.character(diag) && length(diag) == 1L)
+  expect_match(diag, "Diagnostic Quarto", fixed = TRUE)
+  expect_match(diag, "PATH", fixed = TRUE)
+  expect_match(diag, "/usr/local/bin/quarto", fixed = TRUE)
 })
 
 test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
