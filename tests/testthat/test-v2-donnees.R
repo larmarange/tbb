@@ -335,3 +335,56 @@ test_that("v2 ids_depenses_dupliques : détecte les id en double (A12)", {
                character(0))
   expect_equal(env$ids_depenses_dupliques(NULL), character(0))
 })
+
+# --- E1.4 : totaux budgétaire et des dépenses -------------------------------
+
+test_that("v2 budget_total_hors_fg : somme des 3 types, frais de gestion exclu", {
+  env <- tbb_v2_charger()
+  rep <- tibble::tibble(
+    annee = 2026,
+    type = c("Personnel", "Investissement", "Fonctionnement", "Frais de gestion"),
+    montant = c(100, 200, 300, 400)
+  )
+  # 100 + 200 + 300 = 600 ; « Frais de gestion » (400) exclu
+  expect_equal(env$budget_total_hors_fg(rep), 600)
+  expect_null(env$budget_total_hors_fg(NULL))
+})
+
+test_that("v2 total_consomme : somme des quatre composantes", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
+  expect_equal(env$total_consomme(dep), 200)
+  expect_null(env$total_consomme(NULL))
+})
+
+test_that("v2 total_disponible : budget − consommé (gardes NULL)", {
+  env <- tbb_v2_charger()
+  rep <- tibble::tibble(annee = 2026, type = "Fonctionnement", montant = 1000)
+  dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
+  expect_equal(env$total_disponible(dep, rep), 800)   # 1000 − 200
+  expect_null(env$total_disponible(dep, NULL))        # pas de budget
+  expect_null(env$total_disponible(NULL, rep))        # pas de dépenses
+})
+
+test_that("v2 proportion_consomme : ratio + garde division par zéro (A10)", {
+  env <- tbb_v2_charger()
+  rep <- tibble::tibble(annee = 2026, type = "Fonctionnement", montant = 1000)
+  dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
+  expect_equal(env$proportion_consomme(dep, rep), 0.2)   # 200 / 1000
+  # budget nul -> NULL (A10 : la valueBox n'affiche que le consommé)
+  rep0 <- tibble::tibble(annee = 2026, type = "Fonctionnement", montant = 0)
+  expect_null(env$proportion_consomme(dep, rep0))
+  expect_null(env$proportion_consomme(dep, NULL))
+})
+
+test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_ceped)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  rep <- env$lecture_repartition(list(datapath = f))
+  # La répartition dotation_ceped est 100 % « Fonctionnement » : le budget
+  # hors frais de gestion = somme de tous les montants.
+  expect_equal(env$budget_total_hors_fg(rep),
+               sum(rep$montant, na.rm = TRUE))
+})

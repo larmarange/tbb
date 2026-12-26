@@ -362,6 +362,65 @@ ids_depenses_dupliques <- function(dep) {
     dplyr::pull(id)
 }
 
+# --- Totaux budgétaire et des dépenses (E1.4) -----------------
+# Extraction pure des reactives v1 (mêmes gardes). Les composantes
+# simples (total_reserve/engage/paye/bloque = sum(dep$X, na.rm = TRUE))
+# sont recalculées à la volée dans l'app ; seules la somme consommée,
+# le budget hors frais de gestion et les ratios (avec gardes) sont
+# formalisés ici.
+#
+# budget_total_hors_fg : budget « hors frais de gestion » = somme des
+# montants de répartition dont le type est Personnel, Investissement ou
+# Fonctionnement (le type « Frais de gestion », le cas échéant, exclu).
+budget_total_hors_fg <- function(repartition) {
+  if (is.null(repartition))
+    return(NULL)
+
+  repartition |>
+    dplyr::filter(type %in% c("Personnel", "Investissement", "Fonctionnement")) |>
+    pull(montant) |>
+    sum(na.rm = TRUE)
+}
+
+# total_consomme : somme des quatre composantes des dépenses (NULL si
+# aucune dépense — comme les total_* de la v1).
+total_consomme <- function(dep) {
+  if (is.null(dep))
+    return(NULL)
+
+  sum(dep$reserve, na.rm = TRUE) +
+    sum(dep$engage,  na.rm = TRUE) +
+    sum(dep$paye,    na.rm = TRUE) +
+    sum(dep$bloque,  na.rm = TRUE)
+}
+
+# total_disponible : budget hors frais de gestion − consommé.
+total_disponible <- function(dep, repartition) {
+  budget   <- budget_total_hors_fg(repartition)
+  consomme <- total_consomme(dep)
+
+  if (is.null(budget) || is.null(consomme))
+    return(NULL)
+
+  budget - consomme
+}
+
+# proportion_consomme : consommé / budget hors frais de gestion.
+proportion_consomme <- function(dep, repartition) {
+  budget   <- budget_total_hors_fg(repartition)
+  consomme <- total_consomme(dep)
+
+  if (is.null(budget) || is.null(consomme))
+    return(NULL)
+
+  # A10 : garde contre la division par zéro (budget absent ou nul) — la
+  # valueBox affiche alors uniquement le montant consommé (cas NULL).
+  if (is.na(budget) || budget == 0)
+    return(NULL)
+
+  consomme / budget
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
