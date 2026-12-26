@@ -23,9 +23,11 @@
 #   - mise en page (retours utilisateur du 26/12/2026) : A4, marges
 #     réduites, TEMPLATE Typst personnalisé (v2/rapport/rapport-template.typ
 #     — option `template:` du format) : surtitre « Tableau de Bord
-#     Budgétaire » (favicon, graisse LIGHT), titre = nom du projet,
+#     Budgétaire » (logo TBB agrandi sur la même ligne — reprise de la
+#     marque du bandeau, graisse LIGHT), titre = nom du projet,
 #     sous-titre « Rapport généré le <date> » en REGULAR plus petit,
-#     en-tête de page « Tableau de Bord Budgétaire · <projet> », pied de
+#     en-tête de page « Tableau de Bord Budgétaire · <projet> » CENTRÉ et
+#     MASQUÉ sur la première page, pied de
 #     page « x / XX » (10 px) ; PAS de sommaire (retiré — demande
 #     utilisateur du 26/12/2026), sections numérotées (« 1.1 »), texte
 #     aligné à gauche ; tuiles de la Synthèse en raw Typst

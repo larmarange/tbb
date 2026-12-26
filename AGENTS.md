@@ -875,7 +875,13 @@ consignées dans `PLAN.md`, chantier D).
     mappe libellé → fond : marque / teinte claire du feu tricolore /
     couleurs pleines des composantes, `rapport_echapper_typst` neutralise
     `#` `@` `[` `]` `\`) — le bloc est émis par un chunk R
-    **`knitr::asis_output`** (cf. « Pièges connus »).
+    **`knitr::asis_output`** (cf. « Pièges connus ») et un `#v(0.9em)`
+    d'air est émis EN TÊTE (le bloc suit le titre de niveau 1 de la
+    section — retour utilisateur du 26/12/2026). `rapport_gt_2col`
+    (« Informations générales », tableau 1.2) : **ligne d'en-tête des
+    colonnes supprimée** (`tab_options(column_labels.hidden = TRUE)` —
+    plus de `<thead>` dans le HTML gt) + **première colonne en gras**
+    (retours utilisateur du 26/12/2026).
   - `v2/rapport/rapport-template.typ` — **template PANDOC COMPLET** du
     rapport (copie du template par défaut de Quarto pour le format typst,
     `share/formats/typst/pandoc/typst.template`, dans laquelle le `conf`
@@ -884,12 +890,17 @@ consignées dans `PLAN.md`, chantier D).
     vide (pas de `$body$` substitué — vérifié ; cf. « Pièges connus »).
     Adaptations (retours utilisateur du 26/12/2026) : texte aligné à
     GAUCHE (défaut : justifié) ; bloc titre avec **surtitre
-    « Tableau de Bord Budgétaire » (favicon + graisse LIGHT** — TTF 300),
+    « Tableau de Bord Budgétaire » (logo TBB + graisse LIGHT** — TTF 300 ;
+    logo CANONIQUE `logo.svg` carré pétrole, visible sur fond blanc — la
+    variante crème `logo-navbar.svg` est réservée à la navbar pétrole ;
+    agrandi à 1,6 em et centré verticalement sur le texte via
+    `box(baseline:)` — reprise de la marque du bandeau),
     titre gras, sous-titre REGULAR plus petit ; **en-tête de page**
-    « Tableau de Bord Budgétaire · <projet> » ; **pied de page « x / XX »**
+    « Tableau de Bord Budgétaire · <projet> », **centré et masqué sur la
+    première page** ; **pied de page « x / XX »**
     (10 px) ; **bordures haute/basse des tableaux** (tan `#a98d76`).
-    Le favicon est copié dans le dossier de compilation par le
-    downloadHandler (`image("favicon.svg")` se résout relatif au .qmd).
+    Le logo est copié dans le dossier de compilation par le
+    downloadHandler (`image("logo.svg")` se résout relatif au .qmd).
   - `v2/rapport/polices/` — TTF Open Sans (**300** / 400 / 700 / italique),
     téléchargés par `scripts/get_fonts.R` (phase 2) — embarqués dans le
     dossier de compilation (`font-paths`).
@@ -1347,6 +1358,21 @@ Détails SIFAC, Aide.
     rend `columns: n` calé sur le contenu. Pour les tableaux « 2
     colonnes » du rapport, `rapport_largeurs_defaut` émet des pct (libellé
     + reste à parts égales).
+  - **`counter(page).get()` REND UN TABLEAU** (v2, 26/12/2026) : la
+    comparaison directe `> 1` échoue (« cannot compare array and
+    integer ») — utiliser `.first()` (comme le pied de page avec
+    `counter(page).final().first()`). Masquer l'en-tête sur la première
+    page : `header: context [ #if counter(page).get().first() > 1 [...] ]`.
+  - **`grid` n'a PAS de `valign`** (v2, 26/12/2026 — « unexpected
+    argument ») : pour centrer verticalement logo + texte sur une même
+    ligne (reprise de la marque du bandeau), envelopper l'image dans
+    `box(baseline: -0.42em)` — une image inline colle sinon à la
+    baseline du texte. Les variantes de logo : `logo.svg` (carré pétrole,
+    fond blanc) vs `logo-navbar.svg` (carré crème, navbar pétrole).
+  - **gt : `tab_options(column_labels.hidden = TRUE)`** supprime
+    COMPLÈTEMENT la ligne d'en-tête des colonnes (vérifié via
+    `as_raw_html` : plus de `<thead>`) — pour les tableaux label/valeur
+    qui se suffisent à eux-mêmes (tableau 1.2 du rapport).
   - **`test_dir()` change le cwd en `tests/testthat/`** — le test
     sous-processus de compilation (test-v2-pages.R) fait `setwd(dirname(f))`
     pour retrouver `v2/rapport.R` ; en prod Shiny le cwd = répertoire de

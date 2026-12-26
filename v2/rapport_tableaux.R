@@ -428,15 +428,17 @@ rapport_largeurs_defaut <- function(g, tbl, part_label) {
 
 # --- Constructeurs de tableaux ---------------------------------------
 
-# Table 2 colonnes (label / valeur) — tuiles « Budget » et « Informations
-# générales » de la Synthèse. `tbl` : tibble à 2 colonnes (la 2e — les
-# VALEURS — est alignée à droite). `labels` : en-têtes de colonnes
-# remplacés (character(2)) — les noms techniques des tibbles
-# (indicateur/valeur, label/valeur) ne doivent pas fuir dans le rapport.
-# `taux` : proportion numérique (0–1) de la « Taux de consommation » —
-# la VALEUR de cette ligne est rendue en couleur feu tricolore (même
-# sémantique que la « Part consommée » des autres tableaux ; la ligne est
-# repérée par son libellé en colonne 1).
+# Table 2 colonnes (label / valeur) — « Informations générales » de la
+# Synthèse. `tbl` : tibble à 2 colonnes (la 2e — les VALEURS — est alignée
+# à droite). `labels` : renommage interne des colonnes (character(2)) — les
+# noms techniques des tibbles (indicateur/valeur, label/valeur) ne doivent
+# pas fuir dans le rapport ; la LIGNE D'EN-TÊTE DES COLONNES N'EST PAS
+# AFFICHÉE (tab_options(column_labels.hidden) — retour utilisateur du
+# 26/12/2026 : le couple label/valeur se suffit) et la PREMIÈRE colonne
+# (les libellés) est en GRAS. `taux` : proportion numérique (0–1) de la
+# « Taux de consommation » — la VALEUR de cette ligne est rendue en couleur
+# feu tricolore (même sémantique que la « Part consommée » des autres
+# tableaux ; la ligne est repérée par son libellé en colonne 1).
 rapport_gt_2col <- function(tbl, labels = NULL, taux = NULL) {
   if (is.null(tbl))
     return(NULL)
@@ -444,7 +446,12 @@ rapport_gt_2col <- function(tbl, labels = NULL, taux = NULL) {
     names(tbl) <- labels
   cols <- names(tbl)
   g <- rapport_gt_base(tbl) |>
-    gt::cols_align(align = "right", columns = unname(utils::tail(cols, 1)))
+    gt::cols_align(align = "right", columns = unname(utils::tail(cols, 1))) |>
+    gt::tab_options(column_labels.hidden = TRUE) |>
+    gt::tab_style(
+      style = gt::cell_text(weight = "bold"),
+      locations = gt::cells_body(columns = unname(cols[1]))
+    )
   g <- rapport_largeurs_defaut(g, tbl, 68)
 
   if (!is.null(taux) && !is.na(taux)) {
@@ -686,10 +693,13 @@ rapport_tuile_typst <- function(label, valeur, fond) {
 # (clôtures ```{=typst} incluses) pour un chunk R `knitr::asis_output` ;
 # character(0) si rien à rendre. `taux` : proportion numérique (0–1) pour
 # la couleur feu tricolore de la tuile « Consommation du budget ».
+# Un `#v` d'air est émis EN TÊTE du bloc : le bloc suit immédiatement le
+# titre de niveau 1 de la section (« Synthèse ») et sans lui le titre de
+# groupe collait au titre de section (retour utilisateur du 26/12/2026).
 rapport_typst_tuiles <- function(synthese, taux = NULL) {
   if (is.null(synthese) || nrow(synthese) == 0)
     return(character(0))
-  blocs <- character(0)
+  blocs <- c("#v(0.9em)")
   for (grp in unique(synthese$groupe)) {
     rows <- synthese[synthese$groupe == grp, , drop = FALSE]
     n <- nrow(rows)

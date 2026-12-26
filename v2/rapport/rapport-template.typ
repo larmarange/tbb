@@ -9,16 +9,17 @@
 // remplace le template pandoc : un fichier partiel (juste `conf`) donnerait
 // un document vide (pas de substitution du corps — vérifié). Le fichier est
 // copié dans le dossier du .qmd par le downloadHandler ; les chemins
-// relatifs (image("favicon.svg")) se résolvent depuis le .typ compilé,
+// relatifs (image("logo.svg")) se résolvent depuis le .typ compilé,
 // lui-même dans ce dossier.
 //
 // Adaptations (retours utilisateur du 26/12/2026) :
 //   - texte ALIGNÉ À GAUCHE (template par défaut : justifié) ;
-//   - bloc titre : surtitre « Tableau de Bord Budgétaire » (favicon +
+//   - bloc titre : surtitre « Tableau de Bord Budgétaire » (logo TBB +
 //     graisse LIGHT — « léger, pas en gras »), titre (nom du projet, gras),
 //     sous-titre REGULAR et plus petit ; sans nom de projet (title: none),
 //     le surtitre tient lieu d'en-tête de page de titre ;
-//   - en-tête de page « Tableau de Bord Budgétaire · <nom du projet> » ;
+//   - en-tête de page « Tableau de Bord Budgétaire · <nom du projet> »,
+//     CENTRÉ et MASQUÉ sur la première page ;
 //   - pied de page « x / XX » (nombre total de pages, 10 px) ;
 //   - tableaux : bordures haute et basse pour les délimiter (les en-têtes
 //     de colonnes ne sont plus en pétrole — cf. rapport_gt_base de
@@ -28,7 +29,9 @@
 //
 // NE PAS « nettoyer » les variables pandoc ci-dessous (title, margin,
 // body, …) : ce sont leurs substitutions — le fichier est lu par pandoc
-// comme un template, pas par Typst directement.#set terms(hanging-indent: 1.5em)
+// comme un template, pas par Typst directement.
+
+#set terms(hanging-indent: 1.5em)
 
 #set table(
   inset: 6pt,
@@ -111,7 +114,8 @@ $endif$
   ) if authors != none and authors != ()
 
   // En-tête / pied de page (retours utilisateur du 26/12/2026) : en-tête
-  // « Tableau de Bord Budgétaire · <nom du projet> » (gris atténué), pied
+  // « Tableau de Bord Budgétaire · <nom du projet> » (gris atténué),
+  // CENTRÉ et MASQUÉ sur la première page (pas d'en-tête de garde), pied
   // « x / XX » (10 px — le décompte du nombre total de pages).
   set page(
     paper: paper,
@@ -119,9 +123,11 @@ $endif$
     numbering: pagenumbering,
     columns: cols,
     header: context [
-      #set text(size: 8pt, fill: rgb("#8a8378"))
-      #align(right)[
-        Tableau de Bord Budgétaire#if title != none [#h(0.4em)·#h(0.4em)#title]
+      #if counter(page).get().first() > 1 [
+        #set text(size: 8pt, fill: rgb("#8a8378"))
+        #align(center)[
+          Tableau de Bord Budgétaire#if title != none [#h(0.4em)·#h(0.4em)#title]
+        ]
       ]
     ],
     footer: context [
@@ -172,15 +178,20 @@ $endif$
     it,
   )
 
-  // Bloc titre : surtitre (favicon + nom de l'outil, LIGHT), titre (nom du
+  // Bloc titre : surtitre (logo TBB + nom de l'outil, LIGHT), titre (nom du
   // projet, gras), sous-titre REGULAR et plus petit (retours utilisateur
   // du 26/12/2026). Le bloc ne tient que s'il y a quelque chose à afficher.
   if title != none or subtitle != none {
     place(top, float: true, scope: "parent", clearance: 4mm, block(below: 1.5em, width: 100%)[
+      // Reprise de la marque du bandeau (navbar de l'app) : logo + texte
+      // sur UNE même ligne. Logo CANONIQUE (carré pétrole — visible sur
+      // fond blanc ; la variante crème logo-navbar.svg est réservée à la
+      // navbar pétrole). AGRANDI (1,6 em — ratio du bandeau ≈ 2× la taille
+      // du texte) et centré verticalement sur le texte : `box(baseline:)`
+      // (grid n'a pas de valign — vérifié ; l'image inline colle sinon à
+      // la baseline du texte).
       #align(center)[
-        #text(weight: "light", size: 0.9em, fill: rgb("#55514c"))[
-          #image("favicon.svg", height: 12pt) #h(0.4em)Tableau de Bord Budgétaire
-        ]
+        #box(baseline: -0.42em)[#image("logo.svg", height: 1.6em)]#h(0.4em)#text(weight: "light", size: 0.9em, fill: rgb("#55514c"))[Tableau de Bord Budgétaire]
       ]
       #if title != none {
         [

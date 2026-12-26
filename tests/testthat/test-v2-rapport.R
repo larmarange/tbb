@@ -183,13 +183,34 @@ test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
 test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
   # Retours utilisateur du 26/12/2026 : le pétrole « c'est fort » — fond
   # beige du thème (bg de theme_tbb) + texte noir. Vérifié via le HTML
-  # intermédiaire de gt (hex en MAJCUSCULES).
+  # intermédiaire de gt (hex en MAJCUSCULES). NB : rapport_gt_2col ne
+  # s'y prête plus (ligne d'en-tête retirée — test dédié plus bas).
   tab <- tab_rapport()
-  g <- tab$rapport_gt_2col(
-    tibble::tibble(a = "x", b = "1 €"), labels = c("Indicateur", "Valeur"))
+  conso <- tibble::tibble(
+    `Nature des dépenses` = c("Fonctionnement", "Total"),
+    Prévisionnel = c(41000, 143000),
+    Consommé = c(17500, 44500),
+    `Part consommée` = c(0.4268, 0.3112),
+    Disponible = c(23500, 98500)
+  )
+  g <- tab$rapport_gt_conso_budget(conso)
   html <- paste(gt::as_raw_html(g), collapse = "")
   expect_true(grepl("#F9F7F3", html, fixed = TRUE))
   expect_false(grepl("background-color: #003D4C", html, fixed = TRUE))
+})
+
+test_that("v2 rapport : gt_2col — sans en-tête de colonnes, 1re colonne grasse", {
+  # Retour utilisateur du 26/12/2026 (tableau 1.2 « Informations
+  # générales ») : ligne d'en-tête des colonnes SUPPRIMÉE
+  # (tab_options(column_labels.hidden) — vérifié : plus de <thead> dans
+  # le HTML gt) + première colonne (les libellés) en GRAS.
+  tab <- tab_rapport()
+  g <- tab$rapport_gt_2col(
+    tibble::tibble(a = c("x", "y"), b = c("1 €", "2 €")),
+    labels = c("Information", "Valeur"))
+  html <- paste(gt::as_raw_html(g), collapse = "")
+  expect_false(grepl("<thead", html, fixed = TRUE))
+  expect_true(grepl("font-weight: bold", html, fixed = TRUE))
 })
 
 test_that("v2 rapport : tuiles Typst de la Synthèse", {
@@ -208,8 +229,10 @@ test_that("v2 rapport : tuiles Typst de la Synthèse", {
     valeur = c("284 814,36 €", "5 399,77 €", "369,73 €")
   )
   l <- tab$rapport_typst_tuiles(syn, taux = 0.98)
-  # Bloc COMPLET : clôtures ```{=typst} + une grille par groupe.
+  # Bloc COMPLET : clôtures ```{=typst} + une grille par groupe. Un #v
+  # d'air en tête (le bloc suit le titre de niveau 1 de la section).
   expect_identical(l[[1]], "```{=typst}")
+  expect_identical(l[[2]], "#v(0.9em)")
   expect_identical(l[length(l)], "```")
   txt <- paste(l, collapse = "\n")
   expect_equal(sum(grepl("#grid(", l, fixed = TRUE)), 2)
@@ -352,7 +375,7 @@ test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
   file.copy(list.files(file.path(rac, "v2", "polices"), full.names = TRUE),
             file.path(d, "polices"))
   file.copy(file.path(rac, "v2", "rapport", "rapport-template.typ"), d)
-  file.copy(file.path(rac, "v2", "www", "brand", "favicon.svg"), d)
+  file.copy(file.path(rac, "v2", "www", "brand", "logo.svg"), d)
 
   donnees <- env$construire_donnees_rapport(
     metas = list(nom = "Projet « Compilation »"),
