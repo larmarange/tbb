@@ -33,6 +33,11 @@ library(readxl)
 library(readODS)
 library(dplyr)
 library(tidyr)
+# E1 : graphiques (ggplot statique — décision D5) et tableaux interactifs
+# (reactable — décision D4). Paquets déjà confirmés (install_packages.R /
+# README) — aucun nouveau paquet.
+library(ggplot2)
+library(reactable)
 
 # Helper (convention v1) ---------------------------------------
 `%||%` <- function(x, y) if (is.null(x)) y else x
@@ -373,10 +378,14 @@ assembler_depenses <- function(dep_p, dep_ad, dep_map, dep_sifac,
     relocate(montant, .before = reserve) |>
     relocate(nature, id, notes, .after = last_col())
 
-  # masquer les dépenses nulles (option « exclure_dep_nulles », A24 : logiques)
+  # masquer les dépenses nulles (option « exclure_dep_nulles », A24 : logiques).
+  # Tolérance d'un demi-centime (cf. est_virtuellement_nul / tolerance_euros —
+  # décision utilisateur du 26/12/2026) : un résidu flottant (ex. 0,003 € après
+  # agrégations MAP) s'affiche « 0,00 » — la ligne doit être masquée, comme le
+  # statut la qualifie de « Dépense nulle » (cohérence filtre ↔ statut).
   if (isTRUE(exclure_nulles)) {
     dep <- dep |>
-      dplyr::filter(montant != 0)
+      dplyr::filter(!est_virtuellement_nul(montant))
   }
 
   # simplification des dépenses (option « simplification_ae », A24)
@@ -462,44 +471,58 @@ proportion_consomme <- function(dep, repartition) {
 }
 
 # --- Couleurs des dépenses (Paul Tol « bright », E1.5) ---------
-# Source unique de vérité (PLAN D.5) : palette Paul Tol bright, rampe
-# froid→chaud réservé→engagé→payé. Remplace le mélange de la v1
-# (couleurs_tbb + echelle_conso, « schémas Tol + couleurs orphelines »).
-# Le thème (theme_tbb) et les légendes dérivent d'ici ; les fonds de
-# cellules de tableaux utiliseront Paul Tol « light » (le cas échéant).
+# Source unique de vérité (PLAN D.5) : palette Paul Tol bright. Chaque
+# couleur porte le SENS MÉTIER de l'état de la dépense (décision
+# utilisateur du 26/12/2026) : engagé (bleu, point de départ) →
+# réservé (jaune, « en attente », vigilance) → payé (vert, fin du
+# processus) ; bloqué (rouge, situation problématique). Prévisionnel
+# (cyan, planification) ; Disponible = teal de la marque — solde
+# structurel, PAS une composante de la dépense (hors palette Tol).
+# Remplace l'ancienne rampe « froid→chaud » réservé→engagé→payé, où le
+# rouge « payé » se lisait comme un danger. La v1 (gelée) conserve son
+# ancienne palette — divergence assumée pour la v2. Le thème
+# (theme_tbb) et les légendes dérivent d'ici ; les fonds de cellules de
+# tableaux utilisent des teintes claires (teinte_cellule).
 couleurs_depenses <- list(
-  disponible   = "#228833",  # vert
-  reserve      = "#66CCEE",  # cyan   (réservé)
-  engage       = "#CCBB44",  # jaune  (engagé)
-  paye         = "#EE6677",  # rouge  (payé)
-  bloque       = "#AA3377",  # violet (bloqué)
-  previsionnel = "#4477AA",  # bleu   (prévisionnel)
+  disponible   = "#3b9e95",  # teal marque (solde budgétaire)
+  reserve      = "#CCBB44",  # jaune  (réservé — en attente, vigilance)
+  engage       = "#4477AA",  # bleu   (engagé — point de départ)
+  paye         = "#228833",  # vert   (payé — fin du processus)
+  bloque       = "#B24C59",  # rouge foncé (bloqué — situation problématique ;
+                             # #EE6677 assombri de 25 % pour le contraste AA
+                             # du texte blanc — décision du 26/12/2026)
+  previsionnel = "#66CCEE",  # cyan   (prévisionnel — planification)
   inconnu      = "#BBBBBB"   # gris
 )
 
 # Feu tricolore de la tuile « Consommation du budget » (v2) : jauge de
 # SEVERITE de la consommation du budget, distincte des composantes de la
 # dépense (réservé / engagé / payé / bloqué — cf. couleurs_depenses).
-# Quatre niveaux en Paul Tol bright (hexagones partagés avec
-# couleurs_depenses — source unique des couleurs) : vert → moutarde →
-# rouge → violet. Couleur du texte : fg_lisible() (contraste WCAG).
+# DÉCOUPLÉ de la palette des composantes (décision du 26/12/2026) : la
+# jauge a sa propre sémantique (vert → moutarde → rouge → violet, Paul
+# Tol bright) et ses hex LITTÉRAUX — les composantes ne lui fournissent
+# plus leurs couleurs (sinon « vigilance » bleue et « alerte » verte
+# après la recoloration métier). Couleur du texte : fg_lisible()
+# (contraste WCAG).
 couleurs_conso <- list(
-  ok        = couleurs_depenses$disponible,  # vert     #228833
-  vigilance = couleurs_depenses$engage,      # moutarde #CCBB44
-  alerte    = couleurs_depenses$paye,        # rouge    #EE6677
-  critique  = couleurs_depenses$bloque,      # violet   #AA3377
-  inconnu   = couleurs_depenses$inconnu      # gris     #BBBBBB
+  ok        = "#228833",  # vert     #228833 (consommation maîtrisée)
+  vigilance = "#CCBB44",  # moutarde #CCBB44 (consommation élevée)
+  alerte    = "#EE6677",  # rouge    #EE6677 (consommation très élevée)
+  critique  = "#AA3377",  # violet   #AA3377 (consommation critique)
+  inconnu   = "#BBBBBB"   # gris     #BBBBBB (budget inconnu)
 )
 
 # Échelle des graphiques de consommation : les 5 niveaux dans l'ordre des
 # factors de plot_conso_annuelle (prévisionnel, bloqué, réservé, engagé
-# (non payé), payé) — mêmes niveaux que la v1, en Paul Tol bright.
+# (non payé), payé) — mêmes NIVEAUX que la v1, dérivée de
+# couleurs_depenses (couleurs DIFFÉRENTES : v2 recolorées selon le sens
+# métier, décision du 26/12/2026 — la v1 gelée conserve son ancienne rampe).
 echelle_conso <- c(
-  couleurs_depenses$previsionnel,  # prévisionnel
-  couleurs_depenses$bloque,        # bloqué
-  couleurs_depenses$reserve,       # réservé
-  couleurs_depenses$engage,        # engagé (non payé)
-  couleurs_depenses$paye           # payé
+  couleurs_depenses$previsionnel,  # prévisionnel (cyan)
+  couleurs_depenses$bloque,        # bloqué (rouge)
+  couleurs_depenses$reserve,       # réservé (jaune)
+  couleurs_depenses$engage,        # engagé (non payé) (bleu)
+  couleurs_depenses$paye           # payé (vert)
 )
 
 # Couleur de texte lisible (noir ou blanc) selon la luminance relative
@@ -508,11 +531,37 @@ echelle_conso <- c(
 # un contraste ≥ 4,5:1 (AA « texte large », le cas des value boxes) pour
 # toute la palette Paul Tol bright (certains fonds sont clairs : cyan,
 # jaune, gris — le blanc y serait illisible).
+# EXCEPTION (décision utilisateur du 26/12/2026) : les couleurs saturées
+# du cycle de la dépense — payé (vert) et bloqué (rouge foncé) — et le
+# teal de la marque (disponible) portent du texte BLANC même si WCAG
+# préférerait le noir (cohérence visuelle des tags/tuiles ; le bleu
+# engagé était déjà blanc). Le feu tricolore (couleurs_conso) n'est pas
+# concerné : ses couleurs PLEINES ne sont rendues qu'en teinte claire
+# (teinte_cellule → texte noir).
+fg_blanc_force <- c(couleurs_depenses$paye, couleurs_depenses$bloque,
+                    couleurs_depenses$disponible)
+
 fg_lisible <- function(bg) {
+  if (tolower(bg) %in% tolower(fg_blanc_force))
+    return("#ffffff")
   v <- grDevices::col2rgb(bg)[, 1] / 255
   lin <- ifelse(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055)^2.4)
   lum <- 0.2126 * lin[1] + 0.7152 * lin[2] + 0.0722 * lin[3]
   if (lum > 0.179) "#000000" else "#ffffff"
+}
+
+# Teinte CLAIRE de fond de cellule de tableau : couleur de composante
+# mélangée à du blanc (décision : les fonds de cellules utilisent des
+# couleurs douces — cf. note « Paul Tol light » plus haut). `part_couleur`
+# = part de la couleur de composante (le reste étant du blanc) ; 0.2 donne
+# un pastel lisible avec le texte sombre par défaut tout en identifiant la
+# cellule à sa composante (réservé / engagé / payé / bloqué). Utilisée par
+# reactable_std( surbrillance_non_nul ) pour mettre en évidence les montants
+# non nuls du détail des dépenses.
+teinte_cellule <- function(couleur, part_couleur = 0.2) {
+  rgb <- grDevices::col2rgb(couleur)[, 1]
+  melange <- round(rgb * part_couleur + 255 * (1 - part_couleur))
+  grDevices::rgb(melange[1], melange[2], melange[3], maxColorValue = 255)
 }
 
 # --- Helpers de formatage (E1.5) --------------------------------
@@ -587,6 +636,640 @@ consommation_annuelle <- function(dep) {
       consomme = sum(montant),
       .groups = "drop"
     )
+}
+
+# --- Consommation annuelle : tableau, alerte et graphe (E1) -------
+# Portés de la v1 (reactives tableau_consommation_annuelle,
+# alertes_natures_sans_previsionnel et plot_conso_annuelle) en fonctions
+# PURES prenant (conso, rep) — testables hors session. `conso` est
+# l'agrégation de consommation_annuelle() ; `rep` la feuille
+# `repartition` des métadonnées (NULL si pas de prévisionnel).
+
+# Transposition (lignes ↔ colonnes) des tableaux de synthèse — partagée
+# par tableau_consommation_annuelle et tableau_repartition. Les natures
+# (colonne `Nature des dépenses`) deviennent les en-têtes de colonnes ;
+# les autres colonnes (années, indicateurs, TOTAL) deviennent les lignes.
+# La première colonne porte les libellés de lignes (année ou nom de
+# l'indicateur) ; son en-tête est un ESPACE — un coin visuellement vide.
+# Un nom vide « » casserait reactable : jsonlite (son sérialiseur) convertit
+# un nom de colonne vide en « 1 » (repli positionnel) alors que les
+# définitions de colonnes gardent « », d'où une désynchronisation
+# data/colonnes (tableau non rendu côté client).
+transposer_synthese <- function(tbl) {
+  # dégroupé : select() sur un tibble groupé conserve la variable de
+  # groupement — sans ungroup(), la colonne des natures ne serait pas
+  # retirée avant la transposition.
+  tbl <- tbl |> ungroup()
+  natures <- tbl$`Nature des dépenses`
+  corps <- tbl |> dplyr::select(-`Nature des dépenses`)
+  corps_t <- as.data.frame(t(corps), stringsAsFactors = FALSE)
+  colnames(corps_t) <- natures
+  corps_t <- tibble::rownames_to_column(corps_t, var = "libelle")
+  names(corps_t)[1] <- " "
+  corps_t
+}
+
+# Tableau de synthèse TRANSPOSÉ (décision utilisateur du 26/12/2026) :
+# les natures de dépense (+ TOTAL) sont les EN-TÊTES de colonnes ; les
+# lignes sont les années puis — le cas échéant — les indicateurs
+# (Total consommé, Prévisionnel, Part consommée, Disponible). La
+# première colonne porte les libellés de lignes (année ou nom de
+# l'indicateur), en-tête = un espace (coin visuellement vide ; cf.
+# transposer_synthese). Montants formatés en euros (chaînes). Le calcul
+# sous-jacent (une ligne par nature, une colonne par année) est identique
+# à la v1 ; seule l'orientation d'affichage est transposée.
+tableau_consommation_annuelle <- function(conso, rep) {
+  if (is.null(conso))
+    return(NULL)
+
+  tbl <- conso |>
+    group_by(nature, annee) |>
+    summarise(consomme = sum(consomme, na.rm = TRUE)) |>
+    tidyr::pivot_wider(
+      names_from = annee,
+      values_from = consomme,
+      values_fill = 0
+    ) |>
+    mutate(
+      `Total consommé` = sum(c_across(where(is.numeric)))
+    )
+
+  if (!is.null(rep)) {
+    totaux_prevus <- rep |>
+      mutate(nature = type) |>
+      group_by(nature) |>
+      summarise(`Prévisionnel` = sum(montant))
+    tbl <- tbl |>
+      full_join(totaux_prevus, by = "nature") |>
+      mutate(across(where(is.numeric), ~ replace_na(., 0)))
+  }
+
+  somme <- tbl |>
+    ungroup() |>
+    summarise(across(where(is.numeric), sum)) |>
+    mutate(nature = "TOTAL")
+
+  tbl <- bind_rows(tbl, somme)
+
+  if (!is.null(rep))
+    tbl <- tbl |>
+      mutate(
+        # A10 : « — » quand la nature n'a pas de prévisionnel
+        # (Prévisionnel = 0)
+        `Part consommée` = div_protegee(`Total consommé`, `Prévisionnel`) |>
+          label_pourcent(),
+        `Disponible` = `Prévisionnel` - `Total consommé`
+      )
+
+  tbl |>
+    rename(`Nature des dépenses` = nature) |>
+    mutate(across(where(is.numeric), label_euro)) |>
+    transposer_synthese()
+}
+
+# A10 / décision D9 : alerte lorsqu'une nature de dépense présente des
+# consommations mais n'est pas prévisionnée (aucune ligne dans la feuille
+# `repartition` du fichier de métadonnées). Le prévisionnel affiché est
+# alors de 0 et la part consommée ne peut être calculée (« — »).
+alertes_natures_sans_previsionnel <- function(conso, rep) {
+  if (is.null(conso) || is.null(rep))
+    return(character(0))
+
+  consommees <- conso |>
+    group_by(nature) |>
+    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |>
+    filter(consomme != 0) |>
+    pull(nature)
+
+  setdiff(consommees, unique(rep$type))
+}
+
+# Graphe : barres empilées, une colonne par exercice — prévisionnel
+# (feuille repartition) et composantes consommées. C6 / décision D5 :
+# ggplot statique (et non plotly) ; les montants exacts restent dans le
+# tableau de synthèse. Mêmes NIVEAUX que la v1 (echelle_conso) mais
+# couleurs v2 recolorées selon le sens métier (décision du 26/12/2026 —
+# la v1 gelée conserve son ancienne rampe).
+# Deux ajustements (décision utilisateur du 26/12/2026) :
+#   - PAS de colonne « TOTAL » dans le graphe : la barre TOTAL (somme des
+#     exercices) écrasait les colonnes annuelles ; la ligne TOTAL reste
+#     dans le tableau de synthèse (tableau_consommation_annuelle) ;
+#   - sans dépense mais avec métadonnées (feuille repartition) : le
+#     graphe affiche SEULEMENT le prévisionnel (un seul groupe).
+plot_conso_annuelle <- function(conso, rep) {
+  if (is.null(conso) && is.null(rep))
+    return(NULL)
+
+  if (is.null(conso)) {
+    # Aucune dépense, métadonnées présentes : prévisionnel seul.
+    conso <- rep |>
+      dplyr::filter(montant != 0) |>
+      mutate(groupe = "prévisionnel", type = "prévisionnel")
+    niveaux_groupe <- "prévisionnel"
+  } else {
+    conso <- conso |>
+      select(-consomme) |>
+      pivot_longer(
+        cols = -c(annee, nature),
+        names_to = "type",
+        values_to = "montant"
+      ) |>
+      mutate(groupe = "consommé") |>
+      dplyr::filter(montant != 0)
+
+    if (!is.null(rep)) {
+      previ <- rep |>
+        mutate(
+          nature = type,
+          groupe = "prévisionnel",
+          type = "prévisionnel"
+        )
+      conso <- bind_rows(conso, previ)
+    }
+    niveaux_groupe <- c("prévisionnel", "consommé")
+  }
+
+  # Sans colonne « TOTAL » (voir en-tête) — seuls les exercices.
+  conso <- conso |>
+    mutate(annee = as.character(annee))
+
+  conso$groupe <- factor(conso$groupe, levels = niveaux_groupe)
+  conso$type <- factor(
+    conso$type,
+    levels = c("prévisionnel", "bloque", "reserve", "engage", "paye"),
+    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)", "payé")
+  )
+
+  ggplot(conso) +
+    aes(x = groupe, fill = type, weight = montant) +
+    geom_bar(position = "stack") +
+    facet_grid(cols = vars(annee), switch = "both") +
+    labs(x = NULL, y = NULL, fill = NULL) +
+    scale_fill_manual(
+      values = echelle_conso,
+      drop = FALSE
+    ) +
+    scale_y_continuous(label = label_euro) +
+    theme_classic(base_size = 12) +
+    theme(
+      panel.grid.major.x = element_blank(),
+      strip.placement = "outside",
+      strip.text = element_text(face = "bold"),
+      # Libellés des groupes (« prévisionnel » / « consommé ») sous chaque
+      # facette : à plat ils se chevauchaient (panneaux étroits × 7 facettes,
+      # y compris en v1) — rotation à 45° pour les rendre lisibles.
+      axis.text.x = element_text(angle = 45, hjust = 1)
+    )
+}
+
+# --- Tables interactives & exports (port C5/D4) -------------------
+# Interface reactable en français + tableau standard + boutons d'export
+# (CSV / Excel / ODS / impression navigateur). Le mécanisme est réutilisé
+# par les tableaux MAP / SIFAC / ventilation (E2–E4). Porté de la v1
+# (lang_fr, reactable_std, boutons_export_std, nom_export_tableau,
+# ecrire_export_tableau, enregistrer_exports_tableau) ; seuls les
+# paquets confirmés sont utilisés (reactable, writexl, readODS, stringr,
+# stringi, lubridate).
+
+lang_fr <- reactableLang(
+  searchPlaceholder = "Rechercher",
+  noData = "Aucune donnée",
+  pageNext = "Suivant",
+  pagePrevious = "Précédent",
+  pageNumbers = "{page} / {pages}",
+  pageInfo = "Lignes {rowStart}–{rowEnd} sur {rows}",
+  pageSizeOptions = "Afficher {rows}",
+  pageNextLabel = "Page suivante",
+  pagePreviousLabel = "Page précédente",
+  pageNumberLabel = "Page {page}",
+  pageJumpLabel = "Aller à la page",
+  pageSizeOptionsLabel = "Lignes par page",
+  sortLabel = "Trier {name}",
+  filterLabel = "Filtrer {name}",
+  filterPlaceholder = ""
+)
+
+# Fonction de style PAR CELLULE pour la surbrillance des valeurs non nulles :
+# renvoie une fonction capturant `fond` (couleur de fond claire). PIÈGES ÉVITÉS
+# (bug constaté — même famille que enregistrer_exports_tableau) :
+#  1. clôture R : une fonction anonyme dans la boucle `for` partagerait `fond`
+#     entre itérations (toutes les cellules la DERNIÈRE couleur) ;
+#  2. évaluation PARESSEUSE : passé en argument, `fond` n'est une promesse
+#     évaluée à sa PREMIÈRE utilisation — or la fonction interne ne l'utilise
+#     qu'au RENDU (après la boucle), où `col` a sa dernière valeur de boucle
+#     (« Notes », absente du vecteur → NA → col2rgb(NA) = BLANC). `force(fond)`
+#     évalue la promesse PENDANT l'itération (col encore correct) et fige la
+#     valeur dans l'environnement d'exécution.
+creer_style_surbrillance <- function(fond) {
+  force(fond)
+  function(value, rowIndex) {
+    if (!is.na(value) && is.numeric(value) && value != 0) {
+      list(background = fond, fontWeight = "bold")
+    }
+  }
+}
+
+# Tableau de données standard — reactable avec pagination native (seule
+# la page courante est rendue dans le DOM), recherche et interface en
+# français. Les NA s'affichent en cellules vides (comme DT).
+#   colonnes_euro    : colonnes numériques formatées en montants
+#                      (2 décimales, sans séparateur de milliers) ;
+#   colonnes_grasses : colonnes en gras ;
+#   colonnes_largeur : largeurs de colonnes (vecteur nommé, en pixels).
+#                      Les colonnes SANS largeur partagée l'espace restant
+#                      (reactable, fullWidth) — utile pour donner toute la
+#                      place disponible à une colonne de texte (ex.
+#                      « Description »). Les noms absentes du tableau sont
+#                      IGNORÉS (reactable erroit sinon — ex. la colonne
+#                      « Ventilation » n'existe que si un fichier est chargé).
+#   pagination       : TRUE (table affichée, pagination native) ou FALSE
+#                      (TOUTES les lignes dans le DOM — table « impression »
+#                      cachée, clonée par imprimer_tableau) ;
+#   searchable       : TRUE (encadré de recherche) ou FALSE (table
+#                      d'impression : pas de contrôle inutile dans le clone).
+#   surbrillance_non_nul : vecteur nommé colonne -> couleur de composante
+#                      (hex, cf. couleurs_depenses). Dans ces colonnes, les
+#                      cellules non nulles (et non NA) sont mises en évidence :
+#                      fond clair de la couleur de composante (teinte_cellule)
+#                      + gras. Utilisé pour le détail des dépenses
+#                      (réservé / engagé / payé / bloqué).
+#   tags_statut        : liste(colonne, label, couleur) — la colonne
+#                      `colonne` est rendue en TAGS de couleur (statuts de
+#                      dépense, cf. statut_depense) : le montant reste
+#                      affiché (format des colonnes euro) dans un tag au
+#                      fond de la couleur du statut ; le libellé du statut
+#                      est une info-bulle native (attribut title). label
+#                      vide/NA → valeur brute (pas de tag).
+#   show_page_size     : TRUE → sélecteur « Lignes par page » sous le
+#                      tableau (décision utilisateur du 26/12/2026 :
+#                      l'utilisateur règle lui-même le nombre de lignes
+#                      affichées) ; FALSE (défaut) : pagination simple.
+#   colonnes_cachees   : vecteur de noms de colonnes À MASQUER à
+#                      l'affichage (colDef(show = FALSE) — jamais
+#                      rendues) mais CONSERVÉES dans les données (exports
+#                      CSV/Excel/ODS inchangés) ; détail des dépenses :
+#                      Nature / Identifiant / Notes, exposées en
+#                      info-bulle sur la Description (décision utilisateur
+#                      du 26/12/2026).
+#   renderers          : liste nommée colonne -> fonction de cellule
+#                      (valeur, index) — renderer personnalisé (ex.
+#                      info-bulle sur la Description, cf.
+#                      creer_cellule_description).
+reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
+                          colonnes_largeur = NULL,
+                          pagination = TRUE, searchable = TRUE,
+                          surbrillance_non_nul = NULL,
+                          tags_statut = NULL,
+                          show_page_size = FALSE,
+                          colonnes_cachees = NULL,
+                          renderers = NULL) {
+  colonnes <- list()
+  presentes <- colnames(data)
+  candidates <- union(union(colonnes_euro, colonnes_grasses),
+                      names(colonnes_largeur))
+  if (!is.null(surbrillance_non_nul))
+    candidates <- union(candidates, names(surbrillance_non_nul))
+  if (!is.null(tags_statut))
+    candidates <- union(candidates, tags_statut$colonne)
+  if (!is.null(colonnes_cachees))
+    candidates <- union(candidates, colonnes_cachees)
+  if (!is.null(renderers))
+    candidates <- union(candidates, names(renderers))
+  for (col in intersect(candidates, presentes)) {
+    style_col <- if (!is.null(surbrillance_non_nul) &&
+                      col %in% names(surbrillance_non_nul)) {
+      creer_style_surbrillance(teinte_cellule(unname(surbrillance_non_nul[col])))
+    } else if (col %in% colonnes_grasses) {
+      list(fontWeight = "bold")
+    }
+    # Colonne « tag statut » : renderer de cellule (montant dans un tag au
+    # fond de la couleur du statut + info-bulle ; cf. creer_cellule_statut).
+    cell_col <- if (!is.null(tags_statut) &&
+                    identical(col, tags_statut$colonne))
+      creer_cellule_statut(tags_statut)
+    else if (!is.null(renderers) && col %in% names(renderers))
+      renderers[[col]]
+    colonnes[[col]] <- colDef(
+      format = if (col %in% colonnes_euro) {
+        colFormat(digits = 2, separators = FALSE)
+      },
+      cell = cell_col,
+      # Colonnes masquées (jamais rendues ; `col %in% NULL` = FALSE → show)
+      show = !(col %in% colonnes_cachees),
+      style = style_col,
+      width = if (!is.null(colonnes_largeur) && col %in% names(colonnes_largeur))
+        unname(colonnes_largeur[col])
+    )
+  }
+  reactable(
+    data,
+    language = lang_fr,
+    pagination = pagination,
+    defaultPageSize = 25,
+    pageSizeOptions = c(10, 25, 50, 100),
+    showPageSizeOptions = show_page_size,
+    searchable = searchable,
+    bordered = TRUE,
+    striped = TRUE,
+    highlight = TRUE,
+    columns = colonnes
+  )
+}
+
+# Boutons d'export standard d'un tableau (CSV / Excel / ODS) plus un
+# bouton « Imprimer ». Les boutons CSV/Excel/ODS déclenchent des
+# downloadHandler serveur enregistrés par enregistrer_exports_tableau().
+# « Imprimer » : si `cible` (sélecteur CSS du conteneur du tableau, ex.
+# « #depenses_table ») est fourni, n'imprime QUE le tableau (fonction
+# imprimer_tableau, script dans le <head> : nouvelle fenêtre ne contenant
+# que la table + les feuilles de style) ; sinon impression navigateur de
+# toute la page (repli).
+boutons_export_std <- function(id, cible = NULL) {
+  onclick_imprimer <- if (is.null(cible)) {
+    "window.print()"
+  } else {
+    # cible = sélecteur CSS maîtrisé (ex. « #depenses_table »). Quotes
+    # SIMPLES en JS : évite l'échappement HTML (&quot;) dans l'attribut
+    # onclick (shQuote produirait des quotes simples UNIX de toute façon).
+    sprintf("imprimer_tableau('%s')", cible)
+  }
+  tagList(
+    tags$span(style = "margin-right: 8px;", strong("Exporter le tableau :")),
+    downloadButton(paste0("export_", id, "_csv"), "CSV", class = "btn-default"),
+    downloadButton(paste0("export_", id, "_xlsx"), "Excel", class = "btn-default"),
+    downloadButton(paste0("export_", id, "_ods"), "ODS", class = "btn-default"),
+    tags$button(
+      type = "button",
+      class = "btn btn-default",
+      onclick = onclick_imprimer,
+      "Imprimer"
+    )
+  )
+}
+
+# Slug ASCII d'un nom de projet pour les noms de fichiers exportés (porté
+# de la v1 B.1 : même logique que les noms de rapport / ventilation).
+# ATTENTION : `fixed` est nommé espace (stringr::fixed) — la v2 n'attache
+# PAS stringr (contrairement à la v1 via tidyverse) ; un appel nu ne
+# fonctionnait que dans la session de test (stringr attaché par les chunks
+# v1 du harnais) et cassait les exports dans l'app (erreur 500 « impossible
+# de trouver la fonction fixed »).
+slug_projet <- function(projet) {
+  projet |>
+    stringi::stri_trans_general("Latin-ASCII") |>
+    make.names() |>
+    stringr::str_replace_all(stringr::fixed("."), "_")
+}
+
+# Nom de fichier d'export d'un tableau — même convention que les autres
+# exports (préfixe tbb_, nom du projet en slug, date). PUR : le nom du
+# projet est passé en argument (NULL si absent) — la v1 lisait le
+# reactive metas() directement.
+nom_export_tableau <- function(prefixe, extension, projet = NULL) {
+  if (is.null(projet)) {
+    paste0("tbb_", prefixe, "_", lubridate::today(), ".", extension)
+  } else {
+    paste0(
+      "tbb_", prefixe, "_", slug_projet(projet), "_",
+      lubridate::today(), ".", extension
+    )
+  }
+}
+
+# Écriture d'un tableau aux formats d'export. CSV au format français
+# (write.csv2 : séparateur « ; », décimale « , ») ; Excel via writexl ;
+# ODS via readODS (enjeu LibreOffice de l'unité). Les facteurs sont
+# exportés en texte (leurs étiquettes) pour les trois formats.
+ecrire_export_tableau <- function(tbl, fichier, format) {
+  if (is.null(tbl)) tbl <- tibble()
+  tbl <- tbl |> mutate(across(where(is.factor), as.character))
+  switch(
+    format,
+    csv = utils::write.csv2(tbl, fichier, row.names = FALSE, na = ""),
+    xlsx = writexl::write_xlsx(tbl, path = fichier),
+    ods = readODS::write_ods(tbl, path = fichier),
+    stop("format d'export inconnu : ", format)
+  )
+}
+
+# Enregistre les trois downloadHandler d'export (csv/xlsx/ods) pour un
+# tableau. `data` est le réactif de la table affichée (mêmes données que
+# le reactable) ; `nom_projet` est une fonction renvoyant le nom du
+# projet (NULL si absent) — évaluée au clic sur le téléchargement.
+# L'enregistrement via output[[nm]] fonctionne dans une fonction helper
+# car le setter shinyoutput mutte l'objet output partagé.
+enregistrer_exports_tableau <- function(id, data, output, nom_projet) {
+  # Un downloadHandler par format. `fmt` est passé en ARGUMENT de la fonction
+  # interne `creer_handler` (et non capté depuis la boucle) : chaque appel
+  # crée un lien de portée NEUF et figé, donc filename/content lisent LEUR
+  # format. PIÈGE ÉVITÉ (bug constaté) : dans une boucle `for`, `fmt` est une
+  # variable PARTAGÉE entre les itérations ; des fonctions anonymes le
+  # capturant par référence lisaient toutes sa DERNIÈRE valeur (« ods ») au
+  # moment du clic — les trois exports produisaient alors un fichier ODS.
+  creer_handler <- function(fmt) {
+    downloadHandler(
+      filename = function() nom_export_tableau(id, fmt, nom_projet()),
+      content = function(fichier) ecrire_export_tableau(data(), fichier, fmt)
+    )
+  }
+  for (fmt in c("csv", "xlsx", "ods")) {
+    output[[paste0("export_", id, "_", fmt)]] <- creer_handler(fmt)
+  }
+}
+
+# --- Statut d'une dépense (décision utilisateur du 26/12/2026) -------------
+# Statut métier d'une dépense, CALCULÉ APRÈS SIMPLIFICATION : la fonction
+# reçoit les quatre composantes TELLES QU'AFFICHÉES (donc déjà simplifiées
+# si l'option « simplification_ae » est active) — le statut est toujours
+# cohérent avec les montants affichés. Contrairement à la v1 (statut avant
+# simplification, jamais recalculé), les statuts « engagé sur un exercice
+# précédent » et « remboursement d'un engagement trop élevé » disparaissent :
+# ce sont exactement les états que la simplification compense (report de
+# l'engagement négatif sur les blocages PUIS sur les paiements — cf.
+# simplifier_depenses()).
+# Tolérance : un demi-centime (montants en euros, 2 décimales) — évite les
+# faux « non payée » sur des résidus de centimes (comparaisons flottantes
+# de sommes).
+# Ordre des règles = priorité (premier match gagne), dans le prolongement
+# de la v1 : bloqué (rouge) > réservé (jaune) > engagé (bleu), « totalement
+# payée » (vert) en état terminal. Deux déclinaisons d'« engagée » (même
+# couleur bleue) : non payée / partiellement payée — actions de gestion
+# distinctes (lancer le paiement vs solder).
+# Retour : list(label, couleur) — vecteurs parallèles (fonction vectorisée).
+# label "" + couleur NA = pas de statut (défensif : total NA, ou répartition
+# atypique type réserve négative). Utilisée par la colonne « Total » du
+# détail des dépenses (tags colorés) et la page Détails MAP (E2).
+
+tolerance_euros <- 0.005  # demi-centime (voir commentaire ci-dessus)
+
+# Vraiment nul à la tolérance près — un NA n'est PAS « nul » (FALSE).
+est_virtuellement_nul <- function(x) {
+  !is.na(x) & abs(x) < tolerance_euros
+}
+
+statut_depense <- function(reserve, engage, paye, bloque) {
+  total <- reserve + engage + paye + bloque
+
+  # Index de la règle satisfaite par dépense (0 et 8 = pas de statut).
+  regle <- case_when(
+    is.na(total)                                           ~ 0L,
+    est_virtuellement_nul(total)                           ~ 1L,
+    abs(total - paye) < tolerance_euros                    ~ 2L,
+    bloque > tolerance_euros                               ~ 3L,
+    reserve > tolerance_euros                              ~ 4L,
+    engage > tolerance_euros & est_virtuellement_nul(paye) ~ 5L,
+    engage > tolerance_euros                               ~ 6L,
+    engage < -tolerance_euros                              ~ 7L,
+    TRUE                                                   ~ 8L
+  )
+
+  libelles <- c(
+    `0` = "", `1` = "Dépense nulle", `2` = "Totalement payée",
+    `3` = "Fonds bloqués", `4` = "En attente (réservation non soldée)",
+    `5` = "Engagée, non payée", `6` = "Engagée, partiellement payée",
+    `7` = "Solde négatif", `8` = ""
+  )
+  couleurs <- c(
+    `0` = NA_character_, `1` = couleurs_depenses$inconnu,
+    `2` = couleurs_depenses$paye, `3` = couleurs_depenses$bloque,
+    `4` = couleurs_depenses$reserve, `5` = couleurs_depenses$engage,
+    `6` = couleurs_depenses$engage, `7` = couleurs_depenses$inconnu,
+    `8` = NA_character_
+  )
+
+  list(
+    label   = unname(libelles[as.character(regle)]),
+    couleur = unname(couleurs[as.character(regle)])
+  )
+}
+
+# Format des montants dans les tags de la colonne « Total » : identique au
+# rendu colFormat(digits = 2, separators = FALSE) des autres colonnes
+# (2 décimales, virgule décimale, PAS de séparateur de milliers) — le
+# renderer de cellule reçoit la valeur BRUTE, il formate lui-même.
+formater_montant_tableau <- function(x) {
+  if (is.na(x))
+    return("")
+  formatC(x, format = "f", digits = 2, decimal.mark = ",", big.mark = "")
+}
+
+# Renderer de cellule « tag statut » pour reactable_std (colDef(cell=),
+# évalué côté serveur cellule par cellule à la construction — reactable
+# 0.4.5 ; callFunc tronque les arguments en trop : (valeur, index)).
+# Le montant reste affiché dans un tag au fond de la couleur du statut
+# (texte lisible : fg_lisible) ; le libellé du statut est exposé en
+# info-bulle native (attribut title). Sans statut (label vide/NA) :
+# valeur brute, pas de tag. `statuts` est capturé en ARGUMENT (capture
+# fixe — piège de closure déjà rencontré : cf. creer_handler / force()).
+creer_cellule_statut <- function(statuts) {
+  force(statuts)
+  function(valeur, index) {
+    lbl <- statuts$label[index]
+    if (is.na(lbl) || !nzchar(lbl))
+      return(formater_montant_tableau(valeur))
+    tags$span(
+      class = "badge-statut",
+      title = lbl,
+      style = sprintf("background-color: %s; color: %s;",
+                      statuts$couleur[index],
+                      fg_lisible(statuts$couleur[index])),
+      formater_montant_tableau(valeur)
+    )
+  }
+}
+
+# Statuts pour la colonne « Total » du détail des dépenses : calcule le
+# statut de chaque ligne à partir des composantes TELLES QU'AFFICHÉES dans
+# tbl (colonnes françaises de tbl_depenses — donc après simplification).
+# Retourne la liste attendue par reactable_std (paramètre `tags_statut`).
+statuts_colonne_total <- function(tbl) {
+  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+                       tbl$`Payé`, tbl$`Bloqué`)
+  list(colonne = "Total", label = st$label, couleur = st$couleur)
+}
+
+# Renderer de cellule « info-bulle » pour la colonne Description du détail
+# des dépenses (décision utilisateur du 26/12/2026) : les colonnes masquées
+# (Nature, Identifiant, Notes) sont exposées en info-bulle native (title,
+# une ligne par information) sur le descriptif de la dépense. `colonnes` =
+# vecteur nommé : noms = colonnes du tableau à exposer, valeurs = libellés
+# de l'info-bulle. Valeurs NA / vides ignorées ; sans aucune information,
+# valeur brute (pas de tag). `tbl` est capturé en ARGUMENT (capture fixe —
+# cf. creer_cellule_statut).
+creer_cellule_description <- function(tbl, colonnes) {
+  force(tbl)
+  function(valeur, index) {
+    morceaux <- character(0)
+    for (col in names(colonnes)) {
+      if (!(col %in% names(tbl)))
+        next
+      v <- tbl[[col]][index]
+      if (!is.na(v) && nzchar(trimws(as.character(v))))
+        morceaux <- c(morceaux, paste0(colonnes[[col]], " : ", as.character(v)))
+    }
+    if (!length(morceaux))
+      return(valeur)
+    tags$span(class = "description-survol",
+              title = paste(morceaux, collapse = "\n"),
+              as.character(valeur))
+  }
+}
+
+# --- Détail des dépenses : table affichée (E1) --------------------
+# Porté de la v1 (reactive tbl_depenses) en fonction PURE prenant
+# (dep, vent, config) — ventilation optionnelle : sans fichier valide
+# (ou sans fichier), pas de colonnes « Identifiant » / « Ventilation »
+# (comportement v1 : vent NULL). La configuration et l'affectation des
+# rubriques elles-mêmes arrivent en E4.
+
+tbl_depenses <- function(dep, vent = NULL, config = NULL) {
+  if (is.null(dep))
+    return(NULL)
+
+  tbl <- dep |>
+    rename(
+      `Nature de la dépense` = nature,
+      `Année` = annee,
+      `Description` = description,
+      `Total` = montant,
+      `Réservé` = reserve,
+      `Engagé (non payé)` = engage,
+      `Payé` = paye,
+      `Bloqué` = bloque,
+      `Notes` = notes
+    )
+
+  if (is.null(vent)) {
+    return(tbl |> rename(`Identifiant` = id))
+  }
+
+  tbl |>
+    left_join(
+      vent |> rename(id = id_depense, notes_ventilation = notes),
+      by = "id"
+    ) |>
+    left_join(
+      config |> select(id_ventilation, rubrique, groupe),
+      by = "id_ventilation"
+    ) |>
+    rename(`Identifiant` = id) |>
+    mutate(
+      # Concaténation de la note de ventilation à la note de la dépense.
+      # Deux correctifs latent v1 (notés PLAN.md, hors contrat figé —
+      # fonction d'affichage, cf. label_euro « — ») :
+      #   - note de la dépense NA → la note de ventilation seule (v1
+      #     produisait « NA | note ») ;
+      #   - dépense non ventillée (note de ventilation NA après left_join)
+      #     → Notes d'origine conservées (v1 les effaçait en NA).
+      Notes = if_else(
+        !is.na(notes_ventilation) & stringr::str_length(notes_ventilation) > 0,
+        if_else(is.na(Notes), notes_ventilation,
+                paste(Notes, " | ", notes_ventilation)),
+        Notes
+      ),
+      Ventilation = rubrique
+    ) |>
+    select(-notes_ventilation, -groupe, -rubrique, -id_ventilation)
 }
 
 # --- Métadonnées : infos générales + répartition (E1.6b) ---------
@@ -664,8 +1347,11 @@ lister_metas <- function(metas, budget_total) {
 
 # Répartition budgétaire prévisionnelle (hors frais de gestion) : somme par
 # (type, année), pivot en large (colonnes = années), colonne et ligne TOTAL,
-# montants en euros. NULL si pas de répartition. (Portage du reactive v1
-# `tableau_repartition`.)
+# montants en euros — puis TRANSPOSÉE (décision utilisateur du
+# 26/12/2026 : natures en colonnes, années + TOTAL en lignes ; cf.
+# transposer_synthese). Déplacée de la page Synthèse vers la page
+# « Prévisionnel & Consommation annuelle ». NULL si pas de répartition.
+# (Portage du reactive v1 `tableau_repartition`, orientation transposée.)
 tableau_repartition <- function(repartition) {
   if (is.null(repartition))
     return(NULL)
@@ -697,7 +1383,8 @@ tableau_repartition <- function(repartition) {
   tbl |>
     bind_rows(somme) |>
     rename(`Nature des dépenses` = type) |>
-    mutate(across(where(is.numeric), label_euro))
+    mutate(across(where(is.numeric), label_euro)) |>
+    transposer_synthese()
 }
 
 # --- Dépenses MAP IRD (E2) ------------------------------------
@@ -1167,6 +1854,21 @@ fusionner_map <- function(res) {
   res <- Filter(function(x) !is.null(x) && nrow(x) > 0, res)
   if (length(res) == 0)
     return(NULL)
+  # Exercice : type INCOHÉRENT selon les exports MAP (character pour
+  # PRINCESSE, numeric pour les dotations) — bind_rows() échouerait sur le
+  # mélange character + double (« Can't combine ..1$Exercice <character> and
+  # ..2$Exercice <double> », bug constaté en test multi-fichiers).
+  # Harmonisation en character AVANT fusion (calcul_depenses_map reconvertit
+  # en entier via as.integer). Conditionnée à la présence de la colonne
+  # (fusionner_map est aussi testée sur des tibbles arbitraires) ;
+  # as.character() est sans avertissement de coercion, contrairement à
+  # as.integer sur une chaîne vide (lignes de totaux A8). Le nettoyage
+  # (nettoyer_map / lecture_map) reste IDENTIQUE à la v1 (test
+  # d'équivalence v1/v2) — la normalisation vit ici, au point de fusion.
+  res <- lapply(res, function(x)
+    if ("Exercice" %in% names(x))
+      dplyr::mutate(x, Exercice = as.character(Exercice))
+    else x)
   bind_rows(res)
 }
 
@@ -1334,10 +2036,11 @@ theme_tbb <- bs_theme(
   version      = 5,
   primary      = "#3b9e95", # turquoise Ceped
   secondary    = "#7f9ea5", # gris-teal
-  success      = "#228833", # vert Paul Tol (dépenses, E1+)
-  info         = "#4477AA", # bleu Paul Tol (prévisionnel, E1+)
-  warning      = "#CCBB44", # jaune Paul Tol (engagé, E1+)
-  danger       = "#EE6677", # rouge Paul Tol (payé, E1+)
+  success      = "#228833", # vert Paul Tol (payé — fin du processus)
+  info         = "#4477AA", # bleu Paul Tol (engagé — point de départ)
+  warning      = "#CCBB44", # jaune Paul Tol (réservé — en attente)
+  danger       = "#B24C59", # rouge foncé (bloqué — problématique ; synchronisé
+                            # sur couleurs_depenses$bloque)
   bg           = "#f9f7f3", # crème éclaircie (teinte à mi-chemin vers le
                             # blanc) — fond du CONTENU ; le crème d'origine
                             # (#f2eee7) est réservé au tiroir d'aide (CSS)
@@ -1376,6 +2079,18 @@ body, .navbar, .btn, .form-control, .form-select {
    crème réservé au fond de page (contraste). */
 .card {
   --bs-card-bg: #ffffff;
+}
+/* En-têtes des tuiles des onglets : même palette que la carte
+   « Premiers pas » de la page d'accueil (fond tan clair #ebe7e0, texte
+   pétrole #003d4c, gras) — cohérence visuelle toutes pages (décision
+   utilisateur du 26/12/2026). Portée au contenu des onglets
+   (.tab-content) : la sidebar et le tiroir d'aide ne sont pas affectés.
+   Les cartes qui ont déjà cette palette (« Premiers pas », cartes de la
+   page Aide `.aide-carte`) sont inchangées (mêmes valeurs). */
+.tab-content .card-header {
+  background: #ebe7e0;
+  font-weight: 600;
+  color: #003d4c;
 }
 /* Marque (navbar) */
 .marque-tbb { display: flex; align-items: center; gap: 0.55rem; }
@@ -1519,7 +2234,7 @@ body, .navbar, .btn, .form-control, .form-select {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  margin: 0.1rem 0 0.7rem;
+  margin: 0.1rem 0 0.3rem;
   font-size: 0.95rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1539,6 +2254,8 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .sidebar .statut-import {
   color: rgba(242, 238, 231, 0.72);
+  /* Compaction (décision du 26/12/2026) : marge basse réduite. */
+  margin: -0.25rem 0 0.35rem;
 }
 .sidebar hr {
   border-top-color: rgba(242, 238, 231, 0.18);
@@ -1598,6 +2315,33 @@ body, .navbar, .btn, .form-control, .form-select {
    suit la couleur du bouton. */
 .bslib-sidebar-layout button.collapse-toggle {
   color: #f2eee7;
+}
+/* ── Sidebar compacte (décision utilisateur du 26/12/2026) ──────
+   La colonne d'import déborde beaucoup (défilement important). On
+   resserre l'ESPACEMENT vertical sans toucher aux tailles de police ni
+   aux champs (déjà compacts) :
+   - padding du contenu : bslib définit --_padding (latéral/bas,
+     1,5 rem via --bslib-sidebar-padding) et --_padding-icon (haut,
+     3 rem — espace réservé au bouton replier). On réduit le padding
+     latéral/bas via la variable documentée, et on survcharge
+     padding-top + gap avec une spécificité SUPÉRIEURE (aside.sidebar,
+     0-3-1) pour primer la règle bslib « .bslib-sidebar-layout>.sidebar
+     >.sidebar-content » (0-3-0) indépendamment de l'ordre de
+     chargement. Le gap de flex (1 rem par enfant) est le plus gros
+     poste : ~15 enfants → ~224 px. Le bouton repli (haut DROITE,
+     ~32 px) n'entre pas en collision avec les titres (gauche).
+   - marges des <hr>, sections, micro-textes et statuts : voir les
+     règles ciblées plus bas / éditées en place. */
+.bslib-sidebar-layout {
+  --bslib-sidebar-padding: 1rem;
+}
+.bslib-sidebar-layout > aside.sidebar > .sidebar-content {
+  gap: 0.5rem;
+  padding-top: 1rem;
+}
+.sidebar hr {
+  margin-top: 0.6rem;
+  margin-bottom: 0.6rem;
 }
 /* ── Tiroir d'aide : accents tan (#a98d76) ───────────────────────
    Identité « aide » réutilisable : bandeau d'en-tête tan, bouton « ? »
@@ -1720,8 +2464,10 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 /* Value boxes de la page Synthèse (E1.6) : grilles responsive — les tuiles
    se répartissent sur plusieurs colonnes selon la largeur disponible
-   (auto-fit + minmax). Deux grilles : la ligne « Budget / Consommation »
-   (2 grandes tuiles) puis les 5 composantes de la dépense. */
+   (auto-fit + minmax). Deux grilles : la ligne « Budget » (3 tuiles :
+   budget total, disponible, consommation) puis les 4 composantes de la
+   dépense (réservé, engagé, payé, bloqué — le disponible étant un solde,
+   il vit dans la ligne Budget ; décision du 26/12/2026). */
 .vb-grille-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -1783,7 +2529,9 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .note-import .bi, .note-import svg { color: #a98d76; }
 /* Panneau « Métadonnées » de la Synthèse (E1.6b) : carte infos générales
-   (dl en paires label/valeur) + carte répartition budgétaire (tableau). */
+   (dl en paires label/valeur). La carte « Répartition budgétaire
+   prévisionnelle » a été déplacée vers la page « Prévisionnel &
+   Consommation annuelle » (décision utilisateur du 26/12/2026). */
 .meta-panel {
   display: grid;
   gap: 1rem;
@@ -1820,7 +2568,7 @@ body, .navbar, .btn, .form-control, .form-select {
 .chip-titre {
   color: #f2eee7;
   font-size: 0.95rem;
-  margin: 0.25rem 0 0.4rem;
+  margin: 0.15rem 0 0.25rem;
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
@@ -1829,7 +2577,7 @@ body, .navbar, .btn, .form-control, .form-select {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin: 0.4rem 0 0.6rem;
+  margin: 0.3rem 0 0.4rem;
 }
 .chip {
   display: inline-flex;
@@ -1870,11 +2618,12 @@ body, .navbar, .btn, .form-control, .form-select {
 .chip-vide {
   font-size: 0.78rem;
   color: rgba(242, 238, 231, 0.55);
-  margin: 0.2rem 0 0.6rem;
+  margin: 0.15rem 0 0.4rem;
 }
 /* Sections d'import numérotées (onboarding) : pastille de rang dans le
-   titre + micro-texte discret sous le titre. */
-.section-import { margin-bottom: 0.8rem; }
+   titre + micro-texte discret sous le titre. Marge basse resserrée
+   (compaction — décision du 26/12/2026). */
+.section-import { margin-bottom: 0.45rem; }
 .chip-num {
   flex: 0 0 auto;
   display: inline-flex;
@@ -1891,7 +2640,7 @@ body, .navbar, .btn, .form-control, .form-select {
 .chip-texte {
   font-size: 0.75rem;
   color: rgba(242, 238, 231, 0.65);
-  margin: -0.2rem 0 0.4rem;
+  margin: -0.15rem 0 0.25rem;
 }
 /* Liste des erreurs par fichier invalide (sous les puces) : fond rouge
    clair, texte rouge foncé — lisible sur le pétrole de la sidebar. */
@@ -2060,6 +2809,72 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #003d4c;
   border-bottom-color: #3b9e95;
 }
+/* Tableaux reactable : texte dense (décision utilisateur du 26/12/2026) —
+   16 px par défaut (hérité du body) → 12 px pour les cellules, en-têtes
+   et contrôles (recherche, pagination). Le CSS de reactable (chargé après
+   ce bloc) impose « font-size: inherit » aux contrôles de formulaire
+   (même spécificité, il gagne) : d'où le !important sur ceux-ci. */
+.rt-table, .rt-td, .rt-th,
+.rt-table thead th, .rt-table tbody td,
+.rt-pagination-info, .rt-page-info, .rt-page-numbers, .rt-page-size,
+.rt-no-data {
+  font-size: 12px;
+}
+.rt-search, .rt-filter, .rt-page-button, .rt-page-jump,
+.rt-page-size-select {
+  font-size: 12px !important;
+}
+/* Page « Prévisionnel & Consommation annuelle » : depuis la transposition
+   des tableaux (natures en colonnes, décision utilisateur du 26/12/2026),
+   il y a plus de place horizontalement → texte des tableaux remonté à
+   14 px SUR CET ONGLET uniquement (les autres pages restent à 12 px).
+   Spécificité supérieure aux règles 12 px ci-dessus (deux classes) ; le
+   !important des contrôles de formulaire est conservé (reactable.css,
+   chargé après ce bloc, impose « font-size: inherit »). */
+.page-conso-annuelle .rt-table,
+.page-conso-annuelle .rt-td,
+.page-conso-annuelle .rt-th,
+.page-conso-annuelle .rt-table thead th,
+.page-conso-annuelle .rt-table tbody td,
+.page-conso-annuelle .rt-pagination-info,
+.page-conso-annuelle .rt-page-info,
+.page-conso-annuelle .rt-page-numbers,
+.page-conso-annuelle .rt-page-size,
+.page-conso-annuelle .rt-no-data {
+  font-size: 14px;
+}
+.page-conso-annuelle .rt-search,
+.page-conso-annuelle .rt-filter,
+.page-conso-annuelle .rt-page-button,
+.page-conso-annuelle .rt-page-jump,
+.page-conso-annuelle .rt-page-size-select {
+  font-size: 14px !important;
+}
+/* Alerte D9 (natures sans prévisionnel) au-dessus du tableau de
+   consommation annuelle : texte légèrement réduit (décision utilisateur
+   du 26/12/2026). */
+.page-conso-annuelle .alert {
+  font-size: 0.9rem;
+}
+/* Tag « statut » de la colonne Total du détail des dépenses (statut
+   dépense, décision du 26/12/2026) : pill au fond de la couleur du
+   statut (fond + couleur du texte en inline, cf. creer_cellule_statut),
+   libellé du statut en info-bulle native (attribut title). Le gras
+   vient de la colonne (colonnes_grasses) ; le fond s'imprime
+   (print-color-adjust: exact, cf. imprimer_tableau). */
+.badge-statut {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  white-space: nowrap;
+  cursor: default;
+}
+/* Descriptif de dépense avec info-bulle (colonnes masquées Nature /
+   Identifiant / Notes exposées au survol — décision du 26/12/2026) :
+   curseur « aide » pour signaler l'info-bulle. */
+.description-survol {
+  cursor: help;
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -2222,7 +3037,7 @@ sidebar_tbb <- sidebar(
       # dépenses ») ; définition alignée sur la page Aide.
       aide_tip(paste0(
         "Masque les lignes dont toutes les composantes (réservé, engagé, ",
-        "payé, bloqué) sont nulles."
+        "payé, bloqué) sont nulles (à un demi-centime près)."
       ))
     )
   ),
@@ -2262,8 +3077,10 @@ sidebar_tbb <- sidebar(
 # Le tiroir affiche une aide RENDERISEE SELON L'ONGLET ACTIF (suivi par JS
 # dans input$onglet_actif — voir le script dans tags$head). Les pages
 # réelles (Synthèse, Aide) ont une vraie aide ; les pages placeholders
-# (E1–E5) une note brève. Fonction PURE `aide_contextuelle_page(onglet)` —
-# testable hors session (stratégie E1).
+# (E1–E5) une note brève. Fonction PURE `aide_contextuelle_page(onglet,
+# map_charge)` — testable hors session (stratégie E1). `map_charge` (logique)
+# indique qu'au moins un fichier MAP valide est chargé : la note de
+# simplification MAP de la page « Détail des dépenses » n'est alors affichée.
 
 # Note brève pour une page placeholder (étape E1–E5 à venir).
 aide_avenir <- function(titre, etape, description) {
@@ -2278,7 +3095,7 @@ aide_avenir <- function(titre, etape, description) {
   )
 }
 
-aide_contextuelle_page <- function(onglet) {
+aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
   contenu <- switch(
     onglet %||% "",
     "Synthèse" = tags$div(
@@ -2305,13 +3122,102 @@ aide_contextuelle_page <- function(onglet) {
         )
       )
     ),
-    "Consommation annuelle" = aide_avenir(
-      "Consommation annuelle", "E1",
-      "Graphique et tableau de la consommation par exercice."
+    "Prévisionnel & Consommation annuelle" = tags$div(
+      tags$h6(icon("chart-simple"),
+              " Page « Prévisionnel & Consommation annuelle »"),
+      tags$p(
+        "Consommation par exercice, en barres empilées : une colonne par ",
+        "année, avec le prévisionnel (feuille ",
+        tags$code("repartition"),
+        " des métadonnées) et les composantes consommées (bloqué, réservé, ",
+        "engagé non payé, payé). Sans dépense mais avec métadonnées, seul ",
+        "le prévisionnel est affiché."
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("Tableau « Prévisionnel » : "),
+          "répartition budgétaire prévisionnelle par nature et par année ",
+          "(transposée), déplacée de la page Synthèse."
+        ),
+        tags$li(
+          tags$strong("Tableau « Consommation annuelle » (transposé) : "),
+          "natures de dépense en colonnes ; lignes = chaque année puis ",
+          "total consommé, prévisionnel, part consommée et disponible."
+        ),
+        tags$li(
+          tags$strong("Alerte : "),
+          "une nature avec consommation mais sans prévisionnel (feuille ",
+          tags$code("repartition"),
+          " incomplète) est signalée sous le graphique."
+        )
+      )
     ),
-    "Détail des dépenses" = aide_avenir(
-      "Détail des dépenses", "E1",
-      "Tableau récapitulatif des dépenses (réserve, engagé, payé, bloqué)."
+    "Détail des dépenses" = tags$div(
+      tags$h6(icon("euro-sign"), " Page « Détail des dépenses »"),
+      tags$p(
+        "Tableau récapitulatif des dépenses (toutes sources : métadonnées, ",
+        "MAP, SIFAC) : identifiant, nature, année, description, total et ",
+        "composantes (réservé, engagé non payé, payé, bloqué), notes."
+      ),
+      # Sémantique des composantes — déplacée des « Explications » en tête
+      # de page (redondantes avec cette aide — décision utilisateur du
+      # 26/12/2026).
+      tags$p(tags$strong("Composantes de la dépense "), "(colonnes de montants) :"),
+      tags$ul(
+        tags$li(
+          tags$em("Total : "),
+          "égal à la somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."
+        ),
+        tags$li(
+          tags$em("Réservé : "),
+          "réservation de crédits (typiquement pour des frais de missions à ",
+          "régler ultérieurement ou pour des salaires)."
+        ),
+        tags$li(
+          tags$em("Engagé (non payé) : "),
+          "engagement de crédits qui ne sont pas encore payés (par exemple ",
+          "dans le cas d'une commande non livrée). Techniquement correspond ",
+          "aux AE consommés moins les CP consommés moins les blocages de fonds."
+        ),
+        tags$li(
+          tags$em("Payé : "),
+          "la somme a été payée au fournisseur/bénéficiaire. Correspond aux ",
+          "CP consommés."
+        ),
+        tags$li(
+          tags$em("Bloqué : "),
+          "blocage de fonds, qui peut arriver notamment lors de missions en ",
+          "fin d'année. Cette somme n'a pas été payée mais ne peut plus être ",
+          "engagée. Il faut contacter les services financiers pour demander ",
+          "un débloquage."
+        )
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("Colonnes en euros : "),
+          "montants formatés (2 décimales, virgule décimale)."
+        ),
+        tags$li(
+          tags$strong("Ventilation : "),
+          "colonnes « Identifiant » et « Ventilation » dès qu'un fichier de ",
+          "ventilation valide est chargé."
+        ),
+        # Note de simplification MAP — affichée uniquement si des fichiers
+        # MAP valides sont chargés (argument map_charge, évalué côté serveur).
+        if (isTRUE(map_charge)) tags$li(
+          tags$strong("Simplification MAP : "),
+          "certaines dépenses proviennent de l'outil MAP de l'IRD et leur ",
+          "présentation est simplifiée : pour les dépenses multi-années ",
+          "(mission, commande de fin d'année), l'engagement et le paiement ",
+          "peuvent tomber sur des exercices différents — ici tout est ",
+          "regroupé sur l'année où la dépense a été initialement engagée. ",
+          "Voir l'onglet dédié pour le détail."
+        ),
+        tags$li(
+          tags$strong("Exports : "),
+          "CSV, Excel, ODS ; « Imprimer » n'imprime que le tableau."
+        )
+      )
     ),
     "Détails MAP" = aide_avenir(
       "Détails MAP", "E2",
@@ -2411,7 +3317,10 @@ tiroir_aide <- offcanvas(
       "montant total."
     )),
     tags$dt("Exclure les dépenses nulles"),
-    tags$dd("Masque les lignes dont toutes les composantes sont nulles.")
+    tags$dd(paste0(
+      "Masque les lignes dont toutes les composantes sont nulles ",
+      "(à un demi-centime près)."
+    ))
   )
 )
 
@@ -2555,10 +3464,13 @@ premiers_pas_carte <- function(statuts) {
 # en tête). Le graph de consommation annuelle et le panneau métadonnées
 # s'ajouteront à la suite de E1.6.
 
-# Value box d'une composante de dépense : tuile bslib au fond de couleur
-# Paul Tol (couleurs_depenses) avec texte lisible (fg_lisible — noir ou
-# blanc selon la luminance). `valeur` est une chaîne déjà formatée
-# (« — » si le montant est absent).
+# Value box de la page Synthèse : tuile bslib au fond de couleur passé en
+# argument (pétrole pour « Budget total », teal de la marque pour
+# « Disponible », couleurs Paul Tol des composantes — couleurs_depenses,
+# TEINTE CLAIRE du feu tricolore pour « Consommation du budget » — cf.
+# teinte_cellule) avec texte lisible (fg_lisible — noir ou blanc selon la
+# luminance + fg_blanc_force).
+# `valeur` est une chaîne déjà formatée (« — » si le montant est absent).
 value_box_depense <- function(titre, valeur, icone, fond) {
   value_box(
     title = titre,
@@ -2620,6 +3532,64 @@ page_accueil <- function() {
     # Panneau « Métadonnées » (infos générales + répartition budgétaire) —
     # affiché uniquement quand des métadonnées sont chargées (E1.6b).
     uiOutput("meta_panel")
+  )
+}
+
+# --- Page « Prévisionnel & Consommation annuelle » (E1) ------------
+# Graphe (ggplot statique — décision D5, carte « Synthèse ») + tableau
+# « Prévisionnel » (répartition budgétaire prévisionnelle transposée,
+# déplacée de la page Synthèse) + tableau de consommation annuelle
+# (transposé) + alerte D9 (natures consommées sans prévisionnel).
+# Outputs rendus côté serveur (output$conso_annuelle_plot /
+# repartition_previsionnelle / _alerte / _table) — voir server.
+
+page_conso_annuelle <- function() {
+  tags$div(
+    class = "page-conso-annuelle",
+    card(
+      card_header(icon("chart-simple"), "Synthèse"),
+      plotOutput("conso_annuelle_plot", height = "420px")
+    ),
+    card(
+      card_header(icon("table"), "Prévisionnel"),
+      uiOutput("repartition_previsionnelle")
+    ),
+    card(
+      card_header(icon("table"), "Consommation annuelle"),
+      uiOutput("conso_annuelle_alerte"),
+      uiOutput("conso_annuelle_table")
+    )
+  )
+}
+
+# --- Page « Détail des dépenses » (E1) -----------------------------
+# Tableau reactable avec exports (CSV / Excel / ODS) et impression du seul
+# tableau. Les explications (sémantique des composantes, simplification
+# MAP) ont été DÉPLACÉES dans l'aide contextuelle du tiroir « ? » (décision
+# utilisateur du 26/12/2026 — redondantes avec celle-ci). Output rendu côté
+# serveur (output$depenses_table) — voir server.
+
+page_depenses <- function() {
+  tags$div(
+    class = "page-depenses",
+    card(
+      card_header(icon("table"), "Détail des dépenses"),
+      uiOutput("depenses_table")
+    ),
+    # Table COMPLÈTE pour l'impression : toutes les lignes (pagination
+    # DÉSACTIVÉE — reactable ne rend que la page courante dans le DOM sinon),
+    # masquée par hauteur nulle. IMPORTANT : le masquage se fait en
+    # `height: 0; overflow: hidden` et JAMAIS en `display: none` — un
+    # conteneur display:none empêche l'initialisation de reactable (0 ligne
+    # rendue, vérifié). `aria-hidden` : doublon de la table affichée, exclu
+    # de l'arbre d'accessibilité. Clonée par imprimer_tableau() (cible
+    # « #depenses_table_impression ») à l'impression.
+    tags$div(
+      id = "conteneur_table_impression",
+      `aria-hidden` = "true",
+      style = "height: 0; overflow: hidden;",
+      reactableOutput("depenses_table_impression")
+    )
   )
 }
 
@@ -2847,7 +3817,8 @@ page_aide <- function() {
           ),
           tags$li(
             tags$strong("Exclure les dépenses nulles"), " — masque les lignes ",
-            "dont toutes les composantes (réservé, engagé, payé, bloqué) sont nulles."
+            "dont toutes les composantes (réservé, engagé, payé, bloqué) sont ",
+            "nulles (à un demi-centime près)."
           )
         )
       )
@@ -2931,6 +3902,61 @@ ui <- tagList(
         window.addEventListener('load', initial);
       })();
     ")),
+    # Impression SEULEMENT d'un tableau (bouton « Imprimer » — décision
+    # utilisateur du 26/12/2026) : `selecteur` est le conteneur du tableau
+    # (ex. « #depenses_table »). Ouvre une nouvelle fenêtre ne contenant que
+    # la table reactable + les feuilles de style de l'application, puis lance
+    # l'impression une fois les styles chargés.
+    # LE CLONE EST LE WRAPPER « .Reactable » (et non .rt-table seul) : les
+    # règles CSS de reactable sont scopées « .Reactable … » (largeur 100 %,
+    # mise en page flex de .rt-table/.rt-thead/.rt-tbody/.rt-tr). Cloner la
+    # table seule ferait perdre ce style (table empilée, largeur non résolue).
+    # Largeur imposée à 100 % de la page d'impression (décision utilisateur).
+    # LES DEUX TYPES DE FEUILLES SONT COPIÉS : les <link rel=stylesheet>
+    # (reactable, bslib, polices — href déjà absolu via .href) ET les
+    # <style> inline (css_tbb, injecté via tags$style) — sans ces derniers,
+    # les règles à base de classes seraient perdues à l'impression (ex.
+    # .badge-statut : padding + coins arrondis des tags de statut, constat
+    # utilisateur du 26/12/2026). Les surcharges propres à l'impression
+    # (marge, print-color-adjust, largeur) sont ajoutées APRÈS pour l'emporter.
+    # Replis : pas de table rendue ou fenêtre popup bloquée → impression
+    # navigateur de toute la page (comportement précédent).
+    tags$script(HTML("
+      function imprimer_tableau(selecteur) {
+        var table = document.querySelector(selecteur + ' .rt-table');
+        if (!table) { window.print(); return; }
+        var zone = table.closest('.Reactable') || table;
+        var w = window.open('', '_blank');
+        if (!w) { window.print(); return; }
+        var tete = '<meta charset=\"utf-8\"><title>Tableau — impression</title>';
+        var liens = document.querySelectorAll(\"link[rel='stylesheet']\");
+        for (var i = 0; i < liens.length; i++) {
+          tete += '<link rel=\"stylesheet\" href=\"' + liens[i].href + '\">';
+        }
+        var styles = document.querySelectorAll('style');
+        for (var j = 0; j < styles.length; j++) {
+          tete += '<style>' + styles[j].innerHTML + '</style>';
+        }
+        tete += '<style>body { margin: 1.2rem; }' +
+                ' * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+                ' .Reactable { width: 100%; }' +
+                ' .rt-table { font-size: 12px; }</style>';
+        w.document.open();
+        w.document.write('<!DOCTYPE html><html><head>' + tete +
+                         '</head><body>' + zone.outerHTML + '</body></html>');
+        w.document.close();
+        var lance = false;
+        var lancer = function() {
+          if (lance) return;
+          lance = true;
+          setTimeout(function() {
+            try { w.focus(); w.print(); } catch (e) { /* ignoré */ }
+          }, 150);
+        };
+        w.addEventListener('load', lancer);
+        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
+      }
+    ")),
     # Visibilité des entrées de la navbar selon les fichiers chargés
     # (serveur : nav_dispo / nav_dispo_calc — message personnalisé
     # « nav_visibilite »). Clé = TITRE de l'onglet (ids bslib aléatoires,
@@ -2943,7 +3969,7 @@ ui <- tagList(
     tags$script(HTML("
       (function() {
         var CLES = {
-          'Consommation annuelle': 'conso',
+          'Prévisionnel & Consommation annuelle': 'conso',
           'Détail des dépenses': 'detail',
           'Détails MAP': 'map',
           'Détails SIFAC': 'sifac',
@@ -3023,13 +4049,11 @@ ui <- tagList(
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),
              nav_panel("Synthèse", page_accueil()),
-             nav_panel("Consommation annuelle",
-                       section_a_venir("E1", "Consommation annuelle",
-                         "Graphique et tableau de la consommation par exercice."))),
+             nav_panel("Prévisionnel & Consommation annuelle",
+                       page_conso_annuelle())),
     nav_menu("Dépenses", icon = icon("euro-sign"),
              nav_panel("Détail des dépenses",
-                       section_a_venir("E1", "Détail des dépenses",
-                         "Tableau récapitulatif des dépenses (réserve, engagé, payé, bloqué).")),
+                       page_depenses()),
              nav_panel("Détails MAP",
                        section_a_venir("E2", "Détails MAP",
                          "Détail des dépenses MAP IRD (fichiers multiples, chips).")),
@@ -3423,13 +4447,28 @@ server <- function(input, output, session) {
           "euro-sign",
           "#003d4c"
         ),
-        # Consommation du budget — couleur selon la proportion (feu
-        # tricolore, cf. couleur_conso).
+        # Disponible — SOLDE budgétaire (budget − consommé), pas une
+        # composante de la dépense : teal de la marque
+        # (couleurs_depenses$disponible). Déplacé ici depuis la section
+        # « Composantes de la dépense » (décision utilisateur du
+        # 26/12/2026).
+        value_box_depense(
+          "Disponible",
+          label_euro(disponible() %||% NA_real_),
+          "wallet",
+          couleurs_depenses$disponible
+        ),
+        # Consommation du budget — TEINTE CLAIRE de la couleur du feu
+        # tricolore (cf. couleur_conso) : les couleurs PLEINES restent
+        # réservées aux composantes de la dépense (tuiles « Composantes »
+        # + tags de statut) — la tuile de consommation se distingue ainsi
+        # visuellement des composantes (décision utilisateur du
+        # 26/12/2026). Texte noir sur teinte claire (fg_lisible).
         value_box_depense(
           "Consommation du budget",
           valeur_box_conso(csw, prop),
           "percent",
-          couleur_conso(prop)
+          teinte_cellule(couleur_conso(prop))
         )
       )
     )
@@ -3461,10 +4500,6 @@ server <- function(input, output, session) {
         value_box_depense(
           "Bloqué", label_euro(total_bloque() %||% NA_real_),
           "ban", couleurs_depenses$bloque
-        ),
-        value_box_depense(
-          "Disponible", label_euro(disponible() %||% NA_real_),
-          "wallet", couleurs_depenses$disponible
         )
       )
     )
@@ -3562,8 +4597,13 @@ server <- function(input, output, session) {
   # onglet, et la détection JS du DOM (.active) peut manquer le tout premier
   # affichage (Bootstrap ne l'a pas encore posé quand shiny:connected se
   # déclenche) — le défaut garantit la bonne aide dès le chargement.
+  # `map_charge` : note de simplification MAP de « Détail des dépenses »,
+  # affichée seulement si un fichier MAP valide est chargé (ex-« Explications »
+  # en tête de page, déplacées ici — décision utilisateur du 26/12/2026).
   output$aide_contextuelle <- renderUI({
-    aide_contextuelle_page(input$onglet_actif %||% "Synthèse")
+    map_charge <- any(vapply(chips_map$verifs(), function(v) v$ok, logical(1)))
+    aide_contextuelle_page(input$onglet_actif %||% "Synthèse",
+                           map_charge = map_charge)
   })
 
   output$accueil_note <- renderUI({
@@ -3595,6 +4635,193 @@ server <- function(input, output, session) {
     )
   })
 
+  # --- Page « Consommation annuelle » (E1) --------------------------
+  # Fonctions pures (tableau_consommation_annuelle,
+  # alertes_natures_sans_previsionnel, plot_conso_annuelle) appliquées à
+  # depenses() + repartition() — mêmes données que la v1.
+
+  conso_annuelle <- reactive(consommation_annuelle(depenses()))
+
+  output$conso_annuelle_plot <- renderPlot({
+    p <- plot_conso_annuelle(conso_annuelle(), repartition())
+    if (is.null(p))
+      return(NULL)
+    p
+  })
+
+  # Tableau « Prévisionnel » : répartition budgétaire prévisionnelle
+  # (feuille repartition des métadonnées), transposée — déplacée de la
+  # page Synthèse vers celle-ci (décision utilisateur du 26/12/2026).
+  output$repartition_previsionnelle <- renderUI({
+    rep <- tableau_repartition(repartition())
+    if (is.null(rep))
+      return(tags$p(
+        class = "text-muted",
+        "Aucune répartition budgétaire — chargez un fichier de métadonnées ",
+        "(feuille repartition)."
+      ))
+    reactable_std(rep)
+  })
+
+  # A10 / décision D9 : alerte si une nature a des consommations mais
+  # n'est pas prévisionnée (feuille `repartition` des métadonnées).
+  output$conso_annuelle_alerte <- renderUI({
+    alertes <- alertes_natures_sans_previsionnel(conso_annuelle(), repartition())
+    if (length(alertes) == 0)
+      return(NULL)
+    tags$div(
+      class = "alert alert-warning",
+      role = "alert",
+      tags$p(
+        tags$strong("Natures de dépenses sans prévisionnel : "),
+        paste(alertes, collapse = ", "),
+        ". Ces natures présentent des consommations mais aucune ligne dans la feuille ",
+        tags$code("repartition"),
+        " du fichier de métadonnées. Leur prévisionnel est considéré comme nul et leur part consommée ne peut être calculée (« — »). Complétez la feuille ",
+        tags$code("repartition"),
+        " si ces natures doivent être prévisionnées."
+      )
+    )
+  })
+
+  output$conso_annuelle_table <- renderUI({
+    tbl <- tableau_consommation_annuelle(conso_annuelle(), repartition())
+    if (is.null(tbl))
+      return(tags$p(class = "text-muted", "Aucune dépense enregistrée."))
+    reactable_std(tbl)
+  })
+
+  # --- Page « Détail des dépenses » (E1) -----------------------------
+  # Ventilation importée (puce validée) : colonnes « Identifiant » et
+  # « Ventilation » dès qu'un fichier valide est chargé (v1 : reactives
+  # ventilation() / config_ventilation()). Le pipeline d'affectation et
+  # la consommation par rubrique eux-mêmes arrivent en E4.
+  vent_donnees <- reactive({
+    fich <- chips_vent$rv$fichiers
+    if (length(fich) == 0)
+      return(NULL)
+    v <- chips_vent$verifs()[[1]]
+    if (!v$ok)
+      return(NULL)
+    v$donnees
+  })
+
+  tbl_depenses_rv <- reactive(
+    tbl_depenses(depenses(), vent_donnees()$ventilation, vent_donnees()$configuration)
+  )
+
+  # Les explications (sémantique des composantes de la dépense, note de
+  # simplification MAP) ont été déplacées dans l'aide contextuelle du
+  # tiroir « ? » (output$aide_contextuelle, décision utilisateur du
+  # 26/12/2026) — la note MAP n'y est affichée que si des fichiers MAP
+  # valides sont chargés (argument map_charge).
+
+  # Mises en forme du tableau des dépenses — PARTAGÉES entre la table
+  # affichée (paginée) et la table COMPLÈTE cachée pour l'impression.
+  # Colonnes en gras et montants en euros — mêmes mises en forme que
+  # la v1 (A21 : colonnes par leur nom). Largeurs (décision utilisateur
+  # du 26/12/2026) : « Année » et les colonnes de montants réduites ;
+  # « Description » est la seule colonne SANS largeur fixe → en flexbox
+  # (reactable, fullWidth) elle absorbe tout l'espace restant (élargie).
+  # Somme des largeurs fixes ~= 790 px : tient dans une zone de contenu
+  # moyenne ; sur écran plus étroit, défilement horizontal (10 colonnes).
+  # La définition « Ventilation » est filtrée par reactable_std si le
+  # fichier n'est pas chargé.
+  depenses_euro <- c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué")
+  depenses_grasses <- c("Année", "Total")
+  depenses_largeur <- c(
+    `Identifiant` = 85,
+    `Nature de la dépense` = 110,
+    `Année` = 60,
+    Total = 85,
+    `Réservé` = 85,
+    `Engagé (non payé)` = 95,
+    `Payé` = 85,
+    `Bloqué` = 85,
+    `Notes` = 100,
+    `Ventilation` = 100
+  )
+  # Surbrillance des montants NON NULS (décision utilisateur du 26/12/2026) :
+  # chaque colonne de composante met en évidence ses valeurs non nulles avec
+  # un fond clair de SA couleur (couleurs_depenses — mêmes codes couleurs que
+  # les graphiques) + gras. La colonne « Total » (déjà grasse) n'est pas
+  # concernée.
+  depenses_surbrillance <- c(
+    `Réservé`          = couleurs_depenses$reserve,
+    `Engagé (non payé)` = couleurs_depenses$engage,
+    `Payé`             = couleurs_depenses$paye,
+    `Bloqué`           = couleurs_depenses$bloque
+  )
+  # Colonnes masquées à l'affichage mais CONSERVÉES dans les exports
+  # (CSV/Excel/ODS) et exposées en info-bulle sur la Description (décision
+  # utilisateur du 26/12/2026) : le survol du descriptif révèle la nature,
+  # l'identifiant et les notes (curseur « aide », cf. .description-survol).
+  # La table d'impression reprend le même masquage (WYSIWYG) — les données
+  # complètes restent dans les exports fichiers.
+  depenses_cachees <- c("Nature de la dépense", "Identifiant", "Notes")
+  depenses_survol <- c(
+    `Nature de la dépense` = "Nature",
+    `Identifiant` = "Identifiant",
+    `Notes` = "Notes"
+  )
+
+  output$depenses_table <- renderUI({
+    tbl <- tbl_depenses_rv()
+    if (is.null(tbl))
+      return(NULL)
+    tagList(
+      tags$div(style = "margin-bottom: 10px;",
+               boutons_export_std("depenses",
+                                  cible = "#depenses_table_impression")),
+      reactable_std(
+        tbl,
+        colonnes_euro = depenses_euro,
+        colonnes_grasses = depenses_grasses,
+        colonnes_largeur = depenses_largeur,
+        surbrillance_non_nul = depenses_surbrillance,
+        tags_statut = statuts_colonne_total(tbl),
+        show_page_size = TRUE,
+        colonnes_cachees = depenses_cachees,
+        renderers = list(Description = creer_cellule_description(
+          tbl, depenses_survol
+        ))
+      )
+    )
+  })
+
+  # Table COMPLÈTE cachée (TOUTES les lignes — pagination désactivée, car
+  # reactable ne rend que la page courante dans le DOM — et sans encadré de
+  # recherche) : clonée par imprimer_tableau() à l'impression (cible
+  # « #depenses_table_impression », bouton « Imprimer »). Le conteneur
+  # (#conteneur_table_impression, voir page_depenses) est masqué en
+  # `height: 0` — JAMAIS `display: none`, qui empêcherait l'initialisation
+  # de reactable (0 ligne rendue).
+  output$depenses_table_impression <- renderReactable({
+    tbl <- tbl_depenses_rv()
+    if (is.null(tbl))
+      return(NULL)
+    reactable_std(
+      tbl,
+      colonnes_euro = depenses_euro,
+      colonnes_grasses = depenses_grasses,
+      colonnes_largeur = depenses_largeur,
+      surbrillance_non_nul = depenses_surbrillance,
+      tags_statut = statuts_colonne_total(tbl),
+      colonnes_cachees = depenses_cachees,
+      renderers = list(Description = creer_cellule_description(
+        tbl, depenses_survol
+      )),
+      pagination = FALSE,
+      searchable = FALSE
+    )
+  })
+
+  # Handlers d'export serveur (csv/xlsx/ods) du tableau des dépenses.
+  enregistrer_exports_tableau(
+    "depenses", tbl_depenses_rv, output,
+    function() champ_meta(metas(), "nom")
+  )
+
   # --- Page Synthèse : panneau métadonnées (E1.6b) ------------------
   output$meta_panel <- renderUI({
     m <- metas()
@@ -3602,7 +4829,6 @@ server <- function(input, output, session) {
       return(NULL)
 
     lignes <- lister_metas(m, budget_total())
-    rep <- tableau_repartition(repartition())
 
     infos <- card(
       class = "meta-card",
@@ -3617,20 +4843,11 @@ server <- function(input, output, session) {
       )
     )
 
-    repart <- if (!is.null(rep))
-      card(
-        class = "meta-card",
-        card_header("Répartition budgétaire prévisionnelle (hors frais de gestion)"),
-        tags$table(
-          class = "table table-sm meta-table",
-          tags$thead(tags$tr(lapply(names(rep), tags$th))),
-          tags$tbody(lapply(seq_len(nrow(rep)), function(i) {
-            tags$tr(lapply(unname(as.list(rep[i, ])), tags$td))
-          }))
-        )
-      )
-
-    tags$div(class = "meta-panel", infos, repart)
+    # La carte « Répartition budgétaire prévisionnelle » a été déplacée
+    # vers la page « Prévisionnel & Consommation annuelle » (décision
+    # utilisateur du 26/12/2026) — elle y est rendue en reactable (et
+    # transposée) sous l'intitulé « Prévisionnel ».
+    tags$div(class = "meta-panel", infos)
   })
 }
 

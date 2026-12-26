@@ -346,7 +346,7 @@ test_that("v2 assembler_depenses : sources vides -> NULL", {
                                      NULL, NULL))
 })
 
-test_that("v2 assembler_depenses : option exclure_nulles filtre montant = 0", {
+test_that("v2 assembler_depenses : option exclure_nulles filtre (tolérance demi-centime)", {
   env <- tbb_v2_charger()
   dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "A",
                           reserve = 0, paye = 0, notes = "")    # montant 0
@@ -360,6 +360,19 @@ test_that("v2 assembler_depenses : option exclure_nulles filtre montant = 0", {
                                      exclure_nulles = TRUE)
   expect_equal(nrow(d_filtre), 1)          # la dépense nulle disparaît
   expect_false(0 %in% d_filtre$montant)
+
+  # Tolérance (décision utilisateur du 26/12/2026) : un résidu flottant
+  # < 0,005 € (affiché « 0,00 ») est également masqué — cohérence avec le
+  # statut « Dépense nulle » ; au-delà de la tolérance, la ligne reste.
+  dep_res <- tibble::tibble(
+    id = c("r1", "r2", "r3"), nature = "F", annee = 2026,
+    description = c("résidu 0,004", "résidu 0,006", "exact"),
+    reserve = c(0.004, 0.006, 0), engage = 0, paye = 0, bloque = 0,
+    notes = ""
+  )
+  d_res <- env$assembler_depenses(NULL, dep_res, NULL, NULL,
+                                  exclure_nulles = TRUE)
+  expect_equal(d_res$id, "dep_r2")         # seul le résidu > tolérance reste
 })
 
 test_that("v2 assembler_depenses : option simplifier applique simplifier_depenses", {
@@ -436,22 +449,34 @@ test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_cepe
                sum(rep$montant, na.rm = TRUE))
 })
 
-# --- E1.5 : palette Paul Tol bright, formatage, consommation annuelle -------
+# --- E1.5 : palette couleurs (sens métier), formatage, conso annuelle -------
 
-test_that("v2 palette dépenses : Paul Tol bright (source unique de vérité)", {
+test_that("v2 palette dépenses : sens métier (décision utilisateur 26/12/2026)", {
   env <- tbb_v2_charger()
   cd <- env$couleurs_depenses
-  expect_equal(cd$disponible, "#228833")
-  expect_equal(cd$reserve, "#66CCEE")
-  expect_equal(cd$engage, "#CCBB44")
-  expect_equal(cd$paye, "#EE6677")
-  expect_equal(cd$bloque, "#AA3377")
-  expect_equal(cd$previsionnel, "#4477AA")
+  # Chaque couleur porte le sens métier de l'état : engagé (bleu, départ),
+  # réservé (jaune, en attente), payé (vert, fin du processus), bloqué
+  # (rouge, problématique) ; prévisionnel (cyan) ; disponible = teal de
+  # la marque (solde, pas une composante).
+  expect_equal(cd$disponible, "#3b9e95")   # teal marque (solde)
+  expect_equal(cd$reserve, "#CCBB44")      # jaune (en attente)
+  expect_equal(cd$engage, "#4477AA")       # bleu (point de départ)
+  expect_equal(cd$paye, "#228833")         # vert (fin du processus)
+  expect_equal(cd$bloque, "#B24C59")       # rouge foncé (problématique)
+  expect_equal(cd$previsionnel, "#66CCEE") # cyan (planification)
   expect_equal(cd$inconnu, "#BBBBBB")
   # échelle conso : 5 niveaux, ordre (prévisionnel, bloqué, réservé, engagé,
   # payé) — dérivée de couleurs_depenses
   expect_equal(env$echelle_conso,
-               c("#4477AA", "#AA3377", "#66CCEE", "#CCBB44", "#EE6677"))
+               c("#66CCEE", "#B24C59", "#CCBB44", "#4477AA", "#228833"))
+  # feu tricolore : DÉCOUPLÉ des composantes — séquence propre (vert →
+  # moutarde → rouge → violet), hex littéraux
+  cc <- env$couleurs_conso
+  expect_equal(cc$ok, "#228833")
+  expect_equal(cc$vigilance, "#CCBB44")
+  expect_equal(cc$alerte, "#EE6677")
+  expect_equal(cc$critique, "#AA3377")
+  expect_equal(cc$inconnu, "#BBBBBB")
 })
 
 test_that("v2 label_euro : format français NA-safe (A1)", {
@@ -521,18 +546,24 @@ out_html <- function(output, nom) {
   output[[nom]]$html
 }
 
-test_that("v2 fg_lisible : noir sur fonds clairs, blanc sur fonds sombres", {
+test_that("v2 fg_lisible : noir/blanc selon la luminance, exceptions en blanc", {
   env <- tbb_v2_charger()
+  # Exceptions (décision utilisateur du 26/12/2026) : les couleurs saturées
+  # du cycle de la dépense — vert (payé) et rouge foncé (bloqué) — et le
+  # teal de la marque (disponible) portent du texte BLANC même si WCAG
+  # préférerait le noir (fg_blanc_force).
+  expect_equal(env$fg_lisible("#228833"), "#ffffff")  # vert (payé)
+  expect_equal(env$fg_lisible("#B24C59"), "#ffffff")  # rouge foncé (bloqué)
+  expect_equal(env$fg_lisible("#3b9e95"), "#ffffff")  # teal (disponible)
   # Fonds clairs (luminance > seuil WCAG 0,179) -> texte noir
-  expect_equal(env$fg_lisible("#CCBB44"), "#000000")  # jaune (engagé)
-  expect_equal(env$fg_lisible("#66CCEE"), "#000000")  # cyan (réservé)
+  expect_equal(env$fg_lisible("#CCBB44"), "#000000")  # jaune (réservé)
+  expect_equal(env$fg_lisible("#66CCEE"), "#000000")  # cyan (prévisionnel)
   expect_equal(env$fg_lisible("#BBBBBB"), "#000000")  # gris (inconnu)
   # Fonds sombres -> texte blanc
   expect_equal(env$fg_lisible("#003d4c"), "#ffffff")  # pétrole (budget)
-  expect_equal(env$fg_lisible("#AA3377"), "#ffffff")  # violet (bloqué)
-  expect_equal(env$fg_lisible("#4477AA"), "#ffffff")  # bleu (prévisionnel)
-  # Toute la palette reçoit une réponse (noir ou blanc) : contraste AA
-  # garanti par construction.
+  expect_equal(env$fg_lisible("#AA3377"), "#ffffff")  # violet (jauge conso)
+  expect_equal(env$fg_lisible("#4477AA"), "#ffffff")  # bleu (engagé)
+  # Toute la palette reçoit une réponse (noir ou blanc).
   pal <- unlist(env$couleurs_depenses)
   expect_setequal(unique(vapply(pal, env$fg_lisible, character(1))),
                 c("#000000", "#ffffff"))
@@ -652,8 +683,14 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identit
     vb <- out_html(output, "vb_budget")
     expect_match(vb, env$label_euro(budget), fixed = TRUE)
     expect_match(vb, env$valeur_box_conso(cons, prop), fixed = TRUE)
-    # Proportion < 50 % -> tuile « Consommation » verte (feu vert)
-    expect_match(vb, "background-color:#228833", fixed = TRUE)
+    # Proportion < 50 % -> tuile « Consommation » en TEINTE CLAIRE du feu
+    # vert (décision utilisateur du 26/12/2026 : les couleurs PLEINES du
+    # feu tricolore restent réservées aux composantes — la tuile se
+    # distingue visuellement des composantes de la dépense)
+    expect_match(vb,
+                 paste0("background-color:",
+                        env$teinte_cellule(env$couleur_conso(prop))),
+                 fixed = TRUE)
 
     # Composantes : la tuile « Payé » porte la totalité (autres dépenses)
     comp <- out_html(output, "vb_composantes")
@@ -683,7 +720,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identit
 
 # --- E1.6b : panneau métadonnées (lister_metas, tableau_repartition) ------
 
-test_that("v2 tableau_repartition : agrégation, TOTAL, format euros", {
+test_that("v2 tableau_repartition : transposé (natures en colonnes), TOTAL, euros", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(
     annee = c(2025, 2025, 2026),
@@ -691,17 +728,18 @@ test_that("v2 tableau_repartition : agrégation, TOTAL, format euros", {
     montant = c(100, 200, 300)
   )
   tbl <- env$tableau_repartition(rep)
-  expect_true("Nature des dépenses" %in% names(tbl))
-  expect_true(all(c("2025", "2026", "TOTAL") %in% names(tbl)))
-  expect_true("TOTAL" %in% tbl[["Nature des dépenses"]])   # ligne TOTAL
-
-  fonct <- tbl |> dplyr::filter(`Nature des dépenses` == "Fonctionnement")
-  expect_equal(fonct[["2025"]], env$label_euro(300))        # 100 + 200
-  expect_equal(fonct[["2026"]], env$label_euro(0))
-  expect_equal(fonct[["TOTAL"]], env$label_euro(300))
-
-  tot <- tbl |> dplyr::filter(`Nature des dépenses` == "TOTAL")
-  expect_equal(tot[["TOTAL"]], env$label_euro(600))         # 100+200+300
+  # natures (+ TOTAL) en en-têtes de colonnes ; coin = espace (pas de nom
+  # vide — cf. transposer_synthese) ; lignes = années puis TOTAL
+  expect_equal(names(tbl), c(" ", "Fonctionnement", "Personnel", "TOTAL"))
+  expect_equal(tbl[[1]], c("2025", "2026", "TOTAL"))
+  # Fonctionnement : 2025 = 300 (100 + 200), 2026 = 0, TOTAL = 300
+  expect_equal(tbl$`Fonctionnement`[1], env$label_euro(300))
+  expect_equal(tbl$`Fonctionnement`[2], env$label_euro(0))
+  expect_equal(tbl$`Fonctionnement`[3], env$label_euro(300))
+  # colonne TOTAL : 2025 = 300, 2026 = 300, TOTAL général = 600 (100+200+300)
+  expect_equal(tbl$TOTAL[1], env$label_euro(300))
+  expect_equal(tbl$TOTAL[2], env$label_euro(300))
+  expect_equal(tbl$TOTAL[3], env$label_euro(600))
 
   expect_null(env$tableau_repartition(NULL))
 })
@@ -950,6 +988,51 @@ test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-
   # tous invalides (ou liste vide) → NULL (aucune dépense MAP)
   expect_null(env$fusionner_map(list(a = NULL, b = tibble::tibble())))
   expect_null(env$fusionner_map(list()))
+})
+
+test_that("v2 chips : fusionner_map — types d'Exercice mixtes (character + numeric)", {
+  env <- tbb_v2_charger()
+  # Régression : bind_rows() échoue sur character + double (« Can't combine »
+  # — bug constaté en fusion PRINCESSE [Exercice character] + dotations
+  # [Exercice numeric]). Harmonisation en character dans fusionner_map.
+  t_char <- tibble::tibble(Exercice = c("2025", "2025"), x = 1:2)
+  t_num <- tibble::tibble(Exercice = c(2026, 2026), x = 3:4)
+  r <- env$fusionner_map(list(a = t_char, b = t_num))
+  expect_equal(nrow(r), 4)
+  expect_type(r$Exercice, "character")
+  expect_equal(r$Exercice, c("2025", "2025", "2026", "2026"))
+
+  # seuls des numeric : harmonisés aussi en character (as.integer aval)
+  r2 <- env$fusionner_map(list(a = t_num, b = t_num))
+  expect_type(r2$Exercice, "character")
+
+  # tibble SANS colonne Exercice : laissé tel quel (pas d'erreur)
+  r3 <- env$fusionner_map(list(a = tibble::tibble(x = 1),
+                               b = tibble::tibble(x = 2)))
+  expect_equal(r3$x, c(1, 2))
+})
+
+test_that("v2 MAP : fusion multi-fichiers RÉELS — PRINCESSE (character) + dotations (numeric)", {
+  env <- tbb_v2_charger()
+  f_p <- file.path(d_exemples(),
+                   "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+  f_d <- file.path(d_exemples(),
+                   "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f_p) && file.exists(f_d),
+              "jeux d'exemple MAP absents")
+
+  v_p <- suppressWarnings(
+    env$valider_map(list(name = basename(f_p), datapath = f_p)))
+  v_d <- suppressWarnings(
+    env$valider_map(list(name = basename(f_d), datapath = f_d)))
+  skip_if(!v_p$ok || !v_d$ok, "validation des jeux d'exemple échouée")
+
+  r <- tryCatch(env$fusionner_map(list(a = v_p$donnees, b = v_d$donnees)),
+                error = function(e) NULL)
+  expect_false(is.null(r))                    # la fusion ne lève plus d'erreur
+  expect_type(r$Exercice, "character")        # harmonisé
+  d <- env$calcul_depenses_map(r)             # pipeline aval intact
+  expect_type(d$annee, "integer")
 })
 
 # --- Validation par fichier (valider_*, onboarding) --------------------
@@ -1338,6 +1421,20 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   # Onglet « Aide » : référence globale
   h_aide <- to_html("Aide")
   expect_match(h_aide, "référence globale", fixed = TRUE)
+
+  # « Détail des dépenses » : sémantique des composantes déplacée des
+  # « Explications » en tête de page (décision du 26/12/2026)
+  h_dep <- to_html("Détail des dépenses")
+  expect_match(h_dep, "blocage de fonds", fixed = TRUE)
+  expect_match(h_dep, "réservation de crédits", fixed = TRUE)
+  expect_match(h_dep, "Imprimer", fixed = TRUE)
+  # Note de simplification MAP : absente par défaut, présente si map_charge
+  expect_false(grepl("outil MAP de l'IRD", h_dep, fixed = TRUE))
+  h_dep_map <- paste(as.character(
+    env$aide_contextuelle_page("Détail des dépenses", map_charge = TRUE)
+  ), collapse = " ")
+  expect_match(h_dep_map, "outil MAP de l'IRD", fixed = TRUE)
+  expect_match(h_dep_map, "Simplification MAP", fixed = TRUE)
 
   # Onglet inconnu / non détecté (NULL) : aide neutre
   h_neutre <- to_html(NULL)

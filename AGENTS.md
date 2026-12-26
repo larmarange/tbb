@@ -229,9 +229,14 @@ consignées dans `PLAN.md`, chantier D).
   L'encadré « Aucune métadonnée chargée — mode partiel »
   (`accueil_note`) ne s'affiche que si des dépenses MAP ou SIFAC sont
   chargées **sans** métadonnées (placé avant la section Budget) ; la
-  section **Budget / Composantes de la dépense** (`vb_budget` /
-  `vb_composantes`) ne s'affiche que si des métadonnées OU des dépenses
-  sont chargées.
+  section **Budget** (`vb_budget` : 3 tuiles — budget total en pétrole,
+  **Disponible en teal de la marque** (solde budgétaire, PAS une
+  composante — décision du 26/12/2026 ; texte blanc), consommation au
+  feu tricolore **en teinte claire** (`teinte_cellule` — les couleurs
+  pleines restent réservées aux composantes, décision du 26/12/2026))
+  et **Composantes de la dépense** (`vb_composantes` : 4 tuiles —
+  réservé / engagé / payé / bloqué, couleurs au sens métier) ne
+  s'affichent que si des métadonnées OU des dépenses sont chargées.
   **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur la
   page **Synthèse** (ex-« Accueil », renommée) — checklist des 4 sources
   avec statut vivant (✔ fichier valide chargé) ; **l'ordre de chargement
@@ -278,6 +283,64 @@ consignées dans `PLAN.md`, chantier D).
   `<head>`, clé = TITRE de l'onglet — ids bslib aléatoires) masque les
   `<li>` et menus, avec un **défaut navbar minimale** avant le premier
   message (état initial correct sans fichier chargé).
+  **Pages E1 (26/12/2026)** : « Consommation annuelle » et « Détail des
+  dépenses » implémentées (avant E2). Consommation annuelle : graphe
+  ggplot **statique** (décision D5 — PNG via `plotOutput`, comme la v1 ;
+  libellés de l'axe x tournés à 45° pour éviter le chevauchement ;
+  **pas de colonne « TOTAL »** — la barre TOTAL écrasait les années, la
+  ligne TOTAL reste dans le tableau de synthèse — et **prévisionnel seul
+  affiché** quand il n'y a pas de dépense mais des métadonnées ;
+  décisions utilisateur du 26/12/2026) +
+  tableau de synthèse reactable **transposé** (natures en colonnes ;
+  lignes = années puis total consommé / prévisionnel / part consommée
+  / disponible — décision utilisateur du 26/12/2026) + alerte D9
+  (natures consommées sans prévisionnel) ; fonctions pures
+  `tableau_consommation_annuelle(conso, rep)`,
+  `alertes_natures_sans_previsionnel(conso, rep)`,
+  `plot_conso_annuelle(conso, rep)`. Détail des dépenses : tableau
+  reactable (`tbl_depenses(dep, vent, config)` — colonnes « Identifiant »
+  et « Ventilation » dès qu'un fichier de ventilation valide est chargé)
+  + explications (dont simplification MAP quand des fichiers MAP sont
+  chargés) + exports CSV/Excel/ODS/impression. **Colonne « Total » en tags
+  colorés de statut** (décision utilisateur du 26/12/2026) :
+  `statut_depense()` (PURE, calculée APRÈS simplification — les composantes
+  en entrée sont celles affichées) attribue à chaque dépense un libellé +
+  une couleur (7 règles : dépense nulle, totalement payée, fonds bloqués,
+  en attente-réservation non soldée, engagée non payée / partiellement
+  payée — même bleu, solde négatif ; couleurs de la palette métier ;
+  tolérance d'un demi-centime `tolerance_euros`) ; le montant s'affiche
+  dans un tag au fond de la couleur du statut, libellé en info-bulle
+  native (`title`) — renderer `creer_cellule_statut()` branché via le
+  paramètre `tags_statut` de `reactable_std()` (table affichée ET table
+  d'impression). **Texte blanc sur le vert, le rouge, le bleu et le teal**
+  (`fg_blanc_force` — décision du 26/12/2026 ; le vert/rouge du feu
+  tricolore partagent les mêmes hex). **Sélecteur « Lignes par page »**
+  sous le tableau (`show_page_size` de `reactable_std`, décision du
+  26/12/2026). **L'impression d'un tableau copie les `<link>` ET les
+  `<style>` inline** (`imprimer_tableau` — sans quoi les règles à base de
+  classes comme `.badge-statut` — padding, coins arrondis — seraient
+  perdues dans la fenêtre d'impression ; constat utilisateur du
+  26/12/2026). **Colonnes « Nature de la dépense », « Identifiant » et
+  « Notes » masquées à l'affichage** (`colonnes_cachees` de
+  `reactable_std` → `colDef(show = FALSE)` ; CONSERVÉES dans les exports
+  CSV/Excel/ODS) et **exposées en info-bulle sur la Description**
+  (`creer_cellule_description`, curseur « aide » — décision du
+  26/12/2026) ; la table d'impression reprend le même masquage.
+  **« Exclure les dépenses nulles » avec tolérance demi-centime**
+  (`est_virtuellement_nul(montant)` — décision du 26/12/2026 : les
+  résidus flottants affichés « 0,00 » sont masqués, cohérence avec le
+  statut « Dépense nulle » ; infobulle sidebar, glossaire et page Aide
+  alignés). Les statuts v1 « exercice précédent » / « remboursement »
+  sont écartés (états compensés par la simplification) ; la page Détails
+  MAP (E2) réutilisera `statut_depense()`. Mécanisme tableaux/exports
+  porté de la v1 (C5/D4) : `lang_fr`, `reactable_std`,
+  `boutons_export_std`, `slug_projet`, `nom_export_tableau(prefixe,
+  extension, projet)`, `ecrire_export_tableau`,
+  `enregistrer_exports_tableau(id, data, output, nom_projet)` — réutilisé
+  par E2–E4. `ggplot2` et `reactable` chargés en v2 (paquets déjà
+  confirmés). Deux bugs latents de `tbl_depenses` (v1) corrigés en v2
+  (PLAN.md A32/A33 : « NA | note » ; Notes effacées pour les dépenses non
+  ventillées). Tests : `tests/testthat/test-v2-pages.R`.
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
