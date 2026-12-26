@@ -459,7 +459,9 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 # quarto), PATH, puis emplacements d'installation courants — y compris les
 # layouts VERSIONNÉS courants sur serveur Linux :
 # /opt/quarto/<version>/bin/quarto (ex. 1.11.9),
-# /opt/quarto-<version>/bin/quarto, ~/quarto-<version>/bin/quarto.
+# /opt/quarto-<version>/bin/quarto, ~/quarto-<version>/bin/quarto — et le
+# quarto EMBARQUÉ par RStudio Server (/usr/lib/rstudio-server/bin/quarto/,
+# éventuellement versionné).
 # Retourne un data.frame (chemin, origine) — les chemins vides/NA sont
 # écartés (l'origine sert à l'onglet Debug de l'app — D11).
 candidats_quarto_details <- function() {
@@ -484,6 +486,16 @@ candidats_quarto_details <- function() {
            Sys.glob("/opt/quarto*/bin/quarto")),
     ajoute("gisement versionné /opt/quarto*/*/bin",
            Sys.glob("/opt/quarto*/*/bin/quarto")),
+    # Quarto EMBARQUÉ par RStudio Server (/usr/lib/rstudio-server/bin/quarto/,
+    # éventuellement versionné) : binaire complet, présent sur les serveurs
+    # qui hébergent à la fois RStudio Server et Shiny Server (cas de la
+    # prod du 26/12/2026 — quarto introuvable partout d'autres alors que
+    # RStudio le renvoyait via QUARTO_PATH, variable propre à la session
+    # RStudio, invisible pour le processus Shiny lancé via `su --login`).
+    ajoute("rstudio-server (quarto embarqué)",
+           "/usr/lib/rstudio-server/bin/quarto/bin/quarto"),
+    ajoute("gisement rstudio-server",
+           Sys.glob("/usr/lib/rstudio-server/bin/quarto*/bin/quarto")),
     ajoute("emplacement courant", "/snap/bin/quarto"),
     ajoute("emplacement courant", "/home/linuxbrew/.linuxbrew/bin/quarto"),
     if (nzchar(home))

@@ -1386,7 +1386,13 @@ Détails SIFAC, Aide.
   `~/.local/bin`, `~/bin`, linuxbrew) **et les gisments versionnés**
   (`Sys.glob("/opt/quarto*/*/bin/quarto")`, `~/quarto*/*/bin/quarto` —
   layout courant serveur Linux `/opt/quarto/<version>/bin/quarto`, non
-  couvert par un simple `/opt/quarto*/bin/quarto`), avec en repli FINAL le
+  couvert par un simple `/opt/quarto*/bin/quarto`) **et le quarto
+  EMBARQUÉ par RStudio Server** (`/usr/lib/rstudio-server/bin/quarto/bin/quarto`
+  + gisement versionné `quarto*/bin/quarto` — binaire complet présent
+  sur les serveurs hébergeant RStudio Server ET Shiny Server : cas de la
+  prod du 26/12/2026, où RStudio le renvoyait via `QUARTO_PATH` —
+  variable propre à la session RStudio, invisible pour le processus
+  Shiny), avec en repli FINAL le
   paquet `quarto` s'il est installé (`quarto::quarto_path()` — recherche =
   SOUS-ENSEMBLE des candidats : QUARTO_PATH → PATH ; PAS une dépendance
   forte, `requireNamespace` — le paquet n'est PAS dans
