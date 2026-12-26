@@ -1330,6 +1330,20 @@ Détails SIFAC, Aide.
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
   déploiement) ; ne pas dépendre du répertoire courant.
+- **Shiny Server injecte son client JS avant la PREMIÈRE occurrence de
+  `</head>` dans la réponse** (v2, 26/12/2026 — bug de prod, inobservable
+  en local car `shiny::runApp` n'injecte rien) : un script inline
+  contenant le littéral `'</head><body>'` (chaîne `document.write` des
+  fonctions d'impression `imprimer_tableau` / `imprimer_modale`) faisait
+  tomber l'injection (sockjs + shiny-server-client + CSS) **dans** la
+  chaîne — le `</script>` du script injecté fermait le script en avance :
+  erreur de syntaxe JS (fonctions indéfinies) **et JS restant AFFICHÉ EN
+  TEXTE** sur la page. Parer : écrire `<\/head>` / `<\/body>` dans les
+  scripts inline (dans le source R : `<\\/head>` — R rejette `\/` non
+  échappé dans une chaîne) : la valeur JS reste `</head>`, mais le parser
+  HTML et Shiny Server n'y voient plus de balise fermante. Vérifié sur
+  prod : une seule injection (avant `</head>`), rien avant `</body>`.
+  Test de régression : « v2 pied_modale_depense » (test-v2-pages.R).
 - **Rapport PDF v2 (E5) — pièges gt / Quarto / Typst** (tous vérifiés
   empiriquement, gt 1.4.0 + quarto/typst installés) :
   - **`quarto render --to pdf` force LaTeX** — NE JAMAIS utiliser pour le

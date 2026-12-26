@@ -7842,6 +7842,18 @@ ui <- tagList(
     # (marge, print-color-adjust, largeur) sont ajoutées APRÈS pour l'emporter.
     # Replis : pas de table rendue ou fenêtre popup bloquée → impression
     # navigateur de toute la page (comportement précédent).
+    # ⚠ PIÈGE SHINY SERVER (bug de prod du 26/12/2026) : ne JAMAIS écrire
+    # de littéral « </head> » (ni « </body> ») dans ces scripts inline —
+    # Shiny Server injecte son client JS (sockjs, shiny-server-client) avant
+    # la PREMIÈRE occurrence de « </head> » dans la réponse HTML : l'injection
+    # tombait DANS la chaîne document.write ci-dessous, le « </script> » du
+    # script injecté fermait le script en avance → erreur de syntaxe JS
+    # (fonctions indéfinies) ET JS restant AFFICHÉ EN TEXTE sur la page.
+    # Inobservable en local (shiny::runApp n'injecte rien). D'où les
+    # « <\/head> » / « <\/body> » : la valeur JS reste « </head> » /
+    # « </body> », mais le parser HTML (et Shiny Server) n'y voient plus de
+    # balise fermante. (Dans le source R, écrire « <\\/head> » : R rejette
+    # « \/ » non échappé dans une chaîne.)
     tags$script(HTML("
       function imprimer_tableau(selecteur) {
         var table = document.querySelector(selecteur + ' .rt-table');
@@ -7864,7 +7876,7 @@ ui <- tagList(
                 ' .rt-table { font-size: 12px; }</style>';
         w.document.open();
         w.document.write('<!DOCTYPE html><html><head>' + tete +
-                         '</head><body>' + zone.outerHTML + '</body></html>');
+                         '<\\/head><body>' + zone.outerHTML + '<\\/body></html>');
         w.document.close();
         var lance = false;
         var lancer = function() {
@@ -7919,7 +7931,7 @@ ui <- tagList(
                 '.modale-fermer-haut, .modale-fermer-bas { display: none !important; }</style>';
         w.document.open();
         w.document.write('<!DOCTYPE html><html><head>' + tete +
-                         '</head><body>' + clone.outerHTML + '</body></html>');
+                         '<\\/head><body>' + clone.outerHTML + '<\\/body></html>');
         w.document.close();
         var lance = false;
         var lancer = function() {

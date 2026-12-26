@@ -1076,6 +1076,17 @@ test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fe
   rt <- htmltools::renderTags(env$ui)
   tete <- paste(rt$head, collapse = "\n")
   expect_match(tete, "function imprimer_modale", fixed = TRUE)
+  # Régression prod du 26/12/2026 : Shiny Server injecte son client JS
+  # avant la PREMIÈRE occurrence de « </head> » dans la réponse — un
+  # littéral « </head> » dans un script inline faisait tomber l'injection
+  # DANS la chaîne document.write (script coupé en avance par le
+  # « </script> » injecté + JS affiché en texte). Les document.write
+  # d'impression emploient donc la forme échappée « <\/head> » (valeur JS
+  # inchangée). Inobservable en local (runApp n'injecte rien).
+  expect_false(grepl("</head><body>", tete, fixed = TRUE),
+               label = "pas de littéral </head><body> dans les scripts inline")
+  expect_true(grepl("<\\/head><body>", tete, fixed = TRUE),
+              label = "forme échappée <\\/head> présente (document.write)")
   # AUCUN format d'impression forcé (décision utilisateur du
   # 26/12/2026) : plus de règle CSS « @page » (avec size orienté paysage)
   # dans le CSS injecté — l'utilisateur choisit l'orientation/marges dans
