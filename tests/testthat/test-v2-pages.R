@@ -1037,15 +1037,17 @@ test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
   expect_match(h, "modale-defile")
 })
 
-test_that("v2 pied_modale_depense : bouton PDF (impression navigateur) + Fermer", {
+test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fermer", {
   env <- tbb_v2_charger()
   pied <- env$pied_modale_depense()
   html <- as.character(pied)
-  # Bouton « Télécharger en PDF » (E5.4) : impression navigateur via le
-  # JS imprimer_modale (défini dans tags$head) — PAS de rendu serveur.
-  expect_match(html, "Télécharger en PDF", fixed = TRUE)
+  # Bouton « Imprimer » (E5.4) : impression navigateur via le JS
+  # imprimer_modale (défini dans tags$head) — PAS de rendu serveur.
+  # Libellé/icône alignés sur les autres boutons d'impression de l'app
+  # (décision utilisateur du 26/12/2026 — ex-« Télécharger en PDF »).
+  expect_match(html, ">\\s*Imprimer\\s*<")
   expect_match(html, 'onclick="imprimer_modale\\(\\)"')
-  expect_match(html, "file-pdf")
+  expect_match(html, "fa-print")
   # Bouton « Fermer » compact, fermeture Bootstrap native.
   expect_match(html, "modale-fermer-bas", fixed = TRUE)
   expect_match(html, 'data-bs-dismiss="modal"')
@@ -1054,7 +1056,14 @@ test_that("v2 pied_modale_depense : bouton PDF (impression navigateur) + Fermer"
   rt <- htmltools::renderTags(env$ui)
   tete <- paste(rt$head, collapse = "\n")
   expect_match(tete, "function imprimer_modale", fixed = TRUE)
-  # Impression PAYSAGE + déploiement des tables défilantes.
-  expect_match(tete, "A4 landscape", fixed = TRUE)
+  # AUCUN format d'impression forcé (décision utilisateur du
+  # 26/12/2026) : plus de règle CSS « @page » (avec size orienté paysage)
+  # dans le CSS injecté — l'utilisateur choisit l'orientation/marges dans
+  # la fenêtre d'impression. Le déploiement des tables défilantes reste de
+  # la partie. (NB : le commentaire JS mentionne « A4 landscape » pour
+  # expliquer le retrait — d'où la vérification sur « @page », absent de
+  # tout le fichier.)
+  expect_false(grepl("@page", tete, fixed = TRUE),
+               label = "pas de règle @page (format non forcé)")
   expect_match(tete, "overflow: visible", fixed = TRUE)
 })

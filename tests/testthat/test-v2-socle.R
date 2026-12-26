@@ -84,3 +84,27 @@ test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en l
   # « Aide » en lien direct (inchangé, sans icône).
   expect_match(nav, 'data-value="Aide"', fixed = TRUE)
 })
+
+test_that("v2 : lien « Rapport » (PDF, E5) dans la navbar — plus dans la sidebar", {
+  env <- tbb_v2_charger()
+  rt <- htmltools::renderTags(env$ui)
+  corps <- paste(rt$html, collapse = "\n")
+  tete <- paste(rt$head, collapse = "\n")
+  i_nav <- regexpr("<nav", corps)[1]
+  j_nav <- regexpr("</nav>", corps)[1]
+  nav <- substr(corps, i_nav, j_nav)
+  # Décision utilisateur du 26/12/2026 : le bouton du rapport PDF passe
+  # de la sidebar (repliable, souvent masquée) à la NAVBAR (toujours
+  # visible) — item de droite (nav_item + renderUI output$export_pdf_zone,
+  # rendu conditionnel : lien absent sans métadonnée ni dépense).
+  expect_match(nav, "export_pdf_zone", fixed = TRUE,
+               label = "zone de rendu du lien dans la navbar")
+  # Classe d'aspect « tbb-lien-nav » (PAS « nav-link » : le plugin Tab de
+  # Bootstrap résoudrait le href comme sélecteur de panneau) + espacement
+  # icône file-pdf / texte.
+  expect_match(tete, "rapport-nav-link", fixed = TRUE,
+               label = "CSS du lien Rapport")
+  # La sidebar ne contient plus de zone d'export PDF : le seul
+  # « export_pdf_zone » de l'UI est celui de la navbar.
+  expect_length(gregexpr("export_pdf_zone", corps)[[1]], 1)
+})

@@ -4810,6 +4810,8 @@ body, .navbar, .btn, .form-control, .form-select {
   white-space: nowrap;
 }
 .tbb-lien-nav:hover, .tbb-lien-nav:focus { color: #fff; }
+/* Lien « Rapport » (navbar — E5) : espacement icône file-pdf / texte. */
+.rapport-nav-link i { margin-right: 0.35rem; }
 /* Menu actif (nav_menu / nav_panel sélectionné) : BLANC pour le détacher
    de la marque (crème #f2eee7) et des menus inactifs (crème terni à 55 %).
    Hiérarchie en 3 niveaux dans la navbar pétrole : actif blanc > marque
@@ -6116,13 +6118,13 @@ sidebar_tbb <- sidebar(
     )
   ),
   tags$hr(),
-  # Exports — le fichier de ventilation s'exporte depuis la page
-  # « Affectation des dépenses » (menu « Ventilation », décision E4) ;
-  # le rapport PDF global (E5 — Quarto/Typst) est rendu par un output
-  # dédié : bouton visible dès que des métadonnées OU des dépenses sont
-  # chargées (renderUI — pattern éprouvé de la v1 ; un downloadButton
-  # rendu dans renderUI est correctement remonté).
-  uiOutput("export_pdf_zone"),
+  # Le rapport PDF global (E5 — Quarto/Typst) n'a PAS de bouton ici :
+  # il vit dans la NAVBAR (item de droite — icône `file-pdf` + « Rapport »,
+  # décision utilisateur du 26/12/2026, plus accessible que la sidebar
+  # repliable ; voir output$export_pdf_zone). Le fichier de ventilation
+  # s'exporte depuis la page « Affectation des dépenses » (menu
+  # « Ventilation », décision E4).
+  #
   # Confidentialité — règle absolue (D.5). Rappel placée EN BAS de la
   # sidebar (les imports étant en haut). C'est le rappel PERMANENT de la
   # Synthèse : l'encart .confid-app y est désormais INTEGRÉ à la tuile
@@ -7374,23 +7376,25 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok,
   )
 }
 
-# Pied de la modale de détail d'une dépense (E5.4) : bouton
-# « Télécharger en PDF » — IMPRESSION NAVIGATEUR (note utilisateur du
-# 26/12/2026 : « télécharger le contenu de cette modale en PDF » ;
-# fenêtre dédiée — cf. imprimer_modale dans tags$head : contenu cloné +
-# CSS de l'app, puis « Enregistrer en PDF »). AUCUN passage serveur ni
+# Pied de la modale de détail d'une dépense (E5.4) : bouton « Imprimer »
+# — IMPRESSION NAVIGATEUR (note utilisateur du 26/12/2026 : « télécharger
+# le contenu de cette modale en PDF » ; fenêtre dédiée — cf.
+# imprimer_modale dans tags$head : contenu cloné + CSS de l'app, puis
+# choix de l'impression dans la fenêtre du navigateur — orientation LAISSÉE
+# AU CHOIX de l'utilisateur, aucun format forcé). AUCUN passage serveur ni
 # compilation (la compilation Quarto/Typst du rapport global, elle,
-# reste un downloadHandler — cf. output$rapport_pdf). Bouton « Fermer »
-# COMPACT (btn-sm — décision utilisateur du 26/12/2026). Helper PUR
-# (testable — le pied est construit dans un observeEvent Shiny).
+# reste un downloadHandler — cf. output$rapport_pdf). Libellé et icône
+# « Imprimer » alignés sur les autres boutons d'impression de l'app.
+# Bouton « Fermer » COMPACT (btn-sm — décision utilisateur du 26/12/2026).
+# Helper PUR (testable — le pied est construit dans un observeEvent Shiny).
 pied_modale_depense <- function() {
   tagList(
     tags$button(
       type = "button",
       class = "btn btn-sm btn-outline-secondary",
       onclick = "imprimer_modale()",
-      icon("file-pdf"),
-      " Télécharger en PDF"
+      icon("print"),
+      " Imprimer"
     ),
     tags$button(
       type = "button",
@@ -7854,17 +7858,19 @@ ui <- tagList(
          note utilisateur du 26/12/2026 : « télécharger le contenu de cette
          modale en PDF »). MÊME mécanisme qu'imprimer_tableau (fenêtre
          dédiée : contenu cloné + <link> ET <style> de l'app, puis
-         window.print()) — puis « Enregistrer en PDF » dans la fenêtre de
-         impression. AUCUN passage serveur (RGPD : la donnée ne quitte pas
-         le navigateur). Différences avec l'impression d'un tableau :
+         window.print()) — l'UTILISATEUR choisit ensuite le format
+         d'impression (orientation, marges) dans la fenêtre du navigateur :
+         AUCUN format forcé (décision utilisateur du 26/12/2026 — le
+         « size: A4 landscape » initial est retiré). AUCUN passage serveur
+         (RGPD : la donnée ne quitte pas le navigateur). Différences avec
+         l'impression d'un tableau :
          - le clone est le wrapper .modale-detail (tables HTML simples —
            PAS de reactable dans la modale, donc rien à ré-initialiser) ;
          - la croix de fermeture (.modale-fermer-haut) est RETIRÉE du clone
            (et masquée par CSS — double filet) ;
-         - PAYSAGE + débordement visible : les tables brutes (toutes les
-           colonnes du fichier MAP/SIFAC) sont défilantes à l'écran
-           (.modale-defile) — à l'impression, on les déploie plutôt que
-           de les rogner. */
+         - débordement visible : les tables brutes (toutes les colonnes du
+           fichier MAP/SIFAC) sont défilantes à l'écran (.modale-defile) —
+           à l'impression, on les déploie plutôt que de les rogner. */
       function imprimer_modale() {
         var detail = document.querySelector('.modale-detail');
         if (!detail) { window.print(); return; }
@@ -7884,7 +7890,6 @@ ui <- tagList(
         for (var k = 0; k < croix.length; k++) { croix[k].remove(); }
         tete += '<style>body { margin: 1rem; }' +
                 ' * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-                '@page { size: A4 landscape; margin: 1cm; }' +
                 '.modale-detail { width: 100% !important; max-width: none !important; }' +
                 '.modale-defile { overflow: visible !important; }' +
                 '.modale-fermer-haut, .modale-fermer-bas { display: none !important; }</style>';
@@ -8030,6 +8035,12 @@ ui <- tagList(
     # NB : le lien externe n'a PAS la classe « nav-link » (voir css_tbb) —
     # Bootstrap Tab résoudrait son href comme sélecteur de panneau.
     nav_spacer(),
+    # Rapport PDF (E5) — icône `file-pdf` + « Rapport » (décision
+    # utilisateur du 26/12/2026 : navbar toujours visible, contrairement
+    # à la sidebar repliable). Rendu serveur conditionnel
+    # (output$export_pdf_zone — lien absent tant qu'aucune métadonnée ni
+    # dépense n'est chargée : le <li> reste alors vide, donc invisible).
+    nav_item(uiOutput("export_pdf_zone")),
     nav_item(tags$a(class = "tbb-lien-nav", href = "../v1/",
                     title = "Ouvrir la version stable (flexdashboard)",
                     "Version stable")),
@@ -9993,14 +10004,25 @@ server <- function(input, output, session) {
   })
 
   # --- Export PDF — rapport Quarto/Typst (E5) --------------------------
-  # Bouton dans la sidebar (output dédié — renderUI, pattern éprouvé de la
-  # v1) : visible dès que des métadonnées OU des dépenses sont chargées
-  # (le rapport a alors au moins une section à montrer).
+  # Lien « Rapport » dans la NAVBAR (item de droite — décision utilisateur
+  # du 26/12/2026 : « une icône PDF avec intitulé rapport dans la navbar
+  # sera aussi efficace et plus accessible » — la sidebar est repliable et
+  # souvent masquée, la navbar est toujours visible). Rendu via nav_item +
+  # renderUI (garde-fou conservé : le lien n'apparaît que dès que des
+  # métadonnées OU des dépenses sont chargées — le rapport a alors au
+  # moins une section à montrer ; sinon le <li> est vide, donc invisible).
+  # Classe « tbb-lien-nav » (PAS « nav-link » — voir css_tbb : le plugin
+  # Tab de Bootstrap résout le href des .nav-link comme sélecteur de
+  # panneau) + petit espacement icône/texte (.rapport-nav-link).
   output$export_pdf_zone <- renderUI({
     if (is.null(metas()) && is.null(depenses()))
       return(NULL)
-    downloadButton("rapport_pdf", "Exporter en PDF",
-                   class = "btn-primary w-100")
+    downloadLink(
+      "rapport_pdf",
+      tagList(icon("file-pdf"), " Rapport"),
+      class = "tbb-lien-nav rapport-nav-link",
+      title = "Générer le rapport PDF du projet (Quarto/Typst)"
+    )
   })
 
   output$rapport_pdf <- downloadHandler(

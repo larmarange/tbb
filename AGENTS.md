@@ -861,8 +861,13 @@ consignées dans `PLAN.md`, chantier D).
     dossier de compilation (`font-paths`).
   Intégration dans `app_dev.R` : `source("v2/rapport.R")` robuste
   (chemin relatif cwd + option `tbb_v2_fichier`, `local = TRUE`) ;
-  bouton « Rapport PDF » dans la sidebar (`uiOutput("export_pdf_zone")`,
-  garde metas()/depenses()) ; `output$rapport_pdf` = downloadHandler
+  lien **« Rapport » dans la NAVBAR** (item de droite — icône `file-pdf`
+  + « Rapport » ; décision utilisateur du 26/12/2026 : plus accessible
+  que la sidebar repliable — ex-bouton sidebar « Exporter en PDF ») via
+  `nav_item(uiOutput("export_pdf_zone"))` + renderUI à la classe
+  `tbb-lien-nav` (PAS `nav-link` — plugin Tab Bootstrap) avec garde
+  metas()/depenses() (lien absent sans données : `<li>` vide, invisible) ;
+  `output$rapport_pdf` = downloadHandler
   complet (copie des ressources + polices dans `tempdir()/rapport_pdf`,
   `ggsave` des 2 graphes en PNG 300 dpi avec hauteur dynamique
   `min(8.5, 0.573·n + 0.31)` in × 6,5 in, construction du .qmd,
@@ -873,16 +878,20 @@ consignées dans `PLAN.md`, chantier D).
   (paysage, toutes les lignes — Nature/Identifiant/Notes rendus
   visibles, décision E5). Titre = nom du projet, sous-titre « Rapport
   généré le <date> ».
-- **Bouton « Télécharger en PDF » de la modale de détail (E5.4)** —
+- **Bouton « Imprimer » de la modale de détail (E5.4)** —
   décision utilisateur du 26/12/2026 : **impression navigateur** (PAS de
-  compilation serveur). Helper PUR `pied_modale_depense()` (bouton
+  compilation serveur ; libellé/icône alignés sur les autres boutons
+  d'impression de l'app — ex-« Télécharger en PDF », renommé le jour
+  même). Helper PUR `pied_modale_depense()` (bouton
   `onclick = "imprimer_modale()"` + « Fermer ») ; JS `imprimer_modale()`
   dans `tags$head` — même mécanisme que `imprimer_tableau` (fenêtre
   dédiée : clone du wrapper `.modale-detail` + `<link>` ET `<style>` de
-  l'app, croix de fermeture retirée du clone, `@page` A4 **paysage**,
-  `.modale-defile` dépliée en `overflow: visible`), puis
-  `window.print()` → « Enregistrer en PDF ». **Aucun passage serveur**
-  (RGPD : la donnée ne quitte pas le navigateur).
+  l'app, croix de fermeture retirée du clone, `.modale-defile` dépliée en
+  `overflow: visible`), puis `window.print()` — **AUCUN format forcé**
+  (décision utilisateur du 26/12/2026 : le `@page { size: A4 landscape }`
+  initial est retiré — l'utilisateur choisit orientation/marges dans la
+  fenêtre d'impression). **Aucun passage serveur** (RGPD : la donnée ne
+  quitte pas le navigateur).
 
 ### `archives/` — versions archivées
 
