@@ -642,3 +642,154 @@ test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés
 
   expect_null(env$lister_metas(NULL, 100))
 })
+
+# --- E2 : dépenses MAP (nettoyage, calcul, descriptions) ------------------
+
+# Jeu MAP synthétique minimal (une ligne de totaux A8 + un déplacement, une
+# commande, une facture, une dépense non identifiée) — colonnes requises
+# seules ; les optionnelles sont peuplées par nettoyer_map.
+map_synthese <- function() {
+  tibble::tibble(
+    Exercice = c(NA, 2025L, 2025L, 2025L, 2025L),
+    `Nature de dépenses` = c(NA, "Frais de mission", "Achat", "Facture", "Divers"),
+    `AE consommés` = c(0, 100, 200, 300, 50),
+    `CP consommés` = c(0, 80, 150, 250, 50),
+    `Solde réservations` = c(0, 10, 20, 30, 5),
+    `Blocage de fond` = c(0, 0, 0, 0, 0),
+    `Dépl. : N° déplacement` = c("-", "D1", "-", "-", "-"),
+    `Cde achat : Num pièce` = c("-", "-", "C1", "-", "-"),
+    `Fact : Num pièce FI` = c("-", "-", "-", "F1", "-"),
+    `Résa : Texte` = rep("-", 5)
+  )
+}
+
+test_that("v2 nettoyer_map : ligne de totaux retirée, optionnelles peuplées, type/id", {
+  env <- tbb_v2_charger()
+  m <- env$nettoyer_map(map_synthese())
+
+  # A8 : la ligne de totaux (Exercice vide) est retirée -> 4 lignes
+  expect_equal(nrow(m), 4L)
+  expect_false(any(is.na(m$Exercice)))
+
+  # colonnes optionnelles absentes peuplées par « - »
+  expect_true(all(c("Dépl :  Nom", "Fournisseur : Nom 1") %in% names(m)))
+  expect_true(all(m$`Dépl :  Nom` == "-"))
+
+  # type_depense + id (préfixes dplt_/cmde_/fact_/autr_)
+  expect_equal(m$type_depense, c("deplacement", "commande", "facture", "autre"))
+  expect_equal(m$id, c("dplt_D1", "cmde_C1", "fact_F1", "autr_Divers_2025"))
+
+  # cas limites
+  expect_null(env$nettoyer_map(NULL))
+  expect_null(env$nettoyer_map(tibble::tibble(a = 1)))   # requises manquantes
+})
+
+test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", {
+  env <- tbb_v2_charger()
+  d <- env$calcul_depenses_map(env$nettoyer_map(map_synthese()))
+
+  # contrat de colonnes (identique aux 4 sources de dépenses)
+  expect_equal(
+    names(d),
+    c("nature", "annee", "id", "description", "reserve", "engage",
+      "paye", "bloque", "notes")
+  )
+  expect_equal(nrow(d), 4L)                       # une ligne par n° identifié
+  expect_true(all(d$annee == 2025L))              # annee en entier
+
+  # engage = round(ae - paye - bloque, 2)
+  dplt <- d |> dplyr::filter(id == "dplt_D1")
+  expect_equal(dplt$reserve, 10)
+  expect_equal(dplt$engage, round(100 - 80 - 0, 2))   # 20
+  cmde <- d |> dplyr::filter(id == "cmde_C1")
+  expect_equal(cmde$engage, round(200 - 150 - 0, 2))  # 50
+  autr <- d |> dplyr::filter(id == "autr_Divers_2025")
+  expect_equal(autr$engage, round(50 - 50 - 0, 2))    # 0
+
+  expect_null(env$calcul_depenses_map(NULL))
+})
+
+test_that("v2 descriptions MAP : mission, commande, notes", {
+  env <- tbb_v2_charger()
+  # mission : nom + prénom + date abrégée + pays + motif
+  desc <- env$description_dplt("DAGENAIS", "CHRISTIAN", "Formation", "France",
+                               as.Date("2019-04-09"), as.Date("2019-04-09"))
+  expect_match(desc, "^Mission DAGENAIS CHRISTIAN")
+  expect_match(desc, "9 avr. 2019 à 9 avr. 2019")
+  expect_match(desc, "@ France")
+  expect_match(desc, "Formation")
+
+  # commande : date / fournisseur / en-tête (les « - » sont ignorés)
+  desc2 <- env$description_cmde(as.Date("2020-01-15"), "Fournisseur X", "-",
+                                "-", "Entête", "-")
+  expect_equal(desc2, "15 janv. 2020 / Fournisseur X / Entête")
+
+  # notes : CFI + eOTP (uniques, séparés par des virgules)
+  expect_equal(env$notes_map(c("CFI1", "CFI2"), c("E1")),
+               "CFI : CFI1,CFI2, eOTP : E1")
+})
+
+test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+
+  # v1 = environnement attaché « tbb_app » par le harnais ; v2 = env.
+  v1 <- as.environment("tbb_app")
+  m1 <- suppressWarnings(v1$lecture_map(f))
+  m2 <- suppressWarnings(env$lecture_map(f))
+  expect_true(isTRUE(all.equal(m1, m2)))          # nettoyage brut identique
+
+  d1 <- suppressWarnings(v1$calcul_depenses_map(m1))
+  d2 <- suppressWarnings(env$calcul_depenses_map(m2))
+  expect_true(isTRUE(all.equal(d1, d2)))          # dépenses calculées identiques
+})
+
+test_that("v2 serveur : import MAP — dépenses fusionnées (préfixe map_), statut ✔", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  # `map_fichier` est un fileInput multiple = TRUE : dans l'app réelle,
+  # input$map_fichier est un data.frame (une ligne par fichier) — on mime
+  # cette structure (nrow(f) = nombre de fichiers dans statut_map).
+  fil <- data.frame(
+    name = basename(f),
+    size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f,
+    stringsAsFactors = FALSE
+  )
+
+  # attendu recalculé depuis les données (pas de codage en dur).
+  # suppressWarnings : les exports MAP réels déclenchent des avertissements
+  # de coercion de dates dans recoder_dates_excel — comportement IDENTIQUE
+  # à la v1 (vérifié), artefact attendu des données, pas un bug de portage.
+  n_map <- nrow(suppressWarnings(
+    env$calcul_depenses_map(env$nettoyer_map(env$lire_map(f)))
+  ))
+
+  suppressWarnings(shiny::testServer(env$server, {
+    session$setInputs(
+      map_fichier = fil,
+      simplification_ae = TRUE,      # défaut de l'UI v2
+      exclure_dep_nulles = FALSE
+    )
+
+    # statut MAP : succès + nombre de dépenses
+    statut <- out_html(output, "statut_map")
+    expect_match(statut, "✔")
+    expect_match(statut, paste0(n_map, " dépense"), fixed = TRUE)
+
+    # la fusion inclut les dépenses MAP (préfixe map_) ; sans métadonnées,
+    # les dépenses = MAP seules
+    dep <- depenses()
+    expect_false(is.null(dep))
+    expect_equal(nrow(dep), n_map)
+    expect_true(all(grepl("^map_", dep$id)))
+
+    # statut métadonnées toujours en attente (mode partiel : MAP seules)
+    expect_match(out_html(output, "statut_metadonnees"), "En attente")
+  }))
+})

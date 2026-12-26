@@ -36,6 +36,7 @@ library(tidyr)
 
 # Helper (convention v1) ---------------------------------------
 `%||%` <- function(x, y) if (is.null(x)) y else x
+`%p%` <- function(x, y) paste0(x, y)   # concaténation (convention v1, import MAP)
 
 # =============================================================
 # Données — import & pipeline (E1) -----------------------------
@@ -630,6 +631,424 @@ tableau_repartition <- function(repartition) {
     mutate(across(where(is.numeric), label_euro))
 }
 
+# --- Dépenses MAP IRD (E2) ------------------------------------
+# Portage fidèle de l'import MAP (contrat Excel figé, AGENTS.md) :
+# constantes de colonnes, lecture brute (lire_map) séparée du nettoyage
+# (nettoyer_map) — chantier C4 de la v1 — et calcul des dépenses (une ligne
+# par déplacement / commande / facture / dépense non identifiée).
+
+cols_map_requises <- c(
+  "Exercice",
+  "Nature de dépenses",
+  "AE consommés",
+  "CP consommés",
+  "Solde réservations",
+  "Dépl. : N° déplacement",
+  "Cde achat : Num pièce",
+  "Résa : Texte",
+  "Blocage de fond",
+  "Fact : Num pièce FI"
+)
+
+cols_map_optionnelles <- c(
+  "eOTP : Code",
+  "CF - Code",
+  "Dépl :  Matricule",
+  "Dépl :  Nom",
+  "Dépl :  Prénom",
+  "Dépl. : Motif",
+  "Dépl : Pays",
+  "Blocage : Texte",
+  "Fournisseur : Nom 1",
+  "Cde achat : Texte correspondance",
+  "Cde achat : Texte entête",
+  "Cde achat : Texte note",
+  "Cde achat poste : Texte",
+  "Fact : Texte en-tête",
+  "Cpte gén : Libellé"
+)
+
+cols_map_dates_optionnelles <- c(
+  "Dépl. : Date de début",
+  "Dépl. : Date de fin",
+  "Cde achat : Date création",
+  "Fact : Date création"
+)
+
+# Liste complète (optionnelles texte + dates), triée — source de vérité pour
+# la page Aide (colonnes MAP attendues).
+cols_map_optionnelles_toutes <- c(
+  cols_map_optionnelles,
+  cols_map_dates_optionnelles
+) |> sort()
+
+# Helpers de résolution des numéros de commande (nettoyage MAP, C3 v1 :
+# vectorisation — chaque helper n'est appelé qu'une fois par numéro de
+# commande distinct à résoudre, puis la correspondance est appliquée
+# vectoriellement).
+map_trouver_mission_depuis_commande <- function(data, cmde) {
+  tmp <- data |>
+    dplyr::filter(`Cde achat : Num pièce` == cmde) |>
+    arrange(desc(`Dépl. : N° déplacement`))
+  if (nrow(tmp) > 0)
+    tmp$`Dépl. : N° déplacement`[1]
+  else
+    "-"
+}
+
+map_verif_existance_commande <- function(data, cmde) {
+  tmp <- data |>
+    dplyr::filter(`Cde achat : Num pièce` == cmde)
+  if (nrow(tmp) > 0)
+    cmde
+  else
+    "-"
+}
+
+NA_to_tiret <- function(x) {
+  if (is.character(x)) x[is.na(x)] <- "-"
+  x
+}
+
+# C4 : lecture Excel séparée du nettoyage — la lecture brute est partagée
+# entre les deux usages (dépenses nettoyées et données brutes pour
+# diagnostics de la sidebar) afin de parser chaque fichier une seule fois.
+# lecture_map reste le point d'entrée public (signature inchangée).
+lire_map <- function(fichier) {
+  if (is.null(fichier))
+    return(NULL)
+
+  # Lecture protégée — un fichier corrompu ou non Excel renvoie NULL
+  # (fichier invalide) au lieu d'une erreur qui fait planter l'application.
+  tryCatch(
+    readxl::read_excel(fichier),
+    error = function(e) NULL
+  )
+}
+
+nettoyer_map <- function(map) {
+  if (is.null(map))
+    return(NULL)
+
+  if (!all(cols_map_requises %in% names(map)))
+    return(NULL)
+
+  # A8 : les exports MAP contiennent une ligne de totaux juste après
+  # l'en-tête (Exercice et Nature de dépenses vides). On la détecte plutôt
+  # que de retirer aveuglément la première ligne (slice(-1)), ce qui
+  # supprimerait une vraie ligne de données si le format d'export changeait.
+  exercice_vide <- is.na(map[["Exercice"]]) |
+    trimws(as.character(map[["Exercice"]])) == ""
+  n_a_retirer <- 0L
+  for (i in seq_len(nrow(map))) {
+    if (exercice_vide[i]) {
+      n_a_retirer <- n_a_retirer + 1L
+    } else {
+      break
+    }
+  }
+  if (n_a_retirer > 0)
+    map <- map[-seq_len(n_a_retirer), ]
+
+  map <-
+    map |>
+    mutate(
+      # conversion des dates optionnelles
+      across(
+        any_of(cols_map_dates_optionnelles),
+        recoder_dates_excel
+      )
+    )
+
+  # Traitement des colonnes optionnelles avec peuplement par défaut
+  for (col in cols_map_optionnelles) {
+    if (!col %in% names(map))
+      map[[col]] <- "-"
+  }
+  for (col in cols_map_dates_optionnelles) {
+    if (!col %in% names(map))
+      map[[col]] <- lubridate::NA_Date_
+  }
+
+  map <- map |>
+    # Récupérer les informations missions depuis Résa : Texte
+    extract(
+      `Résa : Texte`,
+      c("e_matricule", "e_nom", "e_deplacement"),
+      "^Mat\\.: ([0-9]+) (.*) Dép\\.: ([0-9]+)$",
+      remove = FALSE
+    ) |>
+    tidyr::replace_na(list(
+      e_matricule = "-",
+      e_nom = "-",
+      e_deplacement = "-"
+    )) |>
+    mutate(
+      `Dépl :  Matricule`=
+        if_else(`Dépl :  Matricule` == "-", e_matricule, `Dépl :  Matricule`),
+      `Dépl :  Nom`=
+        if_else(`Dépl :  Nom` == "-", e_nom, `Dépl :  Nom`),
+      `Dépl. : N° déplacement`=
+        if_else(`Dépl. : N° déplacement` == "-", e_deplacement, `Dépl. : N° déplacement`),
+      `AE consommés` = round(`AE consommés`, digits = 2),
+      `Solde réservations` = round(`Solde réservations`, digits = 2),
+      `CP consommés` = round(`CP consommés`, digits = 2),
+      `Blocage de fond` = round(`Blocage de fond`, digits = 2)
+    )
+
+  # si blocage de fonds, le numéro de commande peut être récupéré dans
+  # Blocage : Texte (C3 : table de correspondance construite une seule
+  # fois, puis appliquée vectoriellement — exactitude garantie par
+  # construction, mêmes fonctions et mêmes valeurs d'entrée).
+  cond_blocage <- map$`Blocage de fond` > 0 & map$`Blocage : Texte` != "-"
+  cond_mission <- map$`Dépl. : N° déplacement` == "-" &
+    map$`Cde achat : Num pièce` == "-" & cond_blocage
+  cond_commande <- map$`Cde achat : Num pièce` == "-" & cond_blocage
+
+  cmdes_a_resoudre <- unique(map$`Blocage : Texte`[cond_mission | cond_commande])
+  cmdes_a_resoudre <- cmdes_a_resoudre[!is.na(cmdes_a_resoudre) &
+                                         cmdes_a_resoudre != "-"]
+
+  missions_par_cmde <- setNames(
+    vapply(cmdes_a_resoudre, map_trouver_mission_depuis_commande,
+           character(1), data = map),
+    cmdes_a_resoudre
+  )
+  commandes_existantes <- setNames(
+    vapply(cmdes_a_resoudre, map_verif_existance_commande,
+           character(1), data = map),
+    cmdes_a_resoudre
+  )
+
+  map <- map |>
+    mutate(
+      `Dépl. : N° déplacement` = ifelse(
+        cond_mission,
+        unname(missions_par_cmde[`Blocage : Texte`]),
+        `Dépl. : N° déplacement`
+      ),
+      `Cde achat : Num pièce` = ifelse(
+        cond_commande,
+        unname(commandes_existantes[`Blocage : Texte`]),
+        `Cde achat : Num pièce`
+      )
+    ) |>
+    mutate(
+      dplt = `Dépl. : N° déplacement`,
+      cmde = `Cde achat : Num pièce`,
+      fact = `Fact : Num pièce FI`,
+      type_depense = case_when(
+        dplt != "-" ~ "deplacement",
+        cmde != "-" ~ "commande",
+        fact != "-" ~ "facture",
+        TRUE ~ "autre"
+      ),
+      id = case_when(
+        type_depense == "deplacement" ~ paste0("dplt_", dplt),
+        type_depense == "commande" ~ paste0("cmde_", cmde),
+        type_depense == "facture" ~ paste0("fact_", fact),
+        TRUE ~ paste0("autr_", `Nature de dépenses`, "_", Exercice)
+      )
+    )
+
+  map <-
+    map |>
+    mutate(across(where(is.character), NA_to_tiret))
+
+  map
+}
+
+lecture_map <- function(fichier, nettoyage = TRUE) {
+  map <- lire_map(fichier)
+  if (is.null(map))
+    return(NULL)
+
+  if (!nettoyage) return(map)
+
+  nettoyer_map(map)
+}
+
+# --- Descriptions MAP ------------------------------------------
+description_dplt <- function(nom, prenom, motif, pays, debut, fin) {
+  desc <- c("Mission")
+  if (nom != "-" && prenom == "-") desc <- desc %p% " " %p% nom
+  if (nom != "-" && prenom != "-") desc <- desc %p% " " %p% nom %p% " " %p% prenom
+
+  date <- NULL
+  if (!is.na(debut) && !is.na(fin))
+    date <- format_date_fr(debut, abbrevie = TRUE) %p% " à " %p% format_date_fr(fin, abbrevie = TRUE)
+  lieu <- NULL
+  if (pays != "-") lieu <- "@ " %p% pays
+  date_lieu <- paste(date, lieu) |> stringr::str_trim()
+  if (length(date_lieu) == 0) date_lieu <- NULL
+  desc <- c(desc, date_lieu)
+
+  if (motif != "-") desc <- c(desc, motif)
+
+  paste0(desc, collapse = ", ")
+}
+
+description_cmde <- function(date, fournisseur, texte_correspondance, poste, fact_entete, compte_general) {
+  if (!is.na(date)) {
+    date <- format_date_fr(date, abbrevie = TRUE)
+  } else {
+    date <- NULL
+  }
+  if (fournisseur == "-") fournisseur <- NULL
+  if (texte_correspondance == "-") texte_correspondance <- NULL
+  if (poste == "-") poste <- NULL
+  if (fact_entete == "-") fact_entete <- NULL
+  if (compte_general == "-") compte_general <- NULL
+  paste(
+    c(date, fournisseur, texte_correspondance, poste, fact_entete, compte_general),
+    collapse = " / "
+  )
+}
+
+notes_map <- function(cfi, eotp) {
+  "CFI : " %p% paste(unique(cfi), collapse = ",") %p% ", eOTP : " %p% paste(unique(eotp), collapse = ",")
+}
+
+calcul_depenses_map <- function(map) {
+  if (is.null(map))
+    return(NULL)
+
+  map <- map |>
+    mutate(
+      nature = `Nature de dépenses`,
+      annee = Exercice,
+      reserve = `Solde réservations`,
+      ae = `AE consommés`,
+      paye = `CP consommés`,
+      bloque = `Blocage de fond`
+    )
+
+  missions <- map |>
+    dplyr::filter(type_depense == "deplacement")
+
+  if (nrow(missions) == 0) {
+    missions <- tibble::tibble()
+  } else {
+    missions <- missions |>
+      arrange(dplt, desc(`Dépl. : Motif`)) |>
+      group_by(dplt, id) |>
+      summarise(
+        nature = first(nature),
+        annee = min(annee),
+        nom = first(`Dépl :  Nom`),
+        prenom = first(`Dépl :  Prénom`),
+        motif = first(`Dépl. : Motif`),
+        pays = first(`Dépl : Pays`),
+        debut = first(`Dépl. : Date de début`),
+        fin = first(`Dépl. : Date de fin`),
+        reserve = sum(reserve),
+        ae = sum(ae),
+        paye = sum(paye),
+        bloque = sum(bloque),
+        notes = notes_map(`CF - Code`, `eOTP : Code`)
+      ) |>
+      rowwise() |>
+      mutate(
+        description = description_dplt(nom, prenom, motif, pays, debut, fin)
+      ) |>
+      ungroup()
+  }
+
+  commandes <- map |>
+    dplyr::filter(type_depense == "commande")
+
+  if (nrow(commandes) == 0) {
+    commandes <- tibble::tibble()
+  } else {
+    commandes <- commandes |>
+      arrange(cmde) |>
+      group_by(cmde, id) |>
+      summarise(
+        nature = first(nature),
+        annee = min(annee),
+        date = first(`Cde achat : Date création`),
+        fournisseur = first(`Fournisseur : Nom 1`),
+        texte_correspondance = first(`Cde achat : Texte correspondance`),
+        poste = paste(unique(`Cde achat poste : Texte`), collapse = ", "),
+        fact_entete = first(`Fact : Texte en-tête`),
+        compte_general = first(`Cpte gén : Libellé`),
+        reserve = sum(reserve),
+        ae = sum(ae),
+        paye = sum(paye),
+        bloque = sum(bloque),
+        notes = notes_map(`CF - Code`, `eOTP : Code`)
+      ) |>
+      rowwise() |>
+      mutate(
+        description = description_cmde(date, fournisseur, texte_correspondance, poste, fact_entete, compte_general)
+      ) |>
+      ungroup()
+  }
+
+  factures <- map |>
+    dplyr::filter(type_depense == "facture")
+
+  if (nrow(factures) == 0) {
+    factures <- tibble::tibble()
+  } else {
+    factures <- factures |>
+      arrange(fact) |>
+      group_by(fact, id) |>
+      summarise(
+        nature = first(nature),
+        annee = min(annee),
+        date = first(`Fact : Date création`),
+        fournisseur = first(`Fournisseur : Nom 1`),
+        fact_entete = first(`Fact : Texte en-tête`),
+        compte_general = first(`Cpte gén : Libellé`),
+        reserve = sum(reserve),
+        ae = sum(ae),
+        paye = sum(paye),
+        bloque = sum(bloque),
+        notes = notes_map(`CF - Code`, `eOTP : Code`)
+      ) |>
+      rowwise() |>
+      mutate(
+        description = description_cmde(date, fournisseur, "-", "-", fact_entete, compte_general)
+      ) |>
+      ungroup()
+  }
+
+  non_identifiees <- map |>
+    dplyr::filter(type_depense == "autre")
+
+  if (nrow(non_identifiees) == 0) {
+    non_identifiees <- tibble::tibble()
+  } else {
+    non_identifiees <- non_identifiees |>
+      group_by(annee, nature, id) |>
+      summarise(
+        reserve = sum(reserve),
+        ae = sum(ae),
+        paye = sum(paye),
+        bloque = sum(bloque),
+        notes = notes_map(`CF - Code`, `eOTP : Code`)
+      ) |>
+      rowwise() |>
+      mutate(
+        # A35 (corrigé) : « Dépenses <année> non identifiées de <nature> ».
+        description = paste0("Dépenses ", annee, " non identifiées de ", nature)
+      )
+  }
+
+  res <- bind_rows(missions, commandes, factures, non_identifiees) |>
+    mutate(
+      engage = round(ae - paye - bloque, digits = 2),
+      annee = as.integer(annee)
+    )
+
+  if (!"notes" %in% colnames(res))
+    res$notes <- ""
+
+  res |>
+    select(nature, annee, id, description, reserve, engage, paye, bloque, notes)
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
@@ -1077,7 +1496,7 @@ sidebar_tbb <- sidebar(
   uiOutput("statut_metadonnees"),
   fileInput("map_fichier", "Dépenses MAP IRD (plusieurs fichiers)",
             accept = ".xlsx", multiple = TRUE),
-  tags$div(class = "statut-import", "⏳ En attente de fichier"),
+  uiOutput("statut_map"),
   fileInput("sifac_fichier", "Dépenses SIFAC (plusieurs fichiers)",
             accept = ".xlsx", multiple = TRUE),
   tags$div(class = "statut-import", "⏳ En attente de fichier"),
@@ -1353,14 +1772,52 @@ server <- function(input, output, session) {
     lecture_autres_depenses(input$metadonnees_fichier)
   )
 
+  # --- Dépenses MAP (E2, motif C4 de la v1) ------------------------
+  # Lecture Excel unique par fichier (liste brute — un élément par fichier,
+  # NULL si illisible), partagée entre les dépenses nettoyées (chaîne de
+  # calcul) et les données brutes (diagnostics de la sidebar). Aucune
+  # persistance : la liste vit dans la mémoire de la session Shiny. Un
+  # fichier vide ou invalide invalide tout l'import (retour NULL).
+  lectures_map <- reactive({
+    f <- input$map_fichier
+    if (is.null(f)) return(NULL)
+
+    f$datapath |> purrr::map(lire_map)
+  })
+
+  depenses_map_brutes <- reactive({
+    res <- lectures_map()
+    if (is.null(res)) return(NULL)
+
+    res <- res |> purrr::map(nettoyer_map)
+
+    if (any(unlist(purrr::map(res, is.null))) ||
+        any(unlist(purrr::map(res, nrow)) == 0)) return(NULL)
+
+    bind_rows(res)
+  })
+
+  depenses_map_non_nettoyees <- reactive({
+    res <- lectures_map()
+    if (is.null(res)) return(NULL)
+
+    # ignorer les fichiers illisibles (NULL) plutôt que de laisser
+    # bind_rows() échouer
+    res <- Filter(Negate(is.null), res)
+    if (length(res) == 0) return(NULL)
+
+    bind_rows(res)
+  })
+
+  depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
+
   # Fusion des dépenses : corps du reactive v1 `depenses()`, extrait en
-  # fonction pure pour les tests (E1.3). Les sources MAP/SIFAC sont
-  # absentes (NULL) jusqu'à E2/E3.
+  # fonction pure pour les tests (E1.3). SIFAC (E3) reste absent (NULL).
   depenses <- reactive({
     assembler_depenses(
       dep_p = personnel(),
       dep_ad = autres_depenses(),
-      dep_map = NULL,        # E2
+      dep_map = depenses_map(),
       dep_sifac = NULL,      # E3
       exclure_nulles = isTRUE(input$exclure_dep_nulles),
       simplifier = isTRUE(input$simplification_ae)
@@ -1424,6 +1881,63 @@ server <- function(input, output, session) {
       class = "statut-import statut-ok",
       paste0("✔ Métadonnées chargées — ", n_dep, " dépense(s) (RH + autres).")
     )
+  })
+
+  # --- Statut d'import MAP (sidebar) --------------------------------
+  # Même logique que la v1 (fichier illisible vs colonnes requises
+  # manquantes vs réussidi), en badge court ; le détail des colonnes est
+  # renvoyé vers l'Aide.
+  output$statut_map <- renderUI({
+    f <- input$map_fichier
+    if (is.null(f))
+      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
+
+    # Fichier(s) chargé(s) mais import invalide
+    if (is.null(depenses_map())) {
+      tmp <- depenses_map_non_nettoyees()
+
+      # A17 : message distinct si le fichier n'a pas pu être lu du tout
+      # (corrompu / non Excel) — éviter le trompeur « colonnes manquantes »
+      if (is.null(tmp))
+        return(tags$div(
+          class = "statut-import statut-ko",
+          "✖ Au moins un des fichiers MAP n'a pas pu être lu (corrompu ou format non Excel)."
+        ))
+
+      m <- !(cols_map_requises %in% names(tmp))
+      manquantes <- cols_map_requises[m] |> paste(collapse = ", ")
+      return(tags$div(
+        class = "statut-import statut-ko",
+        paste0("✖ Fichier(s) MAP incorrect(s) — colonnes requises manquantes : ",
+               manquantes, ".")
+      ))
+    }
+
+    # Import réussi : nombre de dépenses MAP + note sur les colonnes
+    # optionnelles (un seul fichier — sinon impossible de les vérifier).
+    n_map <- nrow(depenses_map())
+    badge <- tags$div(
+      class = "statut-import statut-ok",
+      paste0("✔ ", n_map, " dépense(s) MAP chargée(s).")
+    )
+
+    if (nrow(f) == 1) {
+      tmp <- depenses_map_non_nettoyees()
+      m <- !(cols_map_optionnelles_toutes %in% names(tmp))
+      if (any(m)) {
+        manquantes <- cols_map_optionnelles_toutes[m] |> paste(collapse = ", ")
+        badge <- tagList(
+          badge,
+          tags$div(
+            class = "statut-import",
+            paste0("Colonnes optionnelles manquantes : ", manquantes,
+                   " (ameliorent la description des dépenses).")
+          )
+        )
+      }
+    }
+
+    badge
   })
 
   # --- Page Accueil : value boxes ----------------------------------
