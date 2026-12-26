@@ -10,7 +10,7 @@
 
 # --- Configuration : normalisation et alertes -------------------
 
-test_that("v2 ventilation : normaliser_config_ventilation — tri, déduplication, arrondi", {
+test_that("v2 ventilation : normaliser_config_ventilation — tri, déduplication, arrondi", {
   env <- tbb_v2_charger()
   cfg <- tibble::tibble(
     id_ventilation = c("1", "2", NA, "1", "", " 3 "),
@@ -36,7 +36,7 @@ test_that("v2 ventilation : normaliser_config_ventilation — tri, déduplicatio
   expect_equal(nrow(env$normaliser_config_ventilation(tibble::tibble())), 0)
 })
 
-test_that("v2 ventilation : alertes_config_ventilation — non ventilé, sur-ventilation, ids", {
+test_that("v2 ventilation : alertes_config_ventilation — non ventilé, sur-ventilation, ids", {
   env <- tbb_v2_charger()
   cfg <- tibble::tibble(
     id_ventilation = c("1", "2", NA, "1", ""),
@@ -65,7 +65,7 @@ test_that("v2 ventilation : alertes_config_ventilation — non ventilé, sur-ven
   expect_equal(al4$ids_manquants, 0L)
 })
 
-test_that("v2 ventilation : valider_rubrique — id obligatoire et unique", {
+test_that("v2 ventilation : valider_rubrique — id obligatoire et unique", {
   env <- tbb_v2_charger()
   expect_false(env$valider_rubrique("", "R")$ok)
   expect_false(env$valider_rubrique("  ", "R")$ok)
@@ -84,7 +84,7 @@ test_that("v2 ventilation : valider_rubrique — id obligatoire et unique", {
   expect_true(env$valider_rubrique("1", "R", c(NA, ""))$ok)
 })
 
-test_that("v2 ventilation : config_avec_colonnes — colonnes manquantes sur n > 0 (régression 26/12/2026)", {
+test_that("v2 ventilation : config_avec_colonnes — colonnes manquantes sur n > 0 (régression 26/12/2026)", {
   # Bug LATENT : `rep(numeric(), n)` donne numeric(0) QUEL QUE SOIT n
   # (rep d'un vecteur vide) — l'assignation d'une colonne manquante
   # (« previsionnel ») ÉCHOUAIT sur une config à n > 0 ligne (« Assigned
@@ -102,7 +102,7 @@ test_that("v2 ventilation : config_avec_colonnes — colonnes manquantes sur n >
   expect_true(is.na(c$groupe))
 })
 
-test_that("v2 ventilation : maj_ligne_config — ajout, remplacement, surplus hors contrat", {
+test_that("v2 ventilation : maj_ligne_config — ajout, remplacement, surplus hors contrat", {
   env <- tbb_v2_charger()
   c0 <- env$config_avec_colonnes(tibble::tibble())
   expect_equal(nrow(c0), 0)
@@ -137,7 +137,7 @@ test_that("v2 ventilation : maj_ligne_config — ajout, remplacement, surplus ho
   expect_equal(cx2$extra_num[1], 42)   # surplus de la ligne éditée conservé
 })
 
-test_that("v2 ventilation : retirer_lignes_config — par indice", {
+test_that("v2 ventilation : retirer_lignes_config — par indice", {
   env <- tbb_v2_charger()
   cfg <- tibble::tibble(
     id_ventilation = c("1", "2", NA),
@@ -151,7 +151,7 @@ test_that("v2 ventilation : retirer_lignes_config — par indice", {
   expect_equal(nrow(env$retirer_lignes_config(NULL, 1)), 0)
 })
 
-test_that("v2 ventilation : renommer_rubrique — propagation aux affectations", {
+test_that("v2 ventilation : renommer_rubrique — propagation aux affectations", {
   env <- tbb_v2_charger()
   aff <- tibble::tibble(
     id_depense = c("d1", "d2", "d3", "d4"),
@@ -173,7 +173,7 @@ test_that("v2 ventilation : renommer_rubrique — propagation aux affectations",
   expect_equal(r2$id_ventilation[1], "nouveau")
 })
 
-test_that("v2 ventilation : desaffecter_rubriques — id vidé, notes conservées", {
+test_that("v2 ventilation : desaffecter_rubriques — id vidé, notes conservées", {
   env <- tbb_v2_charger()
   aff <- tibble::tibble(
     id_depense = c("d1", "d2", "d3", "d4"),
@@ -196,7 +196,7 @@ test_that("v2 ventilation : desaffecter_rubriques — id vidé, notes conservée
 
 # --- Affectations : état en mémoire ------------------------------
 
-test_that("v2 ventilation : affectations_depuis_fichier — contrat, orphelines conservées", {
+test_that("v2 ventilation : affectations_depuis_fichier — contrat, orphelines conservées", {
   env <- tbb_v2_charger()
   vent <- tibble::tibble(
     id_depense = c("map_1", "map_2", NA, "", "map_1"),
@@ -222,7 +222,7 @@ test_that("v2 ventilation : affectations_depuis_fichier — contrat, orphelines 
   expect_equal(nrow(env$affectations_depuis_fichier(NULL)), 0)
 })
 
-test_that("v2 ventilation : affectations_maj — par lot, notes intactes, lignes neuves", {
+test_that("v2 ventilation : affectations_maj — par lot, notes intactes, lignes neuves", {
   env <- tbb_v2_charger()
   a <- env$affectations_depuis_fichier(tibble::tibble(
     id_depense = c("d1", "d2"), id_ventilation = c("1", "2"),
@@ -250,7 +250,7 @@ test_that("v2 ventilation : affectations_maj — par lot, notes intactes, lignes
   expect_equal(nrow(a5), 1)
 })
 
-test_that("v2 ventilation : orphelines — détection des deux cas, aucun nettoyage auto", {
+test_that("v2 ventilation : orphelines — détection des deux cas, aucun nettoyage auto", {
   env <- tbb_v2_charger()
   ids_dep <- c("map_2", "map_3")
   ids_cfg <- c("1", "2")
@@ -264,12 +264,12 @@ test_that("v2 ventilation : orphelines — détection des deux cas, aucun nettoy
   # cas B seul : dépense présente, rubrique inconnue
   b <- env$affectations_maj(env$affectations_vide(), "map_2", "9")
   o2 <- env$detecter_affectations_orphelines(b, ids_dep, ids_cfg)
-  expect_equal(o2$raison, "rubrique inconnue (supprimée ?)")
+  expect_equal(o2$raison, "rubrique inconnue (supprimée ?)")
 
   # les deux cas
   c <- env$affectations_maj(env$affectations_vide(), "map_9", "9")
   o3 <- env$detecter_affectations_orphelines(c, ids_dep, ids_cfg)
-  expect_equal(o3$raison, "dépense non retrouvée ; rubrique inconnue")
+  expect_equal(o3$raison, "dépense non retrouvée ; rubrique inconnue")
 
   # note seule sur dépense PRÉSENTE : pas orpheline
   d <- env$affectations_maj(env$affectations_vide(), "map_2", NA, "note seule")
@@ -288,7 +288,7 @@ test_that("v2 ventilation : orphelines — détection des deux cas, aucun nettoy
   expect_equal(env$retirer_orphelines(e, NULL), e)
 })
 
-test_that("v2 ventilation : rejeu automatique des orphelines (dépense rechargée)", {
+test_that("v2 ventilation : rejeu automatique des orphelines (dépense rechargée)", {
   env <- tbb_v2_charger()
   # état : map_9 ventilée, fichier de dépenses map_9 absent
   a <- env$affectations_maj(env$affectations_vide(), "map_9", "1")
@@ -302,7 +302,7 @@ test_that("v2 ventilation : rejeu automatique des orphelines (dépense rechargé
 
 # --- Filtrage et table d'affectation -----------------------------
 
-test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles, source, ids, recherche", {
+test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles, source, ids, recherche", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     id_depense = c("map_d1", "sifac_d2", "rh_d3"),
@@ -364,7 +364,7 @@ test_that("v2 ventilation : filtrer_lignes_affectation — sentinelles, source, 
   expect_null(env$filtrer_lignes_affectation(NULL, "", "", "", NULL, ""))
 })
 
-test_that("v2 ventilation : table_affectation — colonnes, libellés, cas B", {
+test_that("v2 ventilation : table_affectation — colonnes, libellés, cas B", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     id = c("d1", "d2"), annee = c(2019, 2021), nature = c("F", "I"),
@@ -395,7 +395,7 @@ test_that("v2 ventilation : table_affectation — colonnes, libellés, cas B", {
 
 # --- Consommation par rubrique -----------------------------------
 
-test_that("v2 ventilation : depenses_ventilees et consommation_ventilation", {
+test_that("v2 ventilation : depenses_ventilees et consommation_ventilation", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     id = c("d1", "d2", "d3"), annee = c(2019, 2019, 2020),
@@ -420,7 +420,7 @@ test_that("v2 ventilation : depenses_ventilees et consommation_ventilation", {
   expect_null(env$depenses_ventilees(NULL, aff, cfg))
 })
 
-test_that("v2 ventilation : tableau_conso_budget_rubrique — groupes et spéciaux (S21)", {
+test_that("v2 ventilation : tableau_conso_budget_rubrique — groupes et spéciaux (S21)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = c(2019, 2019, 2020),
@@ -474,7 +474,7 @@ test_that("v2 ventilation : tableau_conso_budget_rubrique — groupes et spécia
   expect_null(env$tableau_conso_budget_rubrique(NULL, cfg, NULL))
 })
 
-test_that("v2 ventilation : tableau_conso_annuelle_rubrique — années + Total (S21)", {
+test_that("v2 ventilation : tableau_conso_annuelle_rubrique — années + Total (S21)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = c(2019, 2019, 2020),
@@ -512,7 +512,7 @@ test_that("v2 ventilation : tableau_conso_annuelle_rubrique — années + Total 
   expect_null(env$tableau_conso_annuelle_rubrique(NULL, cfg, NULL))
 })
 
-test_that("v2 ventilation : plot_conso_ventilation — ggplot statique", {
+test_that("v2 ventilation : plot_conso_ventilation — ggplot statique", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = 2019, id_ventilation = "1",
@@ -527,7 +527,7 @@ test_that("v2 ventilation : plot_conso_ventilation — ggplot statique", {
   expect_s3_class(p2, "ggplot")
 })
 
-test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille claire, sans bordure (26/12/2026)", {
+test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille claire, sans bordure (26/12/2026)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = 2019, id_ventilation = "1",
@@ -550,7 +550,7 @@ test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille c
   expect_identical(p$theme$strip.text.y.left$angle, 0)
 })
 
-test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 facettes (26/12/2026)", {
+test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 facettes (26/12/2026)", {
   env <- tbb_v2_charger()
   # Un bandeau par rubrique (jusqu'à 33 sur la dotation CEPED) : au-delà
   # de 9 rubriques, le texte global du graphe est réduit (base_size 9 ;
@@ -570,7 +570,7 @@ test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 fa
   expect_equal(ggplot2::ggplot_build(mk(9))$plot$theme$text$size, 10)
 })
 
-test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wrap, 26/12/2026)", {
+test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wrap, 26/12/2026)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = 2019, id_ventilation = "1",
@@ -586,7 +586,7 @@ test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wra
 
 # --- Export ------------------------------------------------------
 
-test_that("v2 ventilation : construire_export_ventilation — contrat figé", {
+test_that("v2 ventilation : construire_export_ventilation — contrat figé", {
   env <- tbb_v2_charger()
   cfg <- tibble::tibble(id_ventilation = "1", rubrique = "R1",
                         groupe = "g", previsionnel = 100, notes = NA)
@@ -610,7 +610,7 @@ test_that("v2 ventilation : construire_export_ventilation — contrat figé", {
                    env$cols_feuille_configuration)
 })
 
-test_that("v2 ventilation : ecrire_ventilation — Excel et ODS (2 feuilles)", {
+test_that("v2 ventilation : ecrire_ventilation — Excel et ODS (2 feuilles)", {
   env <- tbb_v2_charger()
   ex <- list(
     configuration = tibble::tibble(id_ventilation = "1",
@@ -635,7 +635,7 @@ test_that("v2 ventilation : ecrire_ventilation — Excel et ODS (2 feuilles)", {
   expect_error(env$ecrire_ventilation(ex, tempfile(), "csv"))
 })
 
-test_that("v2 ventilation : nom_export_ventilation — nomenclature v1", {
+test_that("v2 ventilation : nom_export_ventilation — nomenclature v1", {
   env <- tbb_v2_charger()
   expect_equal(env$nom_export_ventilation(NULL, "xlsx"),
                "ventilation_budgetaire.xlsx")
@@ -647,7 +647,7 @@ test_that("v2 ventilation : nom_export_ventilation — nomenclature v1", {
 
 # --- Ré-import : affectations écrasées (décision E4.4) ---------------
 
-test_that("v2 ventilation : compter_affectations_eccrasees — ré-import", {
+test_that("v2 ventilation : compter_affectations_eccrasees — ré-import", {
   env <- tbb_v2_charger()
   fichier <- tibble::tibble(
     id_depense = c("d1", "d2"),
@@ -699,7 +699,7 @@ test_that("v2 ventilation : compter_affectations_eccrasees — ré-import", {
 
 # --- E4 étape 3 : maj_ligne_config par indice --------------------------
 
-test_that("v2 ventilation : maj_ligne_config — remplacement par indice", {
+test_that("v2 ventilation : maj_ligne_config — remplacement par indice", {
   env <- tbb_v2_charger()
   cfg <- tibble::tibble(
     id_ventilation = c("1", NA, "3"),
@@ -733,7 +733,7 @@ test_that("v2 ventilation : maj_ligne_config — remplacement par indice", {
 
 # --- E4 étape 3 : auxiliaires UI (constructeurs HTML) -------------------
 
-test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles", {
+test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     id_depense = c("map_d1", "rh_d2"), annee = c(2024, 2025),
@@ -784,7 +784,7 @@ test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles
   expect_null(env$filtres_affectation_ui(dep[0, ], inter))
 })
 
-test_that("v2 ventilation : lignes_groupees_ventilation — squelette partagé (S21)", {
+test_that("v2 ventilation : lignes_groupees_ventilation — squelette partagé (S21)", {
   env <- tbb_v2_charger()
   # id « 2 » : groupe NA → NON GROUPÉES ; id NA : rubrique NA →
   # « Non ventilées » (le prévisionnel non ventilé n'intervient pas ici —
@@ -810,7 +810,7 @@ test_that("v2 ventilation : lignes_groupees_ventilation — squelette partagé (
                     toupper(tbl$label[tbl$type_ligne == "groupe"])))
 })
 
-test_that("v2 ventilation : creer_style_ligne_groupe — tan / gras (S21)", {
+test_that("v2 ventilation : creer_style_ligne_groupe — tan / gras (S21)", {
   env <- tbb_v2_charger()
   types <- c("rubrique", "groupe", "total")
   st_tan <- env$creer_style_ligne_groupe(types, tan = TRUE)
@@ -830,7 +830,7 @@ test_that("v2 ventilation : creer_style_ligne_groupe — tan / gras (S21)", {
   expect_null(st_gras(NULL, 1))
 })
 
-test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
+test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
   env <- tbb_v2_charger()
   h_ajout <- paste(as.character(env$modale_rubrique_ui(NULL)),
                    collapse = " ")
@@ -851,7 +851,7 @@ test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
   expect_match(h_edit, ">n<|value=\"n\"")
 })
 
-test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026", {
+test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026", {
   env <- tbb_v2_charger()
   # icône folder (tuile + modale — décision utilisateur)
   h <- paste(as.character(env$modale_rubrique_ui(NULL)), collapse = " ")
@@ -884,7 +884,7 @@ test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026",
                            collapse = " "), fixed = TRUE))
 })
 
-test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modales (26/12/2026)", {
+test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modales (26/12/2026)", {
   env <- tbb_v2_charger()
   # helper : fermeture Bootstrap native par défaut (data-bs-dismiss)
   h <- paste(as.character(env$croix_fermer_modale()), collapse = " ")
@@ -924,7 +924,7 @@ test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modale
   expect_match(h_ecr, "vent_ecraser_annuler")
 })
 
-test_that("v2 ventilation E4 : lire_montant_saisi — point ou virgule décimal (26/12/2026)", {
+test_that("v2 ventilation E4 : lire_montant_saisi — point ou virgule décimal (26/12/2026)", {
   env <- tbb_v2_charger()
   f <- env$lire_montant_saisi
   # formats acceptés
@@ -952,7 +952,7 @@ test_that("v2 ventilation E4 : lire_montant_saisi — point ou virgule décimal 
   expect_true(is.na(f("--5")))
 })
 
-test_that("v2 ventilation E4 : champ_previsionnel — texte, unité €, inputmode (26/12/2026)", {
+test_that("v2 ventilation E4 : champ_previsionnel — texte, unité €, inputmode (26/12/2026)", {
   env <- tbb_v2_charger()
   h <- paste(as.character(env$champ_previsionnel(150.5, "Prévisionnel")),
              collapse = " ")
@@ -978,7 +978,7 @@ test_that("v2 ventilation E4 : champ_previsionnel — texte, unité €, inputmo
   expect_match(hm, "POINT ou une VIRGULE")
 })
 
-test_that("v2 ventilation E4 : cellules éditables en place — renderers et choix (26/12/2026)", {
+test_that("v2 ventilation E4 : cellules éditables en place — renderers et choix (26/12/2026)", {
   env <- tbb_v2_charger()
   # choix_rubriques_vent : liste {v, l} pour le select client — libellé
   # « [id] rubrique » (noms_ventilation) ; NULL / 0 ligne -> liste vide
@@ -1036,13 +1036,13 @@ test_that("v2 ventilation E4 : cellules éditables en place — renderers et cho
   expect_match(hn2, 'data-id="rh_d2"')
 })
 
-test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)", {
+test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)", {
   env <- tbb_v2_charger()
   orph <- tibble::tibble(
     id_depense = c("d1", "d2"),
     id_ventilation = c("r1", "rx"),
     notes = c(NA, "n"),
-    raison = c("dépense non retrouvée", "rubrique inconnue (supprimée ?)"))
+    raison = c("dépense non retrouvée", "rubrique inconnue (supprimée ?)"))
   cfg <- tibble::tibble(
     id_ventilation = "r1", rubrique = "Rub 1",
     groupe = "g", previsionnel = 1, notes = NA)
@@ -1059,7 +1059,7 @@ test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)",
   expect_match(hc, "vent_orph_confirmer")
 })
 
-test_that("v2 ventilation E4 : alerte_orphelines_ui — compte et boutons", {
+test_that("v2 ventilation E4 : alerte_orphelines_ui — compte et boutons", {
   env <- tbb_v2_charger()
   expect_null(env$alerte_orphelines_ui(NULL))
   expect_null(env$alerte_orphelines_ui(
@@ -1078,7 +1078,7 @@ test_that("v2 ventilation E4 : alerte_orphelines_ui — compte et boutons", {
   expect_match(h1, "1 affectation orpheline")
 })
 
-test_that("v2 ventilation E4 : creer_cellule_actions_config — boutons par ligne", {
+test_that("v2 ventilation E4 : creer_cellule_actions_config — boutons par ligne", {
   env <- tbb_v2_charger()
   tbl <- tibble::tibble(Identifiant = c("r1", NA, "r3"))
   f <- env$creer_cellule_actions_config(tbl)
@@ -1102,7 +1102,7 @@ test_that("v2 ventilation E4 : creer_cellule_actions_config — boutons par lign
                ", 3, {priority:", fixed = TRUE)
 })
 
-test_that("v2 ventilation E4 : pages — outputs attendus", {
+test_that("v2 ventilation E4 : pages — outputs attendus", {
   env <- tbb_v2_charger()
   p1 <- paste(as.character(env$page_vent_config()), collapse = " ")
   expect_match(p1, "vent_cfg_table")
@@ -1177,10 +1177,10 @@ fil_vent_princesse <- function() {
   fil_exemple(f)
 }
 
-test_that("v2 serveur E4 : le fichier importé initialise l'état", {
+test_that("v2 serveur E4 : le fichier importé initialise l'état", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
-    session$flushReact()   # échauffement (course « init »)
+    session$flushReact()   # échauffement (course « init »)
     session$setInputs(ventilation_ajouter = fil_vent_princesse())
     session$flushReact()
 
@@ -1202,7 +1202,7 @@ test_that("v2 serveur E4 : le fichier importé initialise l'état", {
   })
 })
 
-test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succès", {
+test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succès", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1248,7 +1248,7 @@ test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succ�
   })
 })
 
-test_that("v2 serveur E4 : prévisionnel — virgule acceptée, saisie invalide bloquante (26/12/2026)", {
+test_that("v2 serveur E4 : prévisionnel — virgule acceptée, saisie invalide bloquante (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1311,7 +1311,7 @@ test_that("v2 serveur E4 : prévisionnel — virgule acceptée, saisie invalide 
   })
 })
 
-test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affectations (26/12/2026)", {
+test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affectations (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1349,7 +1349,7 @@ test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affect
   })
 })
 
-test_that("v2 serveur E4 : info « budget non ventilé » de retour sur la page Rubriques (révision 26/12/2026)", {
+test_that("v2 serveur E4 : info « budget non ventilé » de retour sur la page Rubriques (révision 26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1373,7 +1373,7 @@ test_that("v2 serveur E4 : info « budget non ventilé » de retour sur la page 
   })
 })
 
-test_that("v2 serveur E4 : rechargement du fichier — confirmation avant écrasement (26/12/2026)", {
+test_that("v2 serveur E4 : rechargement du fichier — confirmation avant écrasement (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1429,7 +1429,7 @@ test_that("v2 serveur E4 : rechargement du fichier — confirmation avant écras
   })
 })
 
-test_that("v2 serveur E4 : encadré de sauvegarde — affichage selon l'état (26/12/2026)", {
+test_that("v2 serveur E4 : encadré de sauvegarde — affichage selon l'état (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1458,7 +1458,7 @@ test_that("v2 serveur E4 : encadré de sauvegarde — affichage selon l'état (2
   })
 })
 
-test_that("v2 serveur E4 : suppression PAR LIGNE avec confirmation (26/12/2026)", {
+test_that("v2 serveur E4 : suppression PAR LIGNE avec confirmation (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1512,7 +1512,7 @@ test_that("v2 serveur E4 : suppression PAR LIGNE avec confirmation (26/12/2026)"
   })
 })
 
-test_that("v2 serveur E4 : modification PAR LIGNE ouvre l'édition (26/12/2026)", {
+test_that("v2 serveur E4 : modification PAR LIGNE ouvre l'édition (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1532,7 +1532,7 @@ test_that("v2 serveur E4 : modification PAR LIGNE ouvre l'édition (26/12/2026)"
   })
 })
 
-test_that("v2 serveur E4 : édition en place des cellules (ventilation + note)", {
+test_that("v2 serveur E4 : édition en place des cellules (ventilation + note)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1622,7 +1622,7 @@ test_that("v2 serveur E4 : édition en place des cellules (ventilation + note)",
   })
 })
 
-test_that("v2 serveur E4 : orphelines — bannière puis « Tout supprimer »", {
+test_that("v2 serveur E4 : orphelines — bannière puis « Tout supprimer »", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1670,7 +1670,7 @@ test_that("v2 serveur E4 : orphelines — bannière puis « Tout supprimer »", 
   })
 })
 
-test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
+test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1708,7 +1708,7 @@ test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
     expect_gt(nrow(conso), 0)
     tuile_budget <- lit_output_vent(output, "tuile_conso_budget_vent")
     expect_match(tuile_budget, "Consommation du budget")
-    expect_match(tuile_budget, "Matériel informatique")   # rubrique « informatique »
+    expect_match(tuile_budget, "Matériel informatique")   # rubrique « informatique »
     tuile_annuelle <- lit_output_vent(output, "tuile_conso_annuelle_vent")
     expect_match(tuile_annuelle, "Consommation annuelle")
     expect_match(tuile_annuelle, "Matériel informatique")
@@ -1725,7 +1725,7 @@ test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
 # testServer — filename() + content() s'exécutent, fichier généré dans le
 # tempdir de la session) et statut de la puce sidebar.
 
-test_that("v2 ventilation E4 : encadré de sauvegarde — pages + boutons XLSX/ODS (26/12/2026)", {
+test_that("v2 ventilation E4 : encadré de sauvegarde — pages + boutons XLSX/ODS (26/12/2026)", {
   env <- tbb_v2_charger()
   p <- paste(as.character(env$page_vent_affectation()), collapse = " ")
   expect_match(p, "vent_sauvegarde_aff")
@@ -1751,7 +1751,7 @@ test_that("v2 ventilation E4 : encadré de sauvegarde — pages + boutons XLSX/O
   expect_match(h_loc, "en MÉMOIRE")
 })
 
-test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomenclature v1", {
+test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomenclature v1", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1792,7 +1792,7 @@ test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomen
   })
 })
 
-test_that("v2 serveur E4 : export ODS — bouton dédié (encadré de sauvegarde)", {
+test_that("v2 serveur E4 : export ODS — bouton dédié (encadré de sauvegarde)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1819,7 +1819,7 @@ test_that("v2 serveur E4 : export ODS — bouton dédié (encadré de sauvegarde
   })
 })
 
-test_that("v2 serveur E4 : statut de la puce ventilation — comptages, saisie, orphelines", {
+test_that("v2 serveur E4 : statut de la puce ventilation — comptages, saisie, orphelines", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()

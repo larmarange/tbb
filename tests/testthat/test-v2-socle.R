@@ -4,7 +4,7 @@
 # construit hors session Shiny, que les polices sont auto-hébergées
 # (RGPD : aucun appel Google/CDN à l'exécution) et que les éléments de
 # structure du socle sont présents (marque, badge confidentialité,
-# tiroir d'aide, lien « Version stable »).
+# tiroir d'aide, lien « TBB v1 »).
 #
 # Le pipeline de données (étapes E1+) aura ses propres tests.
 
@@ -34,11 +34,11 @@ test_that("l'UI v2 est rendue, polices auto-hébergées (RGPD)", {
                label = "badge confidentialité (sidebar)")
   expect_match(corps, "tiroir_aide", fixed = TRUE,
                label = "tiroir d'aide (offcanvas)")
-  expect_match(corps, "Version stable", fixed = TRUE,
-               label = "lien vers la version stable (v1)")
+  expect_match(corps, "TBB v1", fixed = TRUE,
+               label = "lien vers TBB v1 (v1)")
 })
 
-test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en liens directs", {
+test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en liens directs", {
   env <- tbb_v2_charger()
   rt <- htmltools::renderTags(env$ui)
   corps <- paste(rt$html, collapse = "\n")
@@ -80,12 +80,12 @@ test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en l
   expect_match(nav, 'data-value="Affectation des dépenses"', fixed = TRUE)
   expect_match(nav, 'data-value="Consommation par rubrique"', fixed = TRUE)
   expect_false(grepl("Ventilation budgétaire", nav, fixed = TRUE),
-               label = "l'ancien placeholder « Ventilation budgétaire » a disparu")
+               label = "l'ancien placeholder « Ventilation budgétaire » a disparu")
   # « Aide » en lien direct (inchangé, sans icône).
   expect_match(nav, 'data-value="Aide"', fixed = TRUE)
 })
 
-test_that("v2 : lien « Rapport » (PDF, E5) dans la navbar — plus dans la sidebar", {
+test_that("v2 : lien « Rapport » (PDF, E5) dans la navbar — plus dans la sidebar", {
   env <- tbb_v2_charger()
   rt <- htmltools::renderTags(env$ui)
   corps <- paste(rt$html, collapse = "\n")

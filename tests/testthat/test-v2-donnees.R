@@ -7,7 +7,7 @@
 # PLAN). Les fonctions v2 sont obtenues via tbb_v2_charger() (évaluation
 # de v2/app.R hors session Shiny).
 
-test_that("v2 dates : recoder_dates_excel (série Excel + POSIX, identique v1)", {
+test_that("v2 dates : recoder_dates_excel (série Excel + POSIX, identique v1)", {
   env <- tbb_v2_charger()
   # numéros de série Excel (époque 1900)
   expect_equal(env$recoder_dates_excel(43709), as.Date("2019-09-01"))
@@ -20,7 +20,7 @@ test_that("v2 dates : recoder_dates_excel (série Excel + POSIX, identique v1)",
   expect_true(is.na(env$recoder_dates_excel(NA_real_)))
 })
 
-test_that("v2 dates : recoder_dates_excel — chaînes de dates formatées (ODS)", {
+test_that("v2 dates : recoder_dates_excel — chaînes de dates formatées (ODS)", {
   env <- tbb_v2_charger()
   # readODS renvoie les cellules datées FORMATÉES en français
   # (« 01/09/2019 », jj/mm/aaaa) au lieu des nums de série readxl :
@@ -47,7 +47,7 @@ test_that("v2 dates : recoder_dates_excel — chaînes de dates formatées (ODS)
   )
 })
 
-test_that("v2 dates : format_date_fr (français indépendant de la locale, A5)", {
+test_that("v2 dates : format_date_fr (français indépendant de la locale, A5)", {
   env <- tbb_v2_charger()
   expect_equal(env$format_date_fr(as.Date("2019-09-01")), "1er septembre 2019")
   expect_equal(env$format_date_fr(as.Date("2019-09-15")), "15 septembre 2019")
@@ -58,7 +58,7 @@ test_that("v2 dates : format_date_fr (français indépendant de la locale, A5)",
   expect_equal(env$format_date_fr(NA), NA_character_)
 })
 
-test_that("v2 transformer_metas : pivot large + conversions (identique v1)", {
+test_that("v2 transformer_metas : pivot large + conversions (identique v1)", {
   env <- tbb_v2_charger()
   metas_long <- tibble::tibble(
     id = c("nom", "budget", "frais_gestion", "debut", "fin"),
@@ -79,7 +79,7 @@ test_that("v2 transformer_metas : pivot large + conversions (identique v1)", {
   expect_equal(names(m2), c("nom", "porteur"))
 })
 
-test_that("v2 lecture_metadonnees : Excel réel (portage v1, A2)", {
+test_that("v2 lecture_metadonnees : Excel réel (portage v1, A2)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -92,7 +92,7 @@ test_that("v2 lecture_metadonnees : Excel réel (portage v1, A2)", {
   expect_true(m$debut < m$fin)
 })
 
-test_that("v2 lecture_metadonnees : import ODS (structure identique à l'Excel)", {
+test_that("v2 lecture_metadonnees : import ODS (structure identique à l'Excel)", {
   env <- tbb_v2_charger()
   skip_if_not_installed("readODS")
   # Feuille « metadonnees » synthétique : 2 lignes d'en-tête (skip = 2),
@@ -121,7 +121,7 @@ test_that("v2 lecture_metadonnees : import ODS (structure identique à l'Excel)"
   expect_null(env$lecture_metadonnees(list(datapath = tf, name = "x.xlsx")))
 })
 
-test_that("v2 lecture_metadonnees : ODS PRINCESSE ≡ XLSX (équivalence complète)", {
+test_that("v2 lecture_metadonnees : ODS PRINCESSE ≡ XLSX (équivalence complète)", {
   env <- tbb_v2_charger()
   skip_if_not_installed("readODS")
   f_ods <- file.path(d_exemples(), "metadonnees_PRINCESSE.ods")
@@ -150,7 +150,7 @@ test_that("v2 lecture_metadonnees : ODS PRINCESSE ≡ XLSX (équivalence complè
 # utilisent des colonnes caractère SANS NA dans les colonnes numériques
 # (replace_na y est alors un no-op — il échouerait en numeric vs character).
 
-test_that("v2 lecture_repartition : données réelles (dotation_ceped)", {
+test_that("v2 lecture_repartition : données réelles (dotation_ceped)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -163,7 +163,7 @@ test_that("v2 lecture_repartition : données réelles (dotation_ceped)", {
   expect_setequal(unique(r$type), "Fonctionnement")
 })
 
-test_that("v2 lecture_autres_depenses : données réelles (dotation_ceped)", {
+test_that("v2 lecture_autres_depenses : données réelles (dotation_ceped)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -179,7 +179,7 @@ test_that("v2 lecture_autres_depenses : données réelles (dotation_ceped)", {
   expect_false(anyNA(a$id))
 })
 
-test_that("v2 lecture_personnel : données réelles → tibble vide (ids tous NA)", {
+test_that("v2 lecture_personnel : données réelles → tibble vide (ids tous NA)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -191,7 +191,7 @@ test_that("v2 lecture_personnel : données réelles → tibble vide (ids tous NA
   expect_equal(nrow(p), 0L)
 })
 
-test_that("v2 lecture_personnel : fichier synthétique — notes, total, filtrage", {
+test_that("v2 lecture_personnel : fichier synthétique — notes, total, filtrage", {
   env <- tbb_v2_charger()
   skip_if_not_installed("writexl")
   # Feuille « personnel » : 6 lignes de remplissage (skip = 6), en-tête en
@@ -217,14 +217,14 @@ test_that("v2 lecture_personnel : fichier synthétique — notes, total, filtrag
   expect_false(anyNA(p$id))
 })
 
-test_that("v2 lecture_* : fichier NULL -> NULL", {
+test_that("v2 lecture_* : fichier NULL -> NULL", {
   env <- tbb_v2_charger()
   expect_null(env$lecture_repartition(NULL))
   expect_null(env$lecture_personnel(NULL))
   expect_null(env$lecture_autres_depenses(NULL))
 })
 
-test_that("v2 lecture_* : feuille absente -> NULL", {
+test_that("v2 lecture_* : feuille absente -> NULL", {
   env <- tbb_v2_charger()
   skip_if_not_installed("writexl")
   # Fichier ne contenant qu'une feuille « metadonnees » : les trois
@@ -244,7 +244,7 @@ test_that("v2 lecture_* : feuille absente -> NULL", {
 # synthétiques). Le cas 6 (« dotation réelle », qui passe par lecture_map /
 # calcul_depenses_map) sera porté en E2, quand l'import MAP sera disponible.
 
-test_that("v2 simplifier_depenses : engagement négatif couvert par les blocages", {
+test_that("v2 simplifier_depenses : engagement négatif couvert par les blocages", {
   env <- tbb_v2_charger()
   # |engage| <= bloque : totalité reportée sur les blocages ; engage nul
   dep <- tibble::tibble(reserve = 100, engage = -50, paye = 150, bloque = 80)
@@ -255,7 +255,7 @@ test_that("v2 simplifier_depenses : engagement négatif couvert par les blocages
   expect_equal(d$reserve, 100)
 })
 
-test_that("v2 simplifier_depenses : blocages insuffisants, report sur paiements", {
+test_that("v2 simplifier_depenses : blocages insuffisants, report sur paiements", {
   env <- tbb_v2_charger()
   # |engage| > bloque : blocages épuisés d'abord, puis paiements
   dep <- tibble::tibble(reserve = 0, engage = -100, paye = 60, bloque = 40)
@@ -265,7 +265,7 @@ test_that("v2 simplifier_depenses : blocages insuffisants, report sur paiements"
   expect_equal(d$paye, 0)
 })
 
-test_that("v2 simplifier_depenses : paiements insuffisants, solde résiduel", {
+test_that("v2 simplifier_depenses : paiements insuffisants, solde résiduel", {
   env <- tbb_v2_charger()
   # |engage| > bloque ET |engage corrigé| > paye : simplification partielle
   dep <- tibble::tibble(reserve = 0, engage = -100, paye = 30, bloque = 10)
@@ -276,7 +276,7 @@ test_that("v2 simplifier_depenses : paiements insuffisants, solde résiduel", {
   expect_equal(d$paye, 0)
 })
 
-test_that("v2 simplifier_depenses : engagement positif ou nul, aucune correction", {
+test_that("v2 simplifier_depenses : engagement positif ou nul, aucune correction", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(reserve = 10, engage = 20, paye = 5, bloque = 0)
   d <- env$simplifier_depenses(dep)
@@ -287,7 +287,7 @@ test_that("v2 simplifier_depenses : engagement positif ou nul, aucune correction
   expect_equal(env$simplifier_depenses(dep0)$engage, 0)
 })
 
-test_that("v2 simplifier_depenses : invariant — montant total préservé, par ligne", {
+test_that("v2 simplifier_depenses : invariant — montant total préservé, par ligne", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     reserve = c(100, 0, 0, 10),
@@ -304,7 +304,7 @@ test_that("v2 simplifier_depenses : invariant — montant total préservé, par 
   expect_false(any(c("correction_bloque", "correction_paye") %in% names(d)))
 })
 
-test_that("v2 simplifier_depenses : colonnes auxiliaires ae/cp/bf/sr préservées (brutes)", {
+test_that("v2 simplifier_depenses : colonnes auxiliaires ae/cp/bf/sr préservées (brutes)", {
   env <- tbb_v2_charger()
   # Dépense MAP à engagement négatif (commande N-1 payée en N) avec un
   # blocage de fond : ae = 20, cp = 50, bf = 30 → engage brut =
@@ -338,7 +338,7 @@ test_that("v2 simplifier_depenses : colonnes auxiliaires ae/cp/bf/sr préservée
   expect_equal(sum(d$reserve + d$engage + d$paye + d$bloque), 35)
 })
 
-test_that("v2 assembler_depenses : fusion personnel + autres dépenses", {
+test_that("v2 assembler_depenses : fusion personnel + autres dépenses", {
   env <- tbb_v2_charger()
   dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "Chercheur",
                           reserve = 1000, paye = 500, notes = "")
@@ -358,7 +358,7 @@ test_that("v2 assembler_depenses : fusion personnel + autres dépenses", {
   expect_equal(d$montant[d$id == "dep_a1"], 0 + 200 + 100 + 0)
 })
 
-test_that("v2 assembler_depenses : MAP préfixée map_, SIFAC inchangée", {
+test_that("v2 assembler_depenses : MAP préfixée map_, SIFAC inchangée", {
   env <- tbb_v2_charger()
   dep_map <- tibble::tibble(id = "m1", nature = "Fonct.", annee = 2026,
                             description = "MAP", reserve = 0, engage = 300,
@@ -373,7 +373,7 @@ test_that("v2 assembler_depenses : MAP préfixée map_, SIFAC inchangée", {
   expect_true("sifac_x" %in% d$id)        # SIFAC déjà préfixée (inchangée)
 })
 
-test_that("v2 assembler_depenses : colonnes auxiliaires ae/cp/bf/sr (MAP) conservées", {
+test_that("v2 assembler_depenses : colonnes auxiliaires ae/cp/bf/sr (MAP) conservées", {
   env <- tbb_v2_charger()
   # Dépenses MAP avec les colonnes auxiliaires fournies par
   # calcul_depenses_map() (ae/cp/bf/sr — décision du 26/12/2026 ; à ce
@@ -403,14 +403,14 @@ test_that("v2 assembler_depenses : colonnes auxiliaires ae/cp/bf/sr (MAP) conser
   expect_true(is.na(rh$sr))
 })
 
-test_that("v2 assembler_depenses : sources vides -> NULL", {
+test_that("v2 assembler_depenses : sources vides -> NULL", {
   env <- tbb_v2_charger()
   expect_null(env$assembler_depenses(NULL, NULL, NULL, NULL))
   expect_null(env$assembler_depenses(tibble::tibble(), tibble::tibble(),
                                      NULL, NULL))
 })
 
-test_that("v2 assembler_depenses : option exclure_nulles filtre (tolérance demi-centime)", {
+test_that("v2 assembler_depenses : option exclure_nulles filtre (tolérance demi-centime)", {
   env <- tbb_v2_charger()
   dep_p <- tibble::tibble(id = "p1", annee = 2026, description = "A",
                           reserve = 0, paye = 0, notes = "")    # montant 0
@@ -439,7 +439,7 @@ test_that("v2 assembler_depenses : option exclure_nulles filtre (tolérance demi
   expect_equal(d_res$id, "dep_r2")         # seul le résidu > tolérance reste
 })
 
-test_that("v2 assembler_depenses : option simplifier applique simplifier_depenses", {
+test_that("v2 assembler_depenses : option simplifier applique simplifier_depenses", {
   env <- tbb_v2_charger()
   dep_ad <- tibble::tibble(id = "a1", nature = "F", annee = 2026,
                            description = "Engagement négatif", reserve = 0,
@@ -450,7 +450,7 @@ test_that("v2 assembler_depenses : option simplifier applique simplifier_depense
   expect_equal(d$bloque, 30)
 })
 
-test_that("v2 ids_depenses_dupliques : détecte les id en double (A12)", {
+test_that("v2 ids_depenses_dupliques : détecte les id en double (A12)", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(id = c("a", "b", "a", "c", "b", "a"))
   expect_setequal(env$ids_depenses_dupliques(dep), c("a", "b"))
@@ -462,7 +462,7 @@ test_that("v2 ids_depenses_dupliques : détecte les id en double (A12)", {
 
 # --- E1.4 : totaux budgétaire et des dépenses -------------------------------
 
-test_that("v2 budget_total_hors_fg : somme des 3 types, frais de gestion exclu", {
+test_that("v2 budget_total_hors_fg : somme des 3 types, frais de gestion exclu", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(
     annee = 2026,
@@ -474,14 +474,14 @@ test_that("v2 budget_total_hors_fg : somme des 3 types, frais de gestion exclu",
   expect_null(env$budget_total_hors_fg(NULL))
 })
 
-test_that("v2 total_consomme : somme des quatre composantes", {
+test_that("v2 total_consomme : somme des quatre composantes", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
   expect_equal(env$total_consomme(dep), 200)
   expect_null(env$total_consomme(NULL))
 })
 
-test_that("v2 total_disponible : budget − consommé (gardes NULL)", {
+test_that("v2 total_disponible : budget − consommé (gardes NULL)", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(annee = 2026, type = "Fonctionnement", montant = 1000)
   dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
@@ -490,7 +490,7 @@ test_that("v2 total_disponible : budget − consommé (gardes NULL)", {
   expect_null(env$total_disponible(NULL, rep))        # pas de dépenses
 })
 
-test_that("v2 proportion_consomme : ratio + garde division par zéro (A10)", {
+test_that("v2 proportion_consomme : ratio + garde division par zéro (A10)", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(annee = 2026, type = "Fonctionnement", montant = 1000)
   dep <- tibble::tibble(reserve = 100, engage = 50, paye = 30, bloque = 20)
@@ -501,7 +501,7 @@ test_that("v2 proportion_consomme : ratio + garde division par zéro (A10)", {
   expect_null(env$proportion_consomme(dep, NULL))
 })
 
-test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_ceped)", {
+test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_ceped)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -515,7 +515,7 @@ test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_cepe
 
 # --- E1.5 : palette couleurs (sens métier), formatage, conso annuelle -------
 
-test_that("v2 palette dépenses : sens métier (décision utilisateur 26/12/2026)", {
+test_that("v2 palette dépenses : sens métier (décision utilisateur 26/12/2026)", {
   env <- tbb_v2_charger()
   cd <- env$couleurs_depenses
   # Chaque couleur porte le sens métier de l'état : engagé (bleu, départ),
@@ -547,32 +547,32 @@ test_that("v2 palette dépenses : sens métier (décision utilisateur 26/12/2026
   expect_equal(cc$inconnu, "#BBBBBB")
 })
 
-test_that("v2 label_euro : format français NA-safe (A1)", {
+test_that("v2 label_euro : format français NA-safe (A1)", {
   env <- tbb_v2_charger()
   expect_equal(env$label_euro(NA), "—")
   expect_equal(env$label_euro(numeric(0)), character(0))   # length 0 conservé
   d <- env$label_euro(1234.5)
-  expect_match(d, "234,50")     # décimale « , » + groupe de 3
+  expect_match(d, "234,50")     # décimale « , » + groupe de 3
   expect_match(d, "€")          # suffixe euro
-  lv <- env$label_euro(c(1, NA))  # vecteur : formaté + « — »
+  lv <- env$label_euro(c(1, NA))  # vecteur : formaté + « — »
   expect_match(lv[1], "1,00")
   expect_equal(lv[2], "—")
 })
 
-test_that("v2 label_pourcent : décimale « , » NA-safe (A6)", {
+test_that("v2 label_pourcent : décimale « , » NA-safe (A6)", {
   env <- tbb_v2_charger()
   expect_equal(env$label_pourcent(NA), "—")
   expect_match(env$label_pourcent(0.25), "25,0")
 })
 
-test_that("v2 div_protegee : division protégée (A10)", {
+test_that("v2 div_protegee : division protégée (A10)", {
   env <- tbb_v2_charger()
   expect_equal(env$div_protegee(10, 2), 5)
   expect_true(is.na(env$div_protegee(10, 0)))    # dénominateur nul -> NA
   expect_true(is.na(env$div_protegee(10, NA)))   # dénominateur absent -> NA
 })
 
-test_that("v2 label_euro_gras : <strong> si non nul", {
+test_that("v2 label_euro_gras : <strong> si non nul", {
   env <- tbb_v2_charger()
   g <- env$label_euro_gras(50)
   expect_true(grepl("<strong>", g, fixed = TRUE))
@@ -581,7 +581,7 @@ test_that("v2 label_euro_gras : <strong> si non nul", {
   expect_false(grepl("<strong>", g0, fixed = TRUE))
 })
 
-test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
+test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     annee = c(2025, 2025, 2026),
@@ -614,7 +614,7 @@ out_html <- function(output, nom) {
   output[[nom]]$html
 }
 
-test_that("v2 fg_lisible : noir/blanc selon la luminance, exceptions en blanc", {
+test_that("v2 fg_lisible : noir/blanc selon la luminance, exceptions en blanc", {
   env <- tbb_v2_charger()
   # Exceptions (décision utilisateur du 26/12/2026) : les couleurs saturées
   # du cycle de la dépense — vert (payé) et rouge foncé (bloqué) — et le
@@ -637,7 +637,7 @@ test_that("v2 fg_lisible : noir/blanc selon la luminance, exceptions en blanc", 
                 c("#000000", "#ffffff"))
 })
 
-test_that("v2 couleur_conso : feu tricolore (seuils 50 / 85 / 100 %)", {
+test_that("v2 couleur_conso : feu tricolore (seuils 50 / 85 / 100 %)", {
   env <- tbb_v2_charger()
   expect_equal(env$couleur_conso(NULL), "#BBBBBB")     # pas de budget : gris
   expect_equal(env$couleur_conso(0), "#228833")        # < 50 % : vert
@@ -649,7 +649,7 @@ test_that("v2 couleur_conso : feu tricolore (seuils 50 / 85 / 100 %)", {
   expect_equal(env$couleur_conso(1.5), "#AA3377")
 })
 
-test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées", {
+test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées", {
   env <- tbb_v2_charger()
   f <- env$nav_dispo_calc
   # Rien chargé : aucun onglet additionnel (Synthèse et Aide non concernés —
@@ -708,7 +708,7 @@ test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées"
   expect_false(f(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE)[["detail"]])
 })
 
-test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
+test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
   env <- tbb_v2_charger()
   expect_equal(env$valeur_box_conso(NULL, NULL), "—")
   v <- env$valeur_box_conso(1234.5, NULL)   # pas de budget : montant seul
@@ -719,7 +719,7 @@ test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proport
   expect_match(v2, "25,0%")
 })
 
-test_that("v2 serveur : état initial sans fichier — sections masquées", {
+test_that("v2 serveur : état initial sans fichier — sections masquées", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     # Aucun fichier chargé : statut en attente. La note « mode partiel »
@@ -740,7 +740,7 @@ test_that("v2 serveur : état initial sans fichier — sections masquées", {
   })
 })
 
-test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identité projet", {
+test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identité projet", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -768,7 +768,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identit
   prop <- env$proportion_consomme(dep, rep)
 
   shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : course « init » des observeEvent
+    session$flushReact()   # échauffement : course « init » des observeEvent
     session$setInputs(
       metas_ajouter = fil_df,
       simplification_ae = TRUE,     # défaut de l'UI v2
@@ -816,7 +816,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identit
 
 # --- E1.6b : panneau métadonnées (lister_metas, tableau_repartition) ------
 
-test_that("v2 tableau_repartition : une colonne par année, Total (non transposé)", {
+test_that("v2 tableau_repartition : une colonne par année, Total (non transposé)", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(
     annee = c(2025, 2025, 2026),
@@ -844,7 +844,7 @@ test_that("v2 tableau_repartition : une colonne par année, Total (non transpos�
   expect_null(env$tableau_repartition(NULL))
 })
 
-test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés", {
+test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés", {
   env <- tbb_v2_charger()
   metas <- tibble::tibble(
     nom = "Projet X",
@@ -885,7 +885,7 @@ test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés
   expect_null(env$lister_metas(NULL, 100))
 })
 
-test_that("v2 champ_meta : valeur trimée si non vide, NULL sinon", {
+test_that("v2 champ_meta : valeur trimée si non vide, NULL sinon", {
   env <- tbb_v2_charger()
   metas <- tibble::tibble(
     nom = "Projet X",
@@ -924,7 +924,7 @@ map_synthese <- function() {
   )
 }
 
-test_that("v2 nettoyer_map : ligne de totaux retirée, optionnelles peuplées, type/id", {
+test_that("v2 nettoyer_map : ligne de totaux retirée, optionnelles peuplées, type/id", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_synthese())
 
@@ -945,7 +945,7 @@ test_that("v2 nettoyer_map : ligne de totaux retirée, optionnelles peuplées, t
   expect_null(env$nettoyer_map(tibble::tibble(a = 1)))   # requises manquantes
 })
 
-test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", {
+test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", {
   env <- tbb_v2_charger()
   d <- env$calcul_depenses_map(env$nettoyer_map(map_synthese()))
 
@@ -998,7 +998,7 @@ test_that("v2 calcul_depenses_map : regroupement, engage, colonnes du contrat", 
   expect_null(env$calcul_depenses_map(NULL))
 })
 
-test_that("v2 descriptions MAP : mission, commande, notes", {
+test_that("v2 descriptions MAP : mission, commande, notes", {
   env <- tbb_v2_charger()
   # mission : nom + prénom + date abrégée + pays + motif
   desc <- env$description_dplt("DAGENAIS", "CHRISTIAN", "Formation", "France",
@@ -1015,10 +1015,10 @@ test_that("v2 descriptions MAP : mission, commande, notes", {
 
   # notes : CFI + eOTP (uniques, séparés par des virgules)
   expect_equal(env$notes_map(c("CFI1", "CFI2"), c("E1")),
-               "CFI : CFI1,CFI2, eOTP : E1")
+               "CFI : CFI1,CFI2, eOTP : E1")
 })
 
-test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
+test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -1038,7 +1038,16 @@ test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
   # blocages de fond, brute) et sr (solde réservations, brute) —
   # conservées en mémoire mais jamais affichées. L'équivalence est
   # vérifiée sur les colonnes du contrat commun.
-  expect_true(isTRUE(all.equal(d1, d2[, names(d1)])))
+  # NB typographie : la v2 applique la typographie française (espaces
+  # insécables avant : ; ! ? — conversion du 26/12/2026) tandis que la v1
+  # est GELÉE avec des espaces ordinaires ; on normalise les U+00A0 en
+  # espaces ordinaires avant comparaison — le test vérifie la LOGIQUE,
+  # pas la typographie (cf. « notes » : « CFI : … » vs « CFI\u00A0: … »).
+  normaliser_typo <- function(x)
+    if (is.character(x)) gsub("\u00A0", " ", x) else x
+  d1n <- as.data.frame(lapply(d1, normaliser_typo))
+  d2n <- as.data.frame(lapply(d2[, names(d1)], normaliser_typo))
+  expect_true(isTRUE(all.equal(d1n, d2n)))
   expect_setequal(setdiff(names(d2), names(d1)), c("ae", "cp", "bf", "sr"))
 })
 
@@ -1047,7 +1056,7 @@ test_that("v2 MAP : équivalence avec la v1 sur données réelles (196R02)", {
 # excluant seulement les fichiers invalides) est testable HORS session
 # (stratégie E1 : fonctions pures + observateurs Shiny minces).
 
-test_that("v2 chips : chip_ajouter — ids stables f1/f2/…, dédoublonnage nom+size", {
+test_that("v2 chips : chip_ajouter — ids stables f1/f2/…, dédoublonnage nom+size", {
   env <- tbb_v2_charger()
   type_x <- "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   fil <- data.frame(
@@ -1092,7 +1101,7 @@ test_that("v2 chips : chip_ajouter — ids stables f1/f2/…, dédoublonnage nom
   expect_equal(r5$compteur, 4L)
 })
 
-test_that("v2 chips : chip_retirer — suppression par id (no-op si id inconnu)", {
+test_that("v2 chips : chip_retirer — suppression par id (no-op si id inconnu)", {
   env <- tbb_v2_charger()
   fich <- list(
     f1 = list(id = "f1", name = "a.xlsx"),
@@ -1109,7 +1118,7 @@ test_that("v2 chips : chip_retirer — suppression par id (no-op si id inconnu)"
   expect_length(r_empty, 0)
 })
 
-test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-même", {
+test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-même", {
   env <- tbb_v2_charger()
   t1 <- tibble::tibble(x = 1, y = "a")
   t2 <- tibble::tibble(x = 2, y = "b")
@@ -1126,7 +1135,7 @@ test_that("v2 chips : fusionner_map — un fichier invalide ne s'exclut que lui-
   expect_null(env$fusionner_map(list()))
 })
 
-test_that("v2 chips : fusionner_map — types d'Exercice mixtes (character + numeric)", {
+test_that("v2 chips : fusionner_map — types d'Exercice mixtes (character + numeric)", {
   env <- tbb_v2_charger()
   # Régression : bind_rows() échoue sur character + double (« Can't combine »
   # — bug constaté en fusion PRINCESSE [Exercice character] + dotations
@@ -1148,7 +1157,7 @@ test_that("v2 chips : fusionner_map — types d'Exercice mixtes (character + num
   expect_equal(r3$x, c(1, 2))
 })
 
-test_that("v2 MAP : fusion multi-fichiers RÉELS — PRINCESSE (character) + dotations (numeric)", {
+test_that("v2 MAP : fusion multi-fichiers RÉELS — PRINCESSE (character) + dotations (numeric)", {
   env <- tbb_v2_charger()
   f_p <- file.path(d_exemples(),
                    "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
@@ -1176,7 +1185,7 @@ test_that("v2 MAP : fusion multi-fichiers RÉELS — PRINCESSE (character) + dot
 # les puces affichent le statut + la raison ; les pipelines consomment
 # `donnees`. Tests sur jeux locaux + fixtures temporaires.
 
-test_that("v2 valider_map : valide / colonnes manquantes / illisible", {
+test_that("v2 valider_map : valide / colonnes manquantes / illisible", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
@@ -1205,7 +1214,7 @@ test_that("v2 valider_map : valide / colonnes manquantes / illisible", {
   expect_null(v3$donnees)
 })
 
-test_that("v2 valider_sifac : valide / colonnes manquantes", {
+test_that("v2 valider_sifac : valide / colonnes manquantes", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "dotation_ceped",
                  "depenses_sifac_H02R196_v2026-12-07.xlsx")
@@ -1225,7 +1234,7 @@ test_that("v2 valider_sifac : valide / colonnes manquantes", {
   expect_null(v2$donnees)
 })
 
-test_that("v2 valider_metas : valide / feuilles invalides", {
+test_that("v2 valider_metas : valide / feuilles invalides", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
@@ -1245,7 +1254,7 @@ test_that("v2 valider_metas : valide / feuilles invalides", {
   expect_null(v2$donnees)
 })
 
-test_that("v2 valider_ventilation : structure des feuilles (contrat AGENTS.md)", {
+test_that("v2 valider_ventilation : structure des feuilles (contrat AGENTS.md)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
@@ -1314,7 +1323,7 @@ test_that("v2 valider_ventilation : structure des feuilles (contrat AGENTS.md)",
   expect_match(v_vent_inc$raison, "id_depense", fixed = TRUE)
 })
 
-test_that("v2 serveur : chip ventilation — statut ✔ avec comptages / ✖ si invalide", {
+test_that("v2 serveur : chip ventilation — statut ✔ avec comptages / ✖ si invalide", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
@@ -1327,7 +1336,7 @@ test_that("v2 serveur : chip ventilation — statut ✔ avec comptages / ✖ si 
   )
 
   shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : consume la course « init »
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(ventilation_ajouter = fil)
 
     # Fichier valide → statut ✔ avec comptages (recalculés depuis les
@@ -1363,7 +1372,7 @@ test_that("v2 serveur : chip ventilation — statut ✔ avec comptages / ✖ si 
 
 # --- Onboarding (O2) : carte « Premiers pas » + modale ---------------
 
-test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros", {
+test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros", {
   env <- tbb_v2_charger()
   to_html <- function(statuts)
     paste(as.character(env$premiers_pas_carte(statuts)), collapse = " ")
@@ -1387,7 +1396,7 @@ test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros",
                fixed = TRUE)
   # référence à l'onglet « Aide » : lien cliquable (navigation par clic sur
   # l'onglet role="tab" — les ids bslib étant aléatoires, la clé est le titre)
-  expect_match(h0, "Consulter l'onglet « Aide »", fixed = TRUE)
+  expect_match(h0, "Consulter l'onglet « Aide »", fixed = TRUE)
   expect_match(h0, "lien-onglet-aide", fixed = TRUE)
   # le lien porte un gestionnaire JS de navigation (preventDefault). La
   # chaîne JS elle-même n'est pas testée littéralement : htmltools échappe
@@ -1395,7 +1404,7 @@ test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros",
   # l'onglet « Aide » est vérifiée au navigateur.
   expect_match(h0, "preventDefault", fixed = TRUE)
   # l'ancienne mention du bouton « ? » (aide contextuelle) a été retirée
-  expect_false(grepl("Le bouton « ? »", h0, fixed = TRUE))
+  expect_false(grepl("Le bouton « ? »", h0, fixed = TRUE))
   # item Métadonnées : la mention « mode partiel » a été retirée de la
   # tuile (le mode partiel est expliqué par l'encadré dédié de la
   # Synthèse, quand des dépenses MAP/SIFAC sont chargées sans métadonnées).
@@ -1409,7 +1418,7 @@ test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros",
   expect_match(h1, "etape-attente")
 })
 
-test_that("v2 sidebar : chip-texte — mono/multi-fichiers uniquement", {
+test_that("v2 sidebar : chip-texte — mono/multi-fichiers uniquement", {
   env <- tbb_v2_charger()
   h <- paste(as.character(env$sidebar_tbb), collapse = " ")
   # Micro-texte de chaque puce d'import : uniquement le nombre de fichiers
@@ -1420,13 +1429,18 @@ test_that("v2 sidebar : chip-texte — mono/multi-fichiers uniquement", {
                                               fixed = TRUE))), 2)
   expect_equal(lengths(regmatches(h, gregexpr("Un ou plusieurs fichiers.", h,
                                               fixed = TRUE))), 2)
-  # L'infobulle de la ventilation mentionne la génération dans l'app
-  # (page « Affectation des dépenses » du menu « Ventilation » — E4).
-  expect_match(h, "généré par l'application", fixed = TRUE)
+  # L'infobulle de la ventilation décrit le cycle de vie du fichier :
+  # défini dans l'application (menu « Ventilation » — E4), exporté puis
+  # réimporté d'une session à l'autre ; renvoi vers l'onglet Aide
+  # (chantier H : infobulles COURTES, le détail des formats vit dans la
+  # page Aide).
+  expect_match(h, "se définit dans l'application", fixed = TRUE)
+  expect_match(h, "réimporte d'une session à l'autre", fixed = TRUE)
   expect_match(h, "Affectation des dépenses", fixed = TRUE)
+  expect_match(h, "Détails : onglet Aide", fixed = TRUE)
 })
 
-test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, réouverte si vide", {
+test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, réouverte si vide", {
   env <- tbb_v2_charger()
   # lecture tolérante : un output rendu NULL (carte masquée) peut ne pas
   # exister comme clé dans le banc de test — on normalise en NULL.
@@ -1455,7 +1469,7 @@ test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, 
   }
 
   shiny::testServer(env$server, {
-    session$flushReact()   # échauffement (course « init » des observeEvent)
+    session$flushReact()   # échauffement (course « init » des observeEvent)
 
     f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
     f_map  <- file.path(d_exemples(),
@@ -1506,7 +1520,7 @@ test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, 
   })
 })
 
-test_that("v2 serveur : « Fermer » en session neuve reste masqué (non réouvert)", {
+test_that("v2 serveur : « Fermer » en session neuve reste masqué (non réouvert)", {
   # Régression : dans une session où AUCUN fichier n'a jamais été chargé,
   # un clic sur « Fermer » ne doit PAS être annulé par la logique de
   # réouverture (l'état est déjà « vide »). La réouverture ne se déclenche
@@ -1538,16 +1552,33 @@ test_that("v2 serveur : « Fermer » en session neuve reste masqué (non réouve
   })
 })
 
-test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
+test_that("v2 onboarding : aide_contextuelle_page — aide par onglet (chantier H)", {
   env <- tbb_v2_charger()
   to_html <- function(onglet)
     paste(as.character(env$aide_contextuelle_page(onglet)), collapse = " ")
 
-  # Synthèse : vraie aide (Premiers pas, mode partiel, confidentialité)
+  pages <- c("Synthèse", "Vue annuelle", "Dépenses",
+             "Rubriques (configuration)", "Affectation des dépenses",
+             "Consommation par rubrique", "Aide")
+
+  # Chaque page réelle a sa propre aide (titre « Page « X » »)
+  for (onglet in pages)
+    expect_match(to_html(onglet), paste0("Page « ", onglet, " »"),
+                 fixed = TRUE)
+
+  # Gabarit du chantier H : renvois vers les ancres de l'onglet Aide
+  # (helper JS tbb_aller_aide) sur toutes les pages SAUF « Aide » (déjà
+  # la référence — aucun renvoi utile).
+  for (onglet in setdiff(pages, "Aide"))
+    expect_match(to_html(onglet), "tbb_aller_aide", fixed = TRUE,
+                 label = paste("renvoi vers l'onglet Aide —", onglet))
+
+  # Synthèse : onboarding (Premiers pas, mode partiel, confidentialité)
   h_synthese <- to_html("Synthèse")
   expect_match(h_synthese, "Premiers pas", fixed = TRUE)
   expect_match(h_synthese, "Mode partiel", fixed = TRUE)
   expect_match(h_synthese, "Confidentialité", fixed = TRUE)
+  expect_match(h_synthese, "aide-demarrage", fixed = TRUE)
   # L'ancien libellé « Accueil » ne doit plus correspondre à une page réelle
   expect_match(to_html("Accueil"), "L'aide de la page affichée", fixed = TRUE)
 
@@ -1558,20 +1589,21 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   expect_match(to_html("Détails SIFAC"), "L'aide de la page affichée",
                fixed = TRUE)
 
-  # Onglet « Aide » : référence globale
+  # Onglet « Aide » : référence complète (chantier H)
   h_aide <- to_html("Aide")
-  expect_match(h_aide, "référence globale", fixed = TRUE)
+  expect_match(h_aide, "référence complète", fixed = TRUE)
 
-  # « Dépenses » (ex-« Détail des dépenses », renommé le 26/12/2026 — lien
-  # direct dans la navbar) : sémantique des composantes déplacée des
-  # « Explications » en tête de page (décision du 26/12/2026)
+  # « Dépenses » : aide CONCISE — la sémantique des composantes (définitions
+  # AE/CP) vit dans le glossaire de l'onglet Aide, plus dans le tiroir
+  # (chantier H — décision utilisateur du 26/12/2026).
   h_dep <- to_html("Dépenses")
-  expect_match(h_dep, "blocage de fonds", fixed = TRUE)
-  expect_match(h_dep, "réservation de crédits", fixed = TRUE)
-  expect_match(h_dep, "Imprimer", fixed = TRUE)
-  # Détail par clic (modale de détail — décision du 26/12/2026)
   expect_match(h_dep, "Détail par clic", fixed = TRUE)
   expect_match(h_dep, "modale", fixed = TRUE)
+  expect_match(h_dep, "Total coloré", fixed = TRUE)
+  expect_match(h_dep, "Imprimer", fixed = TRUE)
+  expect_match(h_dep, "aide-personnel", fixed = TRUE)
+  expect_false(grepl("AE consommés moins", h_dep, fixed = TRUE),
+               label = "sémantique AE/CP déplacée dans l'onglet Aide")
   # L'ancien titre d'onglet ne doit plus correspondre à une page réelle
   expect_match(to_html("Détail des dépenses"), "L'aide de la page affichée",
                fixed = TRUE)
@@ -1588,9 +1620,108 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   expect_match(h_neutre, "L'aide de la page affichée", fixed = TRUE)
 })
 
+# --- Chantier H : restructuration de l'aide ------------------------------
+
+test_that("v2 chantier H : page Aide — sections ancrées + contenu pédagogique", {
+  env <- tbb_v2_charger()
+  h <- paste(as.character(env$page_aide()), collapse = " ")
+
+  # 8 sections principales + sous-ancres (cartes fichiers, guide des
+  # pages, tuile composantes)
+  ancres <- c(
+    "aide-demarrage", "aide-exercices", "aide-personnel",
+    "aide-composantes", "aide-fichiers", "aide-pages", "aide-glossaire",
+    "aide-options",
+    "aide-fichier-metadonnees", "aide-fichier-map", "aide-fichier-sifac",
+    "aide-fichier-ventilation",
+    "aide-page-synthese", "aide-page-vue-annuelle", "aide-page-depenses",
+    "aide-page-rubriques", "aide-page-affectation", "aide-page-conso-rubrique"
+  )
+  for (ancre in ancres)
+    expect_match(h, paste0('id="', ancre, '"'), fixed = TRUE,
+                 label = paste("ancre", ancre))
+
+  # Sommaire présent
+  expect_match(h, "aide-sommaire", fixed = TRUE)
+  expect_match(h, "Sommaire", fixed = TRUE)
+
+  # Tuile « Les composantes de la dépense » : concepts sources COMPATIBLES
+  # → découpage MUTUELLEMENT EXCLUSIF → consommé → disponible ; sigles
+  # AE/CP explicités ; règles de la comptabilité publique ; schéma inline
+  expect_match(h, "Les composantes de la dépense", fixed = TRUE)
+  expect_match(h, "autorisations d'engagement", fixed = TRUE)
+  expect_match(h, "crédits de paiements", fixed = TRUE)
+  expect_match(h, "mutuellement exclusives", fixed = TRUE)
+  expect_match(h, "Total consommé", fixed = TRUE)
+  expect_match(h, "comptabilité publique", fixed = TRUE)
+  expect_match(h, "<svg", fixed = TRUE)
+
+  # Limites actuelles de l'import SIFAC (point demandé le 26/12/2026 :
+  # réservation et blocage non identifiés, tout assumé « Fonctionnement »)
+  expect_match(h, "Limites actuelles de l'import SIFAC", fixed = TRUE)
+  expect_match(h, "réservations", fixed = TRUE)
+  expect_match(h, "blocages de fonds", fixed = TRUE)
+  expect_match(h, "Fonctionnement", fixed = TRUE)
+
+  # Dépenses de personnel (ressources humaines) : recommandation + PPE
+  expect_match(h, "Dépenses de personnel (ressources humaines)",
+               fixed = TRUE)
+  expect_match(h, "PPE", fixed = TRUE)
+  expect_match(h, "provision pour pertes d'emploi", fixed = TRUE)
+  expect_match(h, "manuellement dans la feuille", fixed = TRUE)
+
+  # Tip autres_depenses : réservation du disponible + pas de réconciliation
+  expect_match(h, "Astuce — dépenses prévues non encore engagées",
+               fixed = TRUE)
+  expect_match(h, "réconcilie pas les lignes", fixed = TRUE)
+  expect_match(h, "double", fixed = TRUE)
+
+  # Glossaire complet (déplacé du tiroir) : groupes + sigles
+  expect_match(h, "Composantes de la dépense", fixed = TRUE)
+  expect_match(h, "Sources et fichiers", fixed = TRUE)
+  expect_match(h, "Sigles et colonnes", fixed = TRUE)
+})
+
+test_that("v2 chantier H : tiroir — glossaire minimal, pas de glossaire complet", {
+  env <- tbb_v2_charger()
+  h <- paste(as.character(env$tiroir_aide), collapse = " ")
+
+  # Glossaire minimal (5 entrées — composantes) + renvoi vers le complet
+  expect_match(h, "Glossaire (essentiel)", fixed = TRUE)
+  expect_match(h, "tbb_aller_aide", fixed = TRUE)
+  expect_match(h, "aide-glossaire", fixed = TRUE)
+  # Les groupes du glossaire COMPLET ne sont plus dans le tiroir
+  expect_false(grepl("Sigles et colonnes", h, fixed = TRUE),
+               label = "glossaire complet déplacé dans l'onglet Aide")
+  expect_false(grepl("Sources et fichiers", h, fixed = TRUE),
+               label = "glossaire complet déplacé dans l'onglet Aide")
+})
+
+test_that("v2 chantier H : helper JS tbb_aller_aide + liens sidebar/premiers pas", {
+  env <- tbb_v2_charger()
+
+  # Helper JS dans le <head> (bascule d'onglet par TITRE + défilement ancre)
+  rt <- htmltools::renderTags(env$ui)
+  head <- paste(as.character(rt$head), collapse = " ")
+  expect_match(head, "tbb_aller_aide", fixed = TRUE)
+  expect_match(head, "shown.bs.tab", fixed = TRUE)
+
+  # Lien « Premiers pas » : désormais via le helper, ciblant #aide-demarrage
+  carte <- paste(as.character(env$premiers_pas_carte(
+    c(metas = TRUE, map = FALSE, sifac = FALSE, ventilation = FALSE)
+  )), collapse = " ")
+  expect_match(carte, "Consulter l'onglet « Aide »", fixed = TRUE)
+  expect_match(carte, "tbb_aller_aide", fixed = TRUE)
+  expect_match(carte, "aide-demarrage", fixed = TRUE)
+
+  # Sidebar : infobulles COURTES renvoyant vers l'onglet Aide (chantier H)
+  h_sb <- paste(as.character(env$sidebar_tbb), collapse = " ")
+  expect_match(h_sb, "Détails : onglet Aide", fixed = TRUE)
+})
+
 # --- Modèle embarqué (onboarding O3) : synchronisation ----------------
 
-test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
+test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
   # La v2 embarque une COPIE du modèle de la racine
   # (v2/www/modele/metadonnees_modele.{xlsx,ods}, décision O3). AGENTS.md
   # impose de la recopier à chaque modification du modèle racine ; ce test
@@ -1600,12 +1731,12 @@ test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
   for (f in c("metadonnees_modele.xlsx", "metadonnees_modele.ods")) {
     src <- file.path(racine, f)
     dst <- file.path(racine, "v2", "www", "modele", f)
-    skip_if_not(file.exists(src), paste("modèle racine absent :", f))
-    skip_if_not(file.exists(dst), paste("copie v2 absente :", f))
+    skip_if_not(file.exists(src), paste("modèle racine absent :", f))
+    skip_if_not(file.exists(dst), paste("copie v2 absente :", f))
     expect_identical(
       unname(tools::md5sum(dst)),
       unname(tools::md5sum(src)),
-      info = paste0(f, " : la copie v2/www/modele/ diverge de la racine — ",
+      info = paste0(f, " : la copie v2/www/modele/ diverge de la racine — ",
                     "la recopier (cp metadonnees_modele.* v2/www/modele/)")
     )
   }
@@ -1619,7 +1750,7 @@ test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
 # validée manuellement). Les observateurs ne font qu'appeler les fonctions
 # pures testées ci-dessus.
 
-test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut ✔, retrait", {
+test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut ✔, retrait", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -1643,7 +1774,7 @@ test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut 
   ))
 
   suppressWarnings(shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : consume la course « init »
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(
       map_ajouter = fil,
       simplification_ae = TRUE,      # défaut de l'UI v2
@@ -1677,7 +1808,7 @@ test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut 
   }))
 })
 
-test_that("v2 serveur : MAP sans métadonnées — note « mode partiel » + sections visibles", {
+test_that("v2 serveur : MAP sans métadonnées — note « mode partiel » + sections visibles", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -1691,7 +1822,7 @@ test_that("v2 serveur : MAP sans métadonnées — note « mode partiel » + sec
   )
 
   suppressWarnings(shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : consume la course « init »
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(
       map_ajouter = fil,
       simplification_ae = TRUE,      # défaut de l'UI v2
@@ -1723,7 +1854,7 @@ test_that("v2 serveur : MAP sans métadonnées — note « mode partiel » + sec
   }))
 })
 
-test_that("v2 chips MAP : un fichier invalide n'exclut que lui-même (C4 assoupli)", {
+test_that("v2 chips MAP : un fichier invalide n'exclut que lui-même (C4 assoupli)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -1747,7 +1878,7 @@ test_that("v2 chips MAP : un fichier invalide n'exclut que lui-même (C4 assoupl
   ))
 
   suppressWarnings(shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : consume la course « init »
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(map_ajouter = fil_multi, simplification_ae = TRUE,
                       exclure_dep_nulles = FALSE)
 
@@ -1764,7 +1895,7 @@ test_that("v2 chips MAP : un fichier invalide n'exclut que lui-même (C4 assoupl
   }))
 })
 
-test_that("v2 chips MAP : dédoublonnage par nom+size (ajout en double ignoré)", {
+test_that("v2 chips MAP : dédoublonnage par nom+size (ajout en double ignoré)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -1786,7 +1917,7 @@ test_that("v2 chips MAP : dédoublonnage par nom+size (ajout en double ignoré)"
   ))
 
   suppressWarnings(shiny::testServer(env$server, {
-    session$flushReact()   # échauffement : consume la course « init »
+    session$flushReact()   # échauffement : consume la course « init »
     session$setInputs(map_ajouter = fil, simplification_ae = TRUE,
                       exclure_dep_nulles = FALSE)
     session$setInputs(map_ajouter = fil2, simplification_ae = TRUE,

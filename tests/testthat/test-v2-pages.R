@@ -30,7 +30,7 @@ rep_syn <- function() {
   )
 }
 
-test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
+test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
   env <- tbb_v2_charger()
   conso <- env$consommation_annuelle(dep_syn())
   expect_null(env$consommation_annuelle(NULL))
@@ -41,7 +41,7 @@ test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
   )
 })
 
-test_that("v2 tableau_consommation_annuelle : une colonne par année, Total (non transposé)", {
+test_that("v2 tableau_consommation_annuelle : une colonne par année, Total (non transposé)", {
   env <- tbb_v2_charger()
   conso <- env$consommation_annuelle(dep_syn())
 
@@ -66,7 +66,7 @@ test_that("v2 tableau_consommation_annuelle : une colonne par année, Total (non
   expect_null(env$tableau_consommation_annuelle(NULL))
 })
 
-test_that("v2 tableau_conso_budget : agrégé par nature + ligne Total", {
+test_that("v2 tableau_conso_budget : agrégé par nature + ligne Total", {
   env <- tbb_v2_charger()
   tbl <- env$tableau_conso_budget(dep_syn(), rep_syn())
   expect_equal(
@@ -92,7 +92,7 @@ test_that("v2 tableau_conso_budget : agrégé par nature + ligne Total", {
   expect_equal(tbl$Disponible[3], 600)
 })
 
-test_that("v2 tableau_conso_budget : modes partiels (sans rep / sans dépenses)", {
+test_that("v2 tableau_conso_budget : modes partiels (sans rep / sans dépenses)", {
   env <- tbb_v2_charger()
   # Sans prévisionnel : colonnes Prévisionnel / Part / Disponible omises
   tbl <- env$tableau_conso_budget(dep_syn(), NULL)
@@ -112,7 +112,7 @@ test_that("v2 tableau_conso_budget : modes partiels (sans rep / sans dépenses)"
   expect_null(env$tableau_conso_budget(NULL, NULL))
 })
 
-test_that("v2 tableau_conso_budget : nature sans prévisionnel (A10)", {
+test_that("v2 tableau_conso_budget : nature sans prévisionnel (A10)", {
   env <- tbb_v2_charger()
   # Feuille repartition ne couvrant que Fonctionnement : Missions est
   # consommée sans prévisionnel → Prévisionnel = 0 (sémantique D9),
@@ -125,7 +125,7 @@ test_that("v2 tableau_conso_budget : nature sans prévisionnel (A10)", {
   expect_equal(tbl$Disponible[idx], -500)
 })
 
-test_that("v2 creer_style_part_consommee : rouge > 100 % + barre bornée 0–100 %", {
+test_that("v2 creer_style_part_consommee : rouge > 100 % + barre bornée 0–100 %", {
   env <- tbb_v2_charger()
   style <- env$creer_style_part_consommee()
   rouge <- unname(env$couleurs_depenses$bloque)
@@ -151,7 +151,7 @@ test_that("v2 creer_style_part_consommee : rouge > 100 % + barre bornée 0–100
   expect_null(style(0, 1))
 })
 
-test_that("v2 plot_conso_annuelle : ggplot statique (D5), sans TOTAL", {
+test_that("v2 plot_conso_annuelle : ggplot statique (D5), sans TOTAL", {
   env <- tbb_v2_charger()
   conso <- env$consommation_annuelle(dep_syn())
   p <- env$plot_conso_annuelle(conso, rep_syn())
@@ -167,7 +167,7 @@ test_that("v2 plot_conso_annuelle : ggplot statique (D5), sans TOTAL", {
   expect_false("prévisionnel" %in% p2$data$groupe)
 })
 
-test_that("v2 plot_conso_annuelle : prévisionnel seul sans dépense", {
+test_that("v2 plot_conso_annuelle : prévisionnel seul sans dépense", {
   env <- tbb_v2_charger()
   # Aucune dépense mais métadonnées (feuille repartition) : le graphe
   # affiche SEULEMENT le prévisionnel (décision du 26/12/2026).
@@ -179,7 +179,7 @@ test_that("v2 plot_conso_annuelle : prévisionnel seul sans dépense", {
   expect_null(env$plot_conso_annuelle(NULL, NULL))
 })
 
-test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure (26/12/2026)", {
+test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure (26/12/2026)", {
   env <- tbb_v2_charger()
   p <- env$plot_conso_annuelle(env$consommation_annuelle(dep_syn()),
                                rep_syn())
@@ -202,7 +202,7 @@ test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure
   expect_identical(p$theme$strip.text.y.left$angle, 0)
 })
 
-test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
+test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
   env <- tbb_v2_charger()
   # Helper PUR : seuil >= 10 facettes → base_size réduit (9 au lieu de
   # 10 — retours utilisateur du 26/12/2026). Défaut initial ramené de 12
@@ -224,7 +224,7 @@ test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
   expect_equal(ggplot2::ggplot_build(p9)$plot$theme$text$size, 10)
 })
 
-test_that("v2 tbl_depenses : sans ventilation ni avec", {
+test_that("v2 tbl_depenses : sans ventilation ni avec", {
   env <- tbb_v2_charger()
   dep <- dep_syn()
 
@@ -260,7 +260,7 @@ test_that("v2 tbl_depenses : sans ventilation ni avec", {
   expect_equal(tbl2$`Notes`[3], "note dep 3")
 })
 
-test_that("v2 tbl_depenses : colonnes auxiliaires ae/cp/bf/sr exclues (mémoire seule)", {
+test_that("v2 tbl_depenses : colonnes auxiliaires ae/cp/bf/sr exclues (mémoire seule)", {
   env <- tbb_v2_charger()
   dep <- dep_syn()
   # Colonnes auxiliaires de depenses() (ae/cp/bf/sr des MAP — sommes
@@ -315,7 +315,7 @@ test_that("v2 slug_projet + nom_export_tableau", {
   )
 })
 
-test_that("v2 ecrire_export_tableau : csv2 / xlsx / ods, facteurs en texte", {
+test_that("v2 ecrire_export_tableau : csv2 / xlsx / ods, facteurs en texte", {
   env <- tbb_v2_charger()
   dir <- tempfile("export_test"); dir.create(dir)
   tbl <- tibble::tibble(
@@ -327,7 +327,7 @@ test_that("v2 ecrire_export_tableau : csv2 / xlsx / ods, facteurs en texte", {
   f_csv <- file.path(dir, "t.csv")
   env$ecrire_export_tableau(tbl, f_csv, "csv")
   lu <- read.csv2(f_csv, stringsAsFactors = FALSE)
-  expect_equal(lu$a[1], 1.5)          # décimale « , » relue correctement
+  expect_equal(lu$a[1], 1.5)          # décimale « , » relue correctement
   expect_equal(lu$b, c("x", "y"))     # facteur exporté en texte
   expect_true(is.na(lu$c[1]))
 
@@ -346,7 +346,7 @@ test_that("v2 ecrire_export_tableau : csv2 / xlsx / ods, facteurs en texte", {
   expect_error(env$ecrire_export_tableau(tbl, file.path(dir, "t.pdf"), "pdf"))
 })
 
-test_that("v2 enregistrer_exports_tableau : chaque handler écrit SON format", {
+test_that("v2 enregistrer_exports_tableau : chaque handler écrit SON format", {
   # Régression (bug de prod du 26/12/2026 — les TROIS boutons produisaient
   # un fichier ODS) : `fmt` est une promesse évaluée paresseusement — sans
   # force(fmt) dans creer_handler, filename/content lisaient la DERNIÈRE
@@ -381,7 +381,7 @@ test_that("v2 enregistrer_exports_tableau : chaque handler écrit SON format", {
   }
 })
 
-test_that("v2 reactable_std + boutons_export_std : widgets et boutons", {
+test_that("v2 reactable_std + boutons_export_std : widgets et boutons", {
   env <- tbb_v2_charger()
   rt <- env$reactable_std(tibble::tibble(a = 1:3), colonnes_euro = "a")
   expect_true(inherits(rt, "htmlwidget"))
@@ -417,7 +417,7 @@ test_that("v2 reactable_std + boutons_export_std : widgets et boutons", {
   expect_false(grepl("window.print", html2, fixed = TRUE))
 })
 
-test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
+test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
   # Régression (exports) : `fixed` (stringr) était appelé SANS espace de
   # noms dans slug_projet. Dans la session de test, stringr est attaché
   # (chunks v1 du harnais → tidyverse) ; dans l'app, stringr n'est PAS
@@ -465,7 +465,7 @@ test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
 # simplification). Les rendus (tags colorés, info-bulles) sont vérifiés au
 # navigateur ; ici la logique pure + le renderer de cellule.
 
-test_that("v2 est_virtuellement_nul : tolérance demi-centime, NA ≠ nul", {
+test_that("v2 est_virtuellement_nul : tolérance demi-centime, NA ≠ nul", {
   env <- tbb_v2_charger()
   expect_equal(env$tolerance_euros, 0.005)
   expect_true(env$est_virtuellement_nul(0.004))
@@ -474,7 +474,7 @@ test_that("v2 est_virtuellement_nul : tolérance demi-centime, NA ≠ nul", {
   expect_false(env$est_virtuellement_nul(NA_real_))
 })
 
-test_that("v2 statut_depense : les règles métier (+ pas de statut)", {
+test_that("v2 statut_depense : les règles métier (+ pas de statut)", {
   env <- tbb_v2_charger()
   sd <- env$statut_depense
   cd <- env$couleurs_depenses
@@ -526,7 +526,7 @@ test_that("v2 statut_depense : les règles métier (+ pas de statut)", {
   expect_true(is.na(s$couleur))
 })
 
-test_that("v2 statut_depense : tolérance d'un demi-centime", {
+test_that("v2 statut_depense : tolérance d'un demi-centime", {
   env <- tbb_v2_charger()
   sd <- env$statut_depense
   # Résidu de 0,4 centime entre total et payé → toujours « Totalement payée »
@@ -541,7 +541,7 @@ test_that("v2 statut_depense : tolérance d'un demi-centime", {
   expect_equal(sd(0, 100, 0.004, 0)$label, "Engagée, non payée")
 })
 
-test_that("v2 statut_depense : vectorisée (une ligne par dépense)", {
+test_that("v2 statut_depense : vectorisée (une ligne par dépense)", {
   env <- tbb_v2_charger()
   s <- env$statut_depense(c(0, 30, 0, 0),    # réserve
                           c(0, 0, 100, -5),  # engagé
@@ -554,7 +554,7 @@ test_that("v2 statut_depense : vectorisée (une ligne par dépense)", {
                  "Solde négatif"))
 })
 
-test_that("v2 creer_cellule_statut : tag coloré + info-bulle, ou valeur brute", {
+test_that("v2 creer_cellule_statut : tag coloré + info-bulle, ou valeur brute", {
   env <- tbb_v2_charger()
   statuts <- list(
     label = c("Totalement payée", ""),
@@ -583,7 +583,7 @@ test_that("v2 creer_cellule_statut : tag coloré + info-bulle, ou valeur brute",
   expect_equal(cellule("99,90 €", 2), "99,90 €")
 })
 
-test_that("v2 creer_style_surbrillance : non-nuls détectés en numérique ET en chaînes label_euro", {
+test_that("v2 creer_style_surbrillance : non-nuls détectés en numérique ET en chaînes label_euro", {
   env <- tbb_v2_charger()
   style <- env$creer_style_surbrillance("#eeeeee")
 
@@ -604,7 +604,7 @@ test_that("v2 creer_style_surbrillance : non-nuls détectés en numérique ET en
                                           fontWeight = "bold"))
 })
 
-test_that("v2 style_rouge_negatif : rouge du thème sur les négatifs (chaînes label_euro et numériques)", {
+test_that("v2 style_rouge_negatif : rouge du thème sur les négatifs (chaînes label_euro et numériques)", {
   env <- tbb_v2_charger()
   style <- env$style_rouge_negatif()
   rouge <- list(color = unname(env$couleurs_depenses$bloque))
@@ -625,7 +625,7 @@ test_that("v2 style_rouge_negatif : rouge du thème sur les négatifs (chaînes 
   expect_null(style(NA_real_, 1))
 })
 
-test_that("v2 style_rouge_negatif(gris_si_nul = TRUE) : zéros grisés, négatifs toujours rouges", {
+test_that("v2 style_rouge_negatif(gris_si_nul = TRUE) : zéros grisés, négatifs toujours rouges", {
   env <- tbb_v2_charger()
   style <- env$style_rouge_negatif(gris_si_nul = TRUE)
   rouge <- list(color = unname(env$couleurs_depenses$bloque))
@@ -646,7 +646,7 @@ test_that("v2 style_rouge_negatif(gris_si_nul = TRUE) : zéros grisés, négatif
   expect_null(style(NA_real_, 1))
 })
 
-test_that("v2 reactable_std : paramètre styles (composition gras + rouge si négatif)", {
+test_that("v2 reactable_std : paramètre styles (composition gras + rouge si négatif)", {
   env <- tbb_v2_charger()
   tbl <- tibble::tibble(
     Exercice = c(2025L, 2026L),
@@ -703,7 +703,7 @@ test_that("v2 reactable_std : paramètre styles (composition gras + rouge si né
   expect_equal(st_e[[2]]$color, unname(env$couleurs_depenses$bloque))
 })
 
-test_that("v2 creer_cellule_lien_description : lien cliquable vers la modale", {
+test_that("v2 creer_cellule_lien_description : lien cliquable vers la modale", {
   env <- tbb_v2_charger()
   tbl <- tibble::tibble(
     Description = c("Mission Dakar", NA_character_),
@@ -741,7 +741,7 @@ test_that("v2 creer_cellule_lien_description : lien cliquable vers la modale", {
   expect_equal(c4("y", 1), "y")
 })
 
-test_that("v2 rubrique_depense : jointure id_depense -> rubrique", {
+test_that("v2 rubrique_depense : jointure id_depense -> rubrique", {
   env <- tbb_v2_charger()
   vent <- tibble::tibble(id_ventilation = c("V1", "V2"),
                          id_depense = c("map_1", "map_2"),
@@ -763,7 +763,7 @@ test_that("v2 rubrique_depense : jointure id_depense -> rubrique", {
   expect_null(env$rubrique_depense("map_1", vent, config2))
 })
 
-test_that("v2 modale_depense : sections par source + id inconnu", {
+test_that("v2 modale_depense : sections par source + id inconnu", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     nature = c("Fonctionnement", "Personnel"),
@@ -828,7 +828,7 @@ test_that("v2 modale_depense : sections par source + id inconnu", {
   expect_null(env$modale_depense(dep, "inconnu_999"))
 })
 
-test_that("v2 modale_depense : lignes brutes SIFAC (toutes colonnes) + MAP (hors colonnes internes)", {
+test_that("v2 modale_depense : lignes brutes SIFAC (toutes colonnes) + MAP (hors colonnes internes)", {
   env <- tbb_v2_charger()
 
   # SIFAC : la section « Lignes brutes SIFAC » présente TOUTES les colonnes
@@ -838,7 +838,7 @@ test_that("v2 modale_depense : lignes brutes SIFAC (toutes colonnes) + MAP (hors
     nature = "Fonctionnement", annee = 2025, id = "sifac_F1",
     description = "T1 / L1 / 601", reserve = 0, engage = 100, paye = 50,
     bloque = 0, ae = 150, cp = 50, bf = NA_real_, sr = NA_real_,
-    notes = "CFI : H02R196", montant = 150)
+    notes = "CFI : H02R196", montant = 150)
   sifac_brut <- tibble::tibble(
     `Numéro de flux` = c("F1", "F1"),
     `Nom du tiers` = c("T1", "T1"),
@@ -870,7 +870,7 @@ test_that("v2 modale_depense : lignes brutes SIFAC (toutes colonnes) + MAP (hors
   expect_false(grepl("e_matricule", html2, fixed = TRUE))   # interne exclue
 })
 
-test_that("v2 table_modale : garde logique (colonnes vides) + conteneur défilant", {
+test_that("v2 table_modale : garde logique (colonnes vides) + conteneur défilant", {
   env <- tbb_v2_charger()
   # Colonne logique NA (vide en Excel) : ne doit PAS planter (label_euro)
   # et doit être enveloppée dans .modale-defile (défilement horizontal).
@@ -881,10 +881,10 @@ test_that("v2 table_modale : garde logique (colonnes vides) + conteneur défilan
   expect_equal(h$attribs$class, "modale-defile")
   # La table interne est bien présente
   expect_equal(h$children[[1]]$name, "table")
-  expect_match(as.character(h), "—") # NA logique -> « — »
+  expect_match(as.character(h), "—") # NA logique -> « — »
 })
 
-test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses", {
+test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses", {
   env <- tbb_v2_charger()
   tbl <- tibble::tibble(
     `Total` = c(200, 100),
@@ -902,7 +902,7 @@ test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses",
 })
 # --- Filtres globaux + modale compacte (décision du 26/12/2026) -------------
 
-test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / filtrer_tbl_depenses", {
+test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / filtrer_tbl_depenses", {
   env <- tbb_v2_charger()
 
   # source_depense : préfixe -> source (rh_/dep_ regroupés « Métadonnées »)
@@ -973,7 +973,7 @@ test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / fi
   expect_equal(n_tous2, 6)
 })
 
-test_that("v2 modale_depense : note de ventilation (style Note, juste après) + deux lignes de tuiles si simplification", {
+test_that("v2 modale_depense : note de ventilation (style Note, juste après) + deux lignes de tuiles si simplification", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     nature = "Fonctionnement", annee = 2025, id = "map_x",
@@ -1010,7 +1010,7 @@ test_that("v2 modale_depense : note de ventilation (style Note, juste après) + 
   expect_match(html, "Avec simplification")
 })
 
-test_that("v2 modale_depense : colonnes clés des lignes brutes en premier (MAP / SIFAC)", {
+test_that("v2 modale_depense : colonnes clés des lignes brutes en premier (MAP / SIFAC)", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     nature = "Fonctionnement", annee = 2025, id = "map_x",
@@ -1052,7 +1052,7 @@ test_that("v2 modale_depense : colonnes clés des lignes brutes en premier (MAP 
                       "</th>"))
 })
 
-test_that("v2 modale_depense : répartition par compte — tag Total + fonds colorés + AE/CP (MAP)", {
+test_that("v2 modale_depense : répartition par compte — tag Total + fonds colorés + AE/CP (MAP)", {
   env <- tbb_v2_charger()
   dep <- tibble::tibble(
     nature = "Fonctionnement", annee = 2025, id = "map_x",
@@ -1076,7 +1076,7 @@ test_that("v2 modale_depense : répartition par compte — tag Total + fonds col
   expect_match(html, "CP consommés")
 })
 
-test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
+test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
   env <- tbb_v2_charger()
   df <- tibble::tibble(
     Court = c("ab", "cd"),
@@ -1099,7 +1099,7 @@ test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
   expect_match(h, "modale-defile")
 })
 
-test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fermer", {
+test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fermer", {
   env <- tbb_v2_charger()
   pied <- env$pied_modale_depense()
   html <- as.character(pied)

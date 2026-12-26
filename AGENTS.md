@@ -111,7 +111,7 @@ pas sur les sous-répertoires).
 
 ```
 tbb/
-├── index.html     ← page d'accueil : « Version stable » → v1/,
+├── index.html     ← page d'accueil : « TBB v1 » → v1/,
 │                    « Version de développement » → v2/
 ├── v1/            ← version stable (flexdashboard)   → …/tbb/v1/
 ├── v2/            ← version de développement (bslib) → …/tbb/v2/
@@ -122,9 +122,11 @@ tbb/
 
 ### Racine (partagé entre les deux versions)
 
-- `index.html` — page d'accueil statique (routeur vers `v1/` et `v2/`). Une fois
-  la v2 finalisée, les libellés passent de « Version stable » / « Version de
-  développement » à « Version historique » / « Version moderne ».
+- `index.html` — page d'accueil statique (routeur vers `v1/` et `v2/`). Le
+  libellé de la v1 est « TBB v1 » partout (page d'accueil, navbar de la v2,
+  pied de la page Aide — décision utilisateur du 26/12/2026) ; le libellé de
+  la v2 (« Version de développement ») passera à « Version moderne » une fois
+  la v2 finalisée.
 - `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées (lié
   depuis la page Aide via **GitHub raw** — les liens sont absolus, le déplacement
   des Rmd dans `v1/` ne les casse pas). Son jumeau **ODS**
@@ -814,24 +816,104 @@ consignées dans `PLAN.md`, chantier D).
   garde rubrique inconnue, filtres Source/CFI), orphelines, encadré +
   exports `vent_dl_*_aff`, croix des modales, confirmation
   d'écrasement, prévisionnel virgule/point, statut sidebar).
-  **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
-  est la référence utilisateur — modèle de métadonnées **embarqué**
-  (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
-  **générés depuis les constantes de colonnes** (`cols_map_requises`,
-  `cols_map_optionnelles_toutes`, `cols_sifac_requises`,
-  `cols_feuille_*` — source unique de vérité), options et mention
-  logiciel. Les cartes de fichiers (métadonnées, MAP, SIFAC,
-  **ventilation**) partagent l'icône `table` (cohérence visuelle) ; la carte « Quel(s)
-  exercice(s) prendre en compte ? » reprend le guidage de périmètre de la
-  v1 (toute la convention vs un seul exercice pour une dotation non
-  fongible). Le **pied de page a été supprimé** (mention logiciel/GitHub
-  reportée dans cet onglet). Le tiroir « ? » (**onboarding O4**) affiche
-  une **aide contextuelle par page** — l'onglet actif est suivi par un
-  petit script JS (`shown.bs.tab` + détection initiale → `input$onglet_actif`,
-  défaut serveur « Synthèse » ; les ids de panneaux bslib étant aléatoires,
-  la clé est le titre de l'onglet) — et un **glossaire global enrichi**
-  structuré par groupes (composantes de la dépense — définitions fidèles à
-  la page « Explications » de la v1 ; sources/fichiers ; options).
+  **Aide globale (onboarding O3, restructurée au chantier H du
+  26/12/2026)** : l'onglet « Aide » de la navbar est la **référence
+  pédagogique complète** (public : chercheurs porteurs de projet non
+  comptables — termes expliqués en place). Elle est organisée en
+  **sections ancrées** avec sommaire (ordre révisé le 26/12/2026 —
+  demande utilisateur) : `#aide-demarrage` (Premiers pas :
+  les 4 fichiers, puces/statuts, mode partiel — absorbe les explications
+  détaillées de la sidebar), `#aide-exercices` (Quel(s) exercice(s)
+  prendre en compte — guidage de périmètre repris de la v1 : toute la
+  convention vs un seul exercice pour une dotation non fongible),
+  `#aide-personnel` (**Dépenses de personnel (ressources humaines)** —
+  conseil utilisateur du 26/12/2026 : suivi MANUEL dans la feuille
+  `personnel` des métadonnées — prévu (`reserve`) vs payé (`paye`) ;
+  MAP n'inclut pas la PPE et n'identifie pas les salariés, SIFAC
+  n'identifie pas le personnel → ne pas utiliser les exports pour le
+  personnel), `#aide-composantes` (**Les composantes de la dépense** —
+  tuile dédiée créée le 26/12/2026 : passage des notions sources
+  COMPATIBLES (solde réservations, AE consommés = autorisations
+  d'engagement, CP consommés = crédits de paiements, blocage de
+  fonds — elles coexistent sur une même ligne) au découpage
+  MUTUELLEMENT EXCLUSIF des crédits consommés (Réservé / Engagé
+  (non payé) / Payé / Bloqué — chaque euro compté une fois), puis
+  Total consommé = somme des 4 et Disponible = budget prévisionnel
+  total − consommé ; **règles générales de la comptabilité publique**
+  — engagement (AE), paiement (CP), annuité, spécialité — ;
+  **Deux schémas SVG inline** `schema_composantes_svg()` et
+  `schema_consomme_dispo_svg()`, validés par l'utilisateur le
+  26/12/2026 (stylage des box des anciennes versions) — **SANS
+  flèches** (décision utilisateur du 26/12/2026 : il n'y a pas de flux
+  mais des équivalences), symboles `+` et `=` à la place :
+  grille (en fin de la sous-section « Des notions sources aux
+  composantes » — l'encadré info i-cercle qui s'y trouvait a été
+  **RETIRÉ**) : ligne 1 Solde réservations (1/4, haute sur 2 lignes) +
+  AE consommés (3/4) ; ligne 2 suite + case vide (le « reste » des AE)
+  + CP consommés + Blocage de fonds ; ligne 3 les 4 composantes
+  mutuellement exclusives (fonds pleins aux couleurs métier) reliées
+  par des `+` ; ligne 4 Total consommé (pleine largeur), précédé d'un
+  `=` ; identité AE = CP + Blocage + Engagé (non payé) en note de
+  pied. Schéma « Du consommé au disponible » (en fin de la
+  sous-section homonyme) : ligne 1 Total consommé + Disponible (teal
+  de la marque), ligne 2 Budget total prévisionnel (pétrole, pleine
+  largeur), `=` au centre. Tous deux construits en `paste` de lignes à
+  guillemets SIMPLES R (un marqueur brut `r"(...)"` se ferme à la
+  première séquence `)"` — cf. pièges connus) ; CSS `.aide-schema`),
+  `#aide-fichiers` (formats attendus — modèle
+  de métadonnées **embarqué** `www/modele/` en liens relatifs, cartes
+  MAP/SIFAC/ventilation **générées depuis les constantes de colonnes** —
+  `cols_map_requises`, `cols_map_optionnelles_toutes`,
+  `cols_sifac_requises`, `cols_feuille_*` — source unique de vérité ;
+  carte SIFAC avec **encart « Limites actuelles de l'import SIFAC »** :
+  réservations et blocages non identifiés, personnel non identifié, tout
+  assumé « Fonctionnement » — décisions S2–S7, à revoir avec SIFAC+
+  2027 ; carte métadonnées avec **tip « autres_depenses »** : réserver
+  des dépenses non encore engagées (retirées du disponible) à retirer
+  dès engagement effectif — le système ne réconcilie PAS les lignes
+  entre les sources) ; la carte ventilation détaille le **flux dans
+  l'application** (demande utilisateur du 26/12/2026) : le fichier se
+  définit DANS l'app (menu « Ventilation » — rubriques + affectation),
+  s'exporte (XLSX/ODS) puis se réimporte lors d'une session future —
+  clarification reprise dans la carte « Premiers pas », l'infobulle
+  sidebar et le guide), `#aide-pages` (**guide page par page** —
+  absorbe le détail pédagogique jadis dans le tiroir ; les 6 pages
+  dans **UNE tuile**, séparateurs `<hr>` entre chaque page — demande
+  utilisateur du 26/12/2026), `#aide-glossaire` (glossaire COMPLET —
+  tuile à **DEUX COLONNES** (demande utilisateur du 26/12/2026) : les
+  3 groupes coulent en colonnes de texte, chacun ATOMIQUE
+  (`break-inside: avoid`) ; composantes — définitions fidèles à la
+  page « Explications » de la v1 ; sources/fichiers ; sigles —
+  **AE/CP explicités** en tête d'entrée (« AE = autorisations
+  d'engagement, CP = crédits de paiements », demande utilisateur du
+  26/12/2026), CFI, eOTP, PPE), `#aide-options`. Les cartes de
+  fichiers partagent l'icône `table` (cohérence visuelle). Le
+  **pied de page a été supprimé** (mention logiciel/GitHub reportée
+  dans cet onglet).
+  **Le tiroir « ? » (onboarding O4, chantier H) affiche une aide
+  contextuelle CONCISE par page** — gabarit commun : intro 1–2 phrases +
+  3–4 puces + renvois « Pour en savoir plus » vers les ancres de
+  l'onglet Aide ; l'onglet actif est suivi par un petit script JS
+  (`shown.bs.tab` + détection initiale → `input$onglet_actif`, défaut
+  serveur « Synthèse » ; les ids de panneaux bslib étant aléatoires, la
+  clé est le titre de l'onglet). En pied du tiroir : **glossaire MINIMAL**
+  (Total / Réservé / Engagé / Payé / Bloqué) + lien vers le glossaire
+  complet — l'ancien glossaire global (répété sur toutes les pages) a
+  été déplacé dans l'onglet Aide. **Mécanisme d'ancres** : helper JS
+  `tbb_aller_aide(ancre)` dans le `<head>` (bascule sur l'onglet Aide
+  par TITRE + `scrollIntoView` vers l'ancre ; gère le cas « déjà sur
+  l'onglet Aide ») — consommé par les liens du tiroir, le sommaire de
+  la page Aide et le lien « Premiers pas » (ciblant `#aide-demarrage`) ;
+  CSS `scroll-margin-top` sur `[id^='aide-']` (défilement dans
+  `.tab-content`, `fillable = TRUE`). **Sidebar (chantier H)** :
+  infobulles `aide_tip()` COURTES conservées (aide au point d'usage,
+  renvoi « Détails : onglet Aide ») — le détail vit dans
+  `#aide-demarrage` / `#aide-fichiers` et n'est plus répété dans le
+  tiroir des autres onglets. NB : le CSS vit dans une chaîne R délimitée
+  par des guillemets doubles — guillemets SIMPLES dans les sélecteurs
+  d'attribut CSS (`[id^='aide-']`). Tests : `test-v2-donnees.R`
+  (aide par onglet + ancres page Aide + glossaire minimal du tiroir +
+  helper JS).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build —
   **phase 2** : TTF Open Sans **300 Light** / 400 / 700 / italique pour le
@@ -928,6 +1010,9 @@ consignées dans `PLAN.md`, chantier D).
   `nav_item(uiOutput("export_pdf_zone"))` + renderUI à la classe
   `tbb-lien-nav` (PAS `nav-link` — plugin Tab Bootstrap) avec garde
   metas()/depenses() (lien absent sans données : `<li>` vide, invisible) ;
+  le lien v1 de droite porte le libellé « **TBB v1** » (ex-« Version
+  stable » — décision utilisateur du 26/12/2026 ; même classe
+  `tbb-lien-nav`, infobulle « Ouvrir TBB v1 (flexdashboard) ») ;
   `output$rapport_pdf` = downloadHandler
   complet (copie des ressources + polices + **template + favicon** dans
   `tempdir()/rapport_pdf`, `ggsave` des 2 graphes en PNG 300 dpi avec
@@ -1084,6 +1169,21 @@ Détails SIFAC, Aide.
 ## Conventions de code
 
 - Pipeline magrittr `|>` ; helper `%||%` défini en tête de `index.Rmd`.
+- **Typographie française (v2)** : espaces **insécables** (U+00A0) à
+  l'intérieur des guillemets `«\u00a0…\u00a0»` et **avant** `:` `;` `!` `?`.
+  Conversion appliquée aux **lignes de code** (chaînes rendues +
+  commentaires de fin de ligne) de `v2/app.R`, `v2/rapport*.R` et des
+  tests v2 (26/12/2026) ; les lignes de **commentaire pur** sont laissées
+  intactes (diff lisible) et la **v1 est gelée — non convertie**.
+  Conséquence sur les **tests d'équivalence v1/v2** : la v2 produit des
+  U+00A0 là où la v1 (gelée) a des espaces ordinaires — le test
+  « équivalence avec la v1 » (test-v2-donnees.R, MAP 196R02) normalise
+  donc les U+00A0 en espaces ordinaires avant `all.equal` (il vérifie la
+  LOGIQUE, pas la typographie).
+  Garde : ` !important` (CSS) jamais converti. Le nom de colonne
+  `Engagé (non\u00a0payé)` (U+00A0 déjà présent) ne se normalise PAS
+  (cf. pièges connus). Le template Typst (`rapport-template.typ`) n'est
+  pas converti (syntaxe `!=` sensible).
 - Formats français via helpers `label_euro`, `label_euro_bis`, `label_euro_gras`
   (`scales::label_dollar`, `decimal.mark = ","`) ; `options(scipen = 999)`.
 - Textes UI construits avec `paste0()` + `HTML()` (entités `&nbsp;` fréquentes).
@@ -1498,3 +1598,27 @@ Détails SIFAC, Aide.
   - **`as.character(shiny.tag.list)` ne rend PAS le `<head>`** (artefact
     htmltools) — pour tester les scripts d'en-tête, utiliser
     `htmltools::renderTags(env$ui)` et lire `rt$head`.
+  - **`paste0()` / `paste()` coercent les tags htmltools en CHAÎNES** (bug
+    v2 du 26/12/2026, glossaire de l'onglet Aide) : un tag passé à
+    `paste0()` est converti par `as.character()` en markup HTML
+    (`<code>x</code>`), puis **échappé** par le tag parent → le markup
+    s'affiche LITTÉRALEMENT à l'écran (`<code>` visible dans le texte au
+    lieu d'être rendu). Parer en passant les éléments en ENFANTS
+    SUCCESSIFS du tag (`tags$dd("texte ", tags$code("x"), " suite")` —
+    htmltools les rend dans l'ordre) plutôt que dans un `paste0()`.
+    Audit du 26/12/2026 (tous les `paste0(`/`paste(` avec tags à
+    proximité) : une seule occurrence (définition « Disponible » du
+    glossaire) — les autres portent des chaînes pures ou des classes CSS.
+  - **Un marqueur brut R ne peut pas contenir `)"`** (v2, 26/12/2026 —
+    `schema_composantes_svg()`) : `r"(...)"` se ferme à la PREMIÈRE
+    occurrence de `)"` — le SVG inline contenait alors des séquences
+    comme `marker-end="url(#fleche)"/>`, et R ne supporte PAS les
+    délimiteurs personnalisés (`r"SVG(...)SVG"` → « malformed raw
+    string literal », vérifié). Parer en construisant la chaîne en
+    `paste` de lignes à guillemets SIMPLES R (`'...'` — les guillemets
+    doubles des attributs SVG passent sans échappement ; les
+    apostrophes du texte en `\'`). NB : les flèches ont été retirées le
+    même jour (équivalences `+`/`=`, cf. tuile `#aide-composantes`) —
+    les SVG actuels ne contiennent plus de `)"`, mais la convention
+    `paste` à guillemets simples est CONSERVÉE (précaution pour les
+    éditions futures).

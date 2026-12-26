@@ -10,7 +10,7 @@
 #   - polices Open Sans + Crimson Text auto-hébergées (v2/www/fonts/,
 #     générées par scripts/get_fonts.R — RGPD : aucun appel Google/CDN
 #     à l'exécution) ;
-#   - navbar haute (menus déroulants + lien « Version stable » → v1/
+#   - navbar haute (menus déroulants + lien « TBB v1 » → v1/
 #     + tiroir d'aide offcanvas) ;
 #   - sidebar repliable à gauche (badge confidentialité, imports,
 #     options, exports) ;
@@ -77,10 +77,10 @@ library(reactable)
 if (is.null(getOption("tbb_v2_fichier", NULL))) {
   q_sonde <- chemin_quarto()
   if (is.null(q_sonde))
-    message("TBB v2 — Quarto INTROUVABLE au démarrage :\n",
+    message("TBB v2 — Quarto INTROUVABLE au démarrage :\n",
             diagnostic_quarto())
   else
-    message("TBB v2 — Quarto : ", q_sonde)
+    message("TBB v2 — Quarto : ", q_sonde)
   rm(q_sonde)
 }
 
@@ -988,7 +988,7 @@ creer_style_surbrillance <- function(fond) {
 # 26/12/2026) ; le rouge garde la priorité (un négatif n'est pas « nul »).
 # Chaînes label_euro (rétrocompatibilité) : signe moins en préfixe.
 style_rouge_negatif <- function(gris_si_nul = FALSE) {
-  marque_nul <- label_euro(0) # « 0,00 € »
+  marque_nul <- label_euro(0) # « 0,00 € »
   function(value, rowIndex) {
     if (is.numeric(value)) {
       if (!is.na(value) && value < -tolerance_euros)
@@ -1195,7 +1195,7 @@ boutons_export_std <- function(id, cible = NULL) {
     sprintf("imprimer_tableau('%s')", cible)
   }
   tagList(
-    tags$span(style = "margin-right: 8px;", strong("Exporter le tableau :")),
+    tags$span(style = "margin-right: 8px;", strong("Exporter le tableau :")),
     downloadButton(paste0("export_", id, "_csv"), "CSV", class = "btn-default"),
     downloadButton(paste0("export_", id, "_xlsx"), "Excel", class = "btn-default"),
     downloadButton(paste0("export_", id, "_ods"), "ODS", class = "btn-default"),
@@ -1249,7 +1249,7 @@ ecrire_export_tableau <- function(tbl, fichier, format) {
     csv = utils::write.csv2(tbl, fichier, row.names = FALSE, na = ""),
     xlsx = writexl::write_xlsx(tbl, path = fichier),
     ods = readODS::write_ods(tbl, path = fichier),
-    stop("format d'export inconnu : ", format)
+    stop("format d'export inconnu : ", format)
   )
 }
 
@@ -1741,7 +1741,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
     fermer_haut,
     tags$h5(if (is.na(d$description[1])) "—" else d$description[1]),
     tags$span(class = "modale-badge", source),
-    tags$p(class = "note-explicative", paste0("Identifiant : ", id))
+    tags$p(class = "note-explicative", paste0("Identifiant : ", id))
   )
 
   # 2. Première LIGNE de synthèse : Total (tag de statut), libellé du
@@ -1757,7 +1757,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
         !nzchar(trimws(as.character(valeur))))
       return(NULL)
     tags$span(
-      tags$span(class = "modale-champ-libelle", paste0(libelle, " : ")),
+      tags$span(class = "modale-champ-libelle", paste0(libelle, " : ")),
       as.character(valeur)
     )
   }
@@ -1788,7 +1788,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
     sections[[length(sections) + 1]] <- tags$p(
       class = "note-explicative",
       icon("note-sticky"),
-      paste0(" Note de ventilation : ", note_v)
+      paste0(" Note de ventilation : ", note_v)
     )
 
   # 5. Composantes de la dépense — MINI-TUILES (rappel des tuiles de la
@@ -1855,13 +1855,13 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
   #    réservations (S1 : leur seule exposition UI hors exports fichiers).
   if (source %in% c("MAP", "SIFAC") && all(c("ae", "cp") %in% names(d))) {
     aux <- list(
-      tags$span(tags$strong("AE consommés : "), label_euro(d$ae[1])),
-      tags$span(tags$strong("CP consommés : "), label_euro(d$cp[1]))
+      tags$span(tags$strong("AE consommés : "), label_euro(d$ae[1])),
+      tags$span(tags$strong("CP consommés : "), label_euro(d$cp[1]))
     )
     if (source == "MAP")
       aux <- c(aux, list(
-        tags$span(tags$strong("Blocage de fond : "), label_euro(d$bf[1])),
-        tags$span(tags$strong("Solde réservations : "), label_euro(d$sr[1]))
+        tags$span(tags$strong("Blocage de fond : "), label_euro(d$bf[1])),
+        tags$span(tags$strong("Solde réservations : "), label_euro(d$sr[1]))
       ))
     sections[[length(sections) + 1]] <- tags$div(
       titre_section_modale("circle-info", "Auxiliaires (valeurs brutes)"),
@@ -2030,8 +2030,8 @@ creer_cellule_survol_ae_cp <- function(tbl) {
       return(label_euro(valeur))
     tags$span(
       class = "description-survol",
-      title = paste0("AE consommés : ", label_euro(ae),
-                     " - CP consommés : ", label_euro(cp)),
+      title = paste0("AE consommés : ", label_euro(ae),
+                     " - CP consommés : ", label_euro(cp)),
       label_euro(valeur)
     )
   }
@@ -2327,7 +2327,7 @@ lister_metas <- function(metas, budget_total) {
            valeur = paste0(
              label_euro(fg), " (",
              div_protegee(fg, budget_total) |> label_pourcent(),
-             " du total hors FG ; ",
+             " du total hors FG ; ",
              div_protegee(fg, budget_total + fg) |> label_pourcent(),
              " du total)"
            ))
@@ -2664,7 +2664,7 @@ resume_champ <- function(champ) {
 }
 
 notes_map <- function(cfi, eotp) {
-  "CFI : " %p% paste(unique(cfi), collapse = ",") %p% ", eOTP : " %p% paste(unique(eotp), collapse = ",")
+  "CFI : " %p% paste(unique(cfi), collapse = ",") %p% ", eOTP : " %p% paste(unique(eotp), collapse = ",")
 }
 
 calcul_depenses_map <- function(map) {
@@ -3257,7 +3257,7 @@ valider_map <- function(fichier) {
   if (is.null(m) || nrow(m) == 0) {
     manquantes <- cols_map_requises[!(cols_map_requises %in% names(brut))]
     raison <- if (length(manquantes) > 0)
-      paste0("colonnes requises manquantes : ",
+      paste0("colonnes requises manquantes : ",
              paste(manquantes, collapse = ", "))
     else
       "aucune dépense exploitable"
@@ -3276,7 +3276,7 @@ valider_sifac <- function(fichier) {
     manquantes <- cols_sifac_requises[!(cols_sifac_requises %in% names(brut))]
     return(list(
       ok = FALSE,
-      raison = paste0("colonnes requises manquantes : ",
+      raison = paste0("colonnes requises manquantes : ",
                       paste(manquantes, collapse = ", ")),
       donnees = NULL
     ))
@@ -3315,7 +3315,7 @@ valider_ventilation <- function(fichier) {
     return(list(
       ok = FALSE,
       raison = paste0(
-        "feuille « configuration » manquante ou illisible — voir la page Aide"
+        "feuille « configuration » manquante ou illisible — voir la page Aide"
       ),
       donnees = NULL
     ))
@@ -3324,7 +3324,7 @@ valider_ventilation <- function(fichier) {
     return(list(
       ok = FALSE,
       raison = paste0(
-        "feuille « configuration » : colonne(s) manquante(s) : ",
+        "feuille « configuration » : colonne(s) manquante(s) : ",
         paste(manquantes, collapse = ", "), " — voir la page Aide"
       ),
       donnees = NULL
@@ -3335,7 +3335,7 @@ valider_ventilation <- function(fichier) {
     return(list(
       ok = FALSE,
       raison = paste0(
-        "feuille « ventilation » manquante ou illisible — voir la page Aide"
+        "feuille « ventilation » manquante ou illisible — voir la page Aide"
       ),
       donnees = NULL
     ))
@@ -3344,7 +3344,7 @@ valider_ventilation <- function(fichier) {
     return(list(
       ok = FALSE,
       raison = paste0(
-        "feuille « ventilation » : colonne(s) manquante(s) : ",
+        "feuille « ventilation » : colonne(s) manquante(s) : ",
         paste(manquantes, collapse = ", "), " — voir la page Aide"
       ),
       donnees = NULL
@@ -3494,7 +3494,7 @@ valider_rubrique <- function(id, rubrique, ids_existants = character(),
   autres <- setdiff(autres, as.character(id_modifie %||% ""))
   if (id %in% autres)
     return(list(ok = FALSE,
-                raison = paste0("L'identifiant « ", id, " » existe déjà.")))
+                raison = paste0("L'identifiant « ", id, " » existe déjà.")))
   list(ok = TRUE, raison = NULL)
 }
 
@@ -3705,9 +3705,9 @@ detecter_affectations_orphelines <- function(affectations, ids_depenses,
     !(id_v %in% as.character(ids_config %||% character()))
   raison <- if_else(
     dep_manquante & rub_inconnue,
-    "dépense non retrouvée ; rubrique inconnue",
+    "dépense non retrouvée ; rubrique inconnue",
     if_else(dep_manquante, "dépense non retrouvée",
-            if_else(rub_inconnue, "rubrique inconnue (supprimée ?)", ""))
+            if_else(rub_inconnue, "rubrique inconnue (supprimée ?)", ""))
   )
   keep <- dep_manquante | rub_inconnue
   if (!any(keep))
@@ -4229,7 +4229,7 @@ ecrire_ventilation <- function(liste, fichier, format) {
     format,
     xlsx = writexl::write_xlsx(liste, path = fichier),
     ods = readODS::write_ods(liste, path = fichier),
-    stop("format d'export inconnu : ", format)
+    stop("format d'export inconnu : ", format)
   )
 }
 
@@ -4336,7 +4336,7 @@ encadre_sauvegarde_ventilation_ui <- function(suffixe, locale = FALSE) {
     tags$p(
       class = "mb-2",
       icon(if (locale) "triangle-exclamation" else "floppy-disk"),
-      tags$strong("Sauvegarde de la ventilation : "),
+      tags$strong("Sauvegarde de la ventilation : "),
       texte
     ),
     tags$div(
@@ -4489,7 +4489,7 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
                                "Nom de code de la rubrique de ventilation — ",
                                "obligatoire et UNIQUE (c'est la clé utilisée ",
                                "dans le fichier exporté et pour les ",
-                               "jointures). Privilégiez un nom court : la ",
+                               "jointures). Privilégiez un nom court : la ",
                                "saisie est convertie automatiquement en ",
                                "minuscules, sans accents (snake_case). Un ",
                                "renommage réaffecte automatiquement les ",
@@ -4501,10 +4501,10 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
                 libelle_aide("Groupe",
                              paste0(
                                "Optionnel — permet de regrouper plusieurs ",
-                               "rubriques ensemble dans le tableau « ",
-                               "Consommation par rubrique » (sous-totaux par ",
+                               "rubriques ensemble dans le tableau « ",
+                               "Consommation par rubrique » (sous-totaux par ",
                                "groupe). Suggestions issues des groupes déjà ",
-                               "existants ; la saisie d'un nouveau groupe ",
+                               "existants ; la saisie d'un nouveau groupe ",
                                "reste possible.")),
                 value = val("groupe")),
       champ_previsionnel(
@@ -4513,10 +4513,10 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
                      paste0(
                        "Montant prévisionnel dédié à cette rubrique. Le ",
                        "décimal s'accepte avec un POINT ou une VIRGULE ",
-                       "(1 500, 1500,50 ou 1500.50) ; le champ est ",
+                       "(1 500, 1500,50 ou 1500.50) ; le champ est ",
                        "formaté à deux décimales à la sortie. La somme ",
                        "des prévisionnels est comparée au budget ",
-                       "(alerte « budget non ventilé » de cette page)."))),
+                       "(alerte « budget non ventilé » de cette page)."))),
       textInput("vent_cfg_notes", "Notes", value = val("notes")),
       suggestions
     ),
@@ -4551,15 +4551,15 @@ modale_confirmation_suppression_rubrique_ui <- function(ligne, n_aff = 0L) {
     # toutes les modales en portent une ; fermer = Annuler).
     croix_fermer_modale(),
     tags$p(
-      paste0("Supprimer la rubrique « ", libelle, " » ?")
+      paste0("Supprimer la rubrique « ", libelle, " » ?")
     ),
     if (n_aff > 0)
       tags$p(
         class = "note-explicative",
         icon("circle-info"),
         paste0(
-          n_aff, " affectation(s) pointent sur cette rubrique : les dépenses ",
-          "concernées redeviendront « non ventilées » (leurs notes libres ",
+          n_aff, " affectation(s) pointent sur cette rubrique : les dépenses ",
+          "concernées redeviendront « non ventilées » (leurs notes libres ",
           "sont CONSERVÉES).")
       ),
     footer = tags$div(
@@ -4585,7 +4585,7 @@ modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
                                                    valide = TRUE) {
   modalDialog(
     title = tags$span(icon("triangle-exclamation"),
-                      " Écraser la ventilation en mémoire ?"),
+                      " Écraser la ventilation en mémoire ?"),
     # Croix de fermeture — coin HAUT DROIT. PAS de data-bs-dismiss : la
     # croix vaut « Annuler » — elle déclenche l'observateur serveur
     # (input$vent_ecraser_annuler) qui nettoie l'état en attente
@@ -4600,8 +4600,8 @@ modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
       "mémoire dans l'application (elles ne sont dans AUCUN fichier)."
     ),
     tags$p(
-      paste0("Charger « ", nom_fichier, " » ré-initialisera la ",
-             "ventilation depuis ce fichier :")
+      paste0("Charger « ", nom_fichier, " » ré-initialisera la ",
+             "ventilation depuis ce fichier :")
     ),
     tags$ul(
       class = "mb-2",
@@ -4613,7 +4613,7 @@ modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
                 "écrasée."),
       if (!isTRUE(valide))
         tags$li(class = "text-danger",
-                "ce fichier semble invalide : la ventilation en mémoire ",
+                "ce fichier semble invalide : la ventilation en mémoire ",
                 "sera VIDÉE (le fichier sera signalé à l'import).")
     ),
     footer = tags$div(
@@ -4661,8 +4661,8 @@ modale_orphelines_ui <- function(orph, config) {
       tags$p(
         class = "note-explicative",
         "Ces affectations référencent une dépense non retrouvée (fichier de ",
-        "dépenses non chargé ?) ou une rubrique supprimée. ELLES NE SONT PAS ",
-        "PERDUES : quand le fichier manquant est chargé, les affectations sont ",
+        "dépenses non chargé ?) ou une rubrique supprimée. ELLES NE SONT PAS ",
+        "PERDUES : quand le fichier manquant est chargé, les affectations sont ",
         "rejouées automatiquement."
       ),
       table_modale(tbl)
@@ -4683,7 +4683,7 @@ modale_confirmation_orphelines_ui <- function(n) {
     croix_fermer_modale(),
     tags$p(
       paste0("Supprimer définitivement ", n,
-             " affectation(s) orpheline(s) de l'état ?"),
+             " affectation(s) orpheline(s) de l'état ?"),
       paste0(" Action immédiate et irréversible (le fichier source ",
              "n'est pas touché — le ré-importer les restaurerait).")
     ),
@@ -4715,7 +4715,7 @@ alerte_orphelines_ui <- function(orph) {
       tags$strong(
         if (n > 1) paste0(n, " affectations orphelines")
         else "1 affectation orpheline"),
-      " — dépense non retrouvée (fichier de dépenses non chargé ?) ou ",
+      " — dépense non retrouvée (fichier de dépenses non chargé ?) ou ",
       "rubrique supprimée. Elles sont CONSERVÉES dans l'état et seront ",
       "rejouées automatiquement quand le fichier manquant sera chargé."
     ),
@@ -4772,8 +4772,8 @@ css_tbb <- "
 body, .navbar, .btn, .form-control, .form-select {
   font-family: var(--bs-font-sans-serif);
 }
-/* Accents éditoriaux : Crimson Text gras-italique (décisions D.5).
-   Crimson (serif) a un x-height plus faible qu'Open Sans : à taille égale
+/* Accents éditoriaux : Crimson Text gras-italique (décisions D.5).
+   Crimson (serif) a un x-height plus faible qu'Open Sans : à taille égale
    il paraît plus petit (sous-titre à 16 px = corps de texte, titres de
    cartes à 14.4 px). On fixe une taille explicite pour une hiérarchie
    lisible — vaut pour le sous-titre, les titres de cartes et le titre du
@@ -4784,19 +4784,19 @@ body, .navbar, .btn, .form-control, .form-select {
   font-weight: 700;
   font-size: 1.25rem;
 }
-/* Tuiles / boîtes de contenu : fond BLANC sur la page crème. Bootstrap
+/* Tuiles / boîtes de contenu : fond BLANC sur la page crème. Bootstrap
    aligne --bs-card-bg sur le fond du body (crème) → les cartes étaient
-   invisibles à l'œil sur la page. Motif du site Ceped : tuiles blanches,
+   invisibles à l'œil sur la page. Motif du site Ceped : tuiles blanches,
    crème réservé au fond de page (contraste). */
 .card {
   --bs-card-bg: #ffffff;
 }
-/* En-têtes des tuiles des onglets : même palette que la carte
-   « Premiers pas » de la page d'accueil (fond tan clair #ebe7e0, texte
+/* En-têtes des tuiles des onglets : même palette que la carte
+   « Premiers pas » de la page d'accueil (fond tan clair #ebe7e0, texte
    pétrole #003d4c, gras) — cohérence visuelle toutes pages (décision
    utilisateur du 26/12/2026). Portée au contenu des onglets
-   (.tab-content) : la sidebar et le tiroir d'aide ne sont pas affectés.
-   Les cartes qui ont déjà cette palette (« Premiers pas », cartes de la
+   (.tab-content) : la sidebar et le tiroir d'aide ne sont pas affectés.
+   Les cartes qui ont déjà cette palette (« Premiers pas », cartes de la
    page Aide `.aide-carte`) sont inchangées (mêmes valeurs). */
 .tab-content .card-header {
   background: #ebe7e0;
@@ -4807,20 +4807,20 @@ body, .navbar, .btn, .form-control, .form-select {
 .marque-tbb { display: flex; align-items: center; gap: 0.55rem; }
 .marque-logo { width: 2.1rem; height: 2.1rem; display: block; }
 .marque-nom { font-weight: 600; font-size: 1.02rem; color: inherit;
-  /* Nom de projet potentiellement long : troncature + infobulle (title) */
+  /* Nom de projet potentiellement long : troncature + infobulle (title) */
   max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 576px) { .marque-nom { display: none; } }
-/* Centrage vertical de la marque : bslib enveloppe .navbar-brand dans un
-   .navbar-header en « block », alors que les menus vivent dans un
+/* Centrage vertical de la marque : bslib enveloppe .navbar-brand dans un
+   .navbar-header en « block », alors que les menus vivent dans un
    .navbar-collapse flex centré. La marque (inline) collait donc en haut du
    header, ~15 px au-dessus des menus. On centre le header comme un flex
    (miroir de .navbar-collapse) pour aligner marque et menus. */
 .navbar-header { display: flex; align-items: center; }
 /* Badge confidentialité (sidebar) — règle absolue, visible (D.5).
-   Bloc CLAIR (menthe pâle) + texte vert-teal foncé #2f5f5a : même identité
+   Bloc CLAIR (menthe pâle) + texte vert-teal foncé #2f5f5a : même identité
    que le bandeau .confid-app de la Synthèse (cadenas et <strong> héritent de
    la couleur du texte). Fond OPAQUE — la teinte semi-transparente d'origine
-   resterait sombre sur le pétrole de la sidebar ; le bloc clair tranche au
+   resterait sombre sur le pétrole de la sidebar ; le bloc clair tranche au
    contraire fort avec le fond pétrole (contraste élevé, message lisible). */
 .badge-confid {
   display: flex; align-items: flex-start; gap: 0.5rem;
@@ -4832,9 +4832,9 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .badge-confid .bi, .badge-confid svg { flex: 0 0 auto; margin-top: 0.1rem; }
 /* Encart confidentialité — rappel (règle absolue D.5). Utilisé (1) INTÉGRÉ
-   à la tuile « Premiers pas » de la Synthèse (marges ajustées par la règle
+   à la tuile « Premiers pas » de la Synthèse (marges ajustées par la règle
    scoped .premiers-pas-carte .confid-app ci-dessous) et (2) en bandeau
-   pleine largeur sur la page Aide. Pas de max-width : le bandeau Aide doit
+   pleine largeur sur la page Aide. Pas de max-width : le bandeau Aide doit
    s'aligner sur les cartes en dessous (même conteneur). La limite de
    largeur de lisibilité ne concerne que la page d'accueil racine (classe
    distincte .confid dans index.html). */
@@ -4845,7 +4845,7 @@ body, .navbar, .btn, .form-control, .form-select {
   border: 1px solid rgba(59, 158, 149, 0.38); border-radius: 10px;
   color: #2f5f5a; font-size: 0.92rem; line-height: 1.45;
 }
-/* Bouton « ? » du tiroir d'aide (navbar) */
+/* Bouton « ? » du tiroir d'aide (navbar) */
 .btn-tiroir {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.9rem; height: 1.9rem; border-radius: 50%;
@@ -4853,10 +4853,10 @@ body, .navbar, .btn, .form-control, .form-select {
   font-weight: 700; line-height: 1; text-decoration: none;
 }
 .btn-tiroir:hover { text-decoration: none; }
-/* Lien « Version stable » (navbar sombre). PAS de classe Bootstrap
-   « nav-link » : le plugin Tab de Bootstrap résout le href de chaque
+/* Lien « TBB v1 » (navbar sombre). PAS de classe Bootstrap
+   « nav-link » : le plugin Tab de Bootstrap résout le href de chaque
    enfant .nav-link comme sélecteur de panneau au chargement — un href
-   externe (« ../v1/ ») lève une erreur JS. Classe dédiée, aspect équivalent. */
+   externe (« ../v1/ ») lève une erreur JS. Classe dédiée, aspect équivalent. */
 .tbb-lien-nav {
   color: rgba(255, 255, 255, 0.78);
   text-decoration: none;
@@ -4865,19 +4865,19 @@ body, .navbar, .btn, .form-control, .form-select {
   white-space: nowrap;
 }
 .tbb-lien-nav:hover, .tbb-lien-nav:focus { color: #fff; }
-/* Lien « Rapport » (navbar — E5) : espacement icône file-pdf / texte. */
+/* Lien « Rapport » (navbar — E5) : espacement icône file-pdf / texte. */
 .rapport-nav-link i { margin-right: 0.35rem; }
-/* Menu actif (nav_menu / nav_panel sélectionné) : BLANC pour le détacher
+/* Menu actif (nav_menu / nav_panel sélectionné) : BLANC pour le détacher
    de la marque (crème #f2eee7) et des menus inactifs (crème terni à 55 %).
-   Hiérarchie en 3 niveaux dans la navbar pétrole : actif blanc > marque
+   Hiérarchie en 3 niveaux dans la navbar pétrole : actif blanc > marque
    crème > inactifs crème ternis. Le filet de soulignement actif (border-
    bottom) vaut currentColor ⇒ il suit le texte et passe lui aussi au blanc. */
 .navbar-nav .nav-link.active { color: #ffffff; }
-/* Menus déroulants de la navbar (nav_menu) : THÈME CLAIR. Le contexte
-   « navbar-inverse » (navbar pétrole sombre) redéfinit --bs-body-bg en
-   gris foncé (#504C48) ; le dropdown, rendu DANS la navbar, en héritait
+/* Menus déroulants de la navbar (nav_menu) : THÈME CLAIR. Le contexte
+   « navbar-inverse » (navbar pétrole sombre) redéfinit --bs-body-bg en
+   gris foncé (#504C48) ; le dropdown, rendu DANS la navbar, en héritait
    (fond gris foncé + texte gris clair — illisible, constat utilisateur).
-   On redéfinit les variables Bootstrap du dropdown en clair : fond blanc
+   On redéfinit les variables Bootstrap du dropdown en clair : fond blanc
    (tuiles), texte charbon, survol menthe pâle, élément actif teal de la
    marque (turquoise Ceped #3b9e95 — `primary` du thème) + blanc. Portée
    .navbar pour ne pas toucher d'autres dropdowns éventuels. */
@@ -4890,16 +4890,16 @@ body, .navbar, .btn, .form-control, .form-select {
   --bs-dropdown-link-color: #3d3935;
   --bs-dropdown-link-hover-bg: #e6f2f1;
   --bs-dropdown-link-hover-color: #003d4c;
-  /* Sélection : teal de la marque plutôt que pétrole — plus clair
+  /* Sélection : teal de la marque plutôt que pétrole — plus clair
      (décision utilisateur du 26/12/2026). Texte blanc, comme les
      boutons pleine couleur de l'app (btn-secondary sur gris-teal). */
   --bs-dropdown-link-active-bg: #3b9e95;
   --bs-dropdown-link-active-color: #ffffff;
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 30, 40, 0.16);
-  /* Au-dessus du bouton de repli de la sidebar : le toggle bslib
+  /* Au-dessus du bouton de repli de la sidebar : le toggle bslib
      (.collapse-toggle) porte z-index 1000 — identique au z-index par
-     défaut des .dropdown-menu Bootstrap ; à z-index égal l'ordre du DOM
+     défaut des .dropdown-menu Bootstrap ; à z-index égal l'ordre du DOM
      décide et la sidebar (après la navbar) passait AU-DESSUS du menu
      ouvert (constat utilisateur, 26/12/2026). 1002 suffit à passer
      devant le toggle tout en restant sous le tiroir d'aide (offcanvas,
@@ -4913,30 +4913,30 @@ body, .navbar, .btn, .form-control, .form-select {
 .statut-import { font-size: 0.78rem; color: #6b6560; margin: -0.4rem 0 0.7rem; }
 /* Défilement du contenu (fillable = TRUE). page_navbar replie le
    conteneur des pages (.tab-content, min-height: 0) à la hauteur
-   disponible : le contenu doit défiler dans SON propre conteneur,
-   sinon il déborde de .main (constaté : les tuiles « Composantes de
-   la dépense » débordaient). .main, qui ne scrolle plus rien, est
+   disponible : le contenu doit défiler dans SON propre conteneur,
+   sinon il déborde de .main (constaté : les tuiles « Composantes de
+   la dépense » débordaient). .main, qui ne scrolle plus rien, est
    masqué (sinon une scrollbar secondaire parasite).
-   NB : le pied de page a été SUPPRIMÉ (décision onboarding O3 — la
-   mention logiciel/GitHub est reportée dans l'onglet « Aide ») ; ces
+   NB : le pied de page a été SUPPRIMÉ (décision onboarding O3 — la
+   mention logiciel/GitHub est reportée dans l'onglet « Aide ») ; ces
    règles de défilement ne dépendent plus de lui.
-   padding-right : détache le contenu de l'ascenseur vertical (celui-ci
-   colle au contenu — constat utilisateur) ; la barre reste à droite du
+   padding-right : détache le contenu de l'ascenseur vertical (celui-ci
+   colle au contenu — constat utilisateur) ; la barre reste à droite du
    conteneur, le contenu gagne une marge à droite. */
 .bslib-page-main > .tab-content {
   overflow-y: auto;
   padding-right: 1.5rem;
 }
 .bslib-page-fill .main { overflow: hidden; }
-/* ── Sidebar gauche : fond pétrole, texte crème ──────────────────
-   Objectif : trancher avec le contenu crème. Le crème sur pétrole donne
+/* ── Sidebar gauche : fond pétrole, texte crème ──────────────────
+   Objectif : trancher avec le contenu crème. Le crème sur pétrole donne
    10,2:1 (AAA). Libellés, statuts, séparateurs et champs sont réadaptés
-   en crème ; les champs de fichier deviennent sombres. */
+   en crème ; les champs de fichier deviennent sombres. */
 .bslib-sidebar-layout aside.sidebar {
   background-color: #003d4c;
-  color: #f2eee7; /* crème : couleur de texte par défaut */
+  color: #f2eee7; /* crème : couleur de texte par défaut */
 }
-/* Titres de section de la sidebar (onboarding) : INTERTITRES en capitales
+/* Titres de section de la sidebar (onboarding) : INTERTITRES en capitales
    avec icône (0.95 rem), TAN CLAIR sur
    pétrole (~6:1 — même convention que .sidebar .aide-tip). Distinguent les
    GROUPES (Fichiers de données, Options) des titres de section numérotés
@@ -4952,7 +4952,7 @@ body, .navbar, .btn, .form-control, .form-select {
   letter-spacing: 0.06em;
   color: #c9b3a1;
 }
-/* Jonction navbar ↔ sidebar : la navbar (hauteur non entière, ~59,6px)
+/* Jonction navbar ↔ sidebar : la navbar (hauteur non entière, ~59,6px)
    laisse un fin liseré crème du body transparaître au-dessus de la
    sidebar. On remonte le conteneur grid de 1px pour que le pétrole de
    la sidebar recouvre ce gap et se fonde visuellement avec la topnav. */
@@ -4965,14 +4965,14 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .sidebar .statut-import {
   color: rgba(242, 238, 231, 0.72);
-  /* Compaction (décision du 26/12/2026) : marge basse réduite. */
+  /* Compaction (décision du 26/12/2026) : marge basse réduite. */
   margin: -0.25rem 0 0.35rem;
 }
 .sidebar hr {
   border-top-color: rgba(242, 238, 231, 0.18);
   opacity: 1;
 }
-/* Champ de fichier : « Browse... » en fantôme clair + affichage du nom
+/* Champ de fichier : « Browse... » en fantôme clair + affichage du nom
    de fichier sombre (texte crème) — cohérent avec le fond pétrole. */
 .sidebar .btn-file {
   background: rgba(242, 238, 231, 0.14);
@@ -4992,10 +4992,10 @@ body, .navbar, .btn, .form-control, .form-select {
 .sidebar .input-group .form-control::placeholder {
   color: rgba(242, 238, 231, 0.50);
 }
-/* Champs de fichier COMPACTS (sidebar) : padding + taille de police
-   réduits (équivalent Bootstrap « sm » : police 0.875rem, padding
+/* Champs de fichier COMPACTS (sidebar) : padding + taille de police
+   réduits (équivalent Bootstrap « sm » : police 0.875rem, padding
    0.25rem 0.5rem) pour densifier la colonne d'import. Le bouton
-   « Charger / + Ajouter » (span.btn-file, au padding par défaut très
+   « Charger / + Ajouter » (span.btn-file, au padding par défaut très
    large) et le champ de nom de fichier (input.form-control) partagent
    la même hauteur compacte (l'input-group les aligne). Spécificité
    relevée (.sidebar .input-group ...) pour primer le padding par défaut
@@ -5006,7 +5006,7 @@ body, .navbar, .btn, .form-control, .form-select {
   font-size: 0.875rem;
   line-height: 1.5;
 }
-/* Boutons d'export (désactivés au socle) : fantômes clairs */
+/* Boutons d'export (désactivés au socle) : fantômes clairs */
 .sidebar .btn-secondary {
   background: rgba(242, 238, 231, 0.10);
   border-color: rgba(242, 238, 231, 0.30);
@@ -5018,11 +5018,11 @@ body, .navbar, .btn, .form-control, .form-select {
   color: rgba(242, 238, 231, 0.55);
 }
 /* (Le badge .badge-confid — bloc menthe clair + texte #2f5f5a — est défini
-   dans la règle de base plus haut ; il est réservé à la sidebar, aucun
+   dans la règle de base plus haut ; il est réservé à la sidebar, aucun
    override n'est nécessaire.) */
-/* Flèche replier/déplier la sidebar (bslib) : crème sur pétrole.
+/* Flèche replier/déplier la sidebar (bslib) : crème sur pétrole.
    Spécificité relevée (bslib coloure sinon le toggle en gris foncé,
-   quasi invisible sur pétrole) ; le SVG porte fill:currentColor ⇒ il
+   quasi invisible sur pétrole) ; le SVG porte fill:currentColor ⇒ il
    suit la couleur du bouton. */
 .bslib-sidebar-layout button.collapse-toggle {
   color: #f2eee7;
@@ -5030,18 +5030,18 @@ body, .navbar, .btn, .form-control, .form-select {
 /* ── Sidebar compacte (décision utilisateur du 26/12/2026) ──────
    La colonne d'import déborde beaucoup (défilement important). On
    resserre l'ESPACEMENT vertical sans toucher aux tailles de police ni
-   aux champs (déjà compacts) :
-   - padding du contenu : bslib définit --_padding (latéral/bas,
+   aux champs (déjà compacts) :
+   - padding du contenu : bslib définit --_padding (latéral/bas,
      1,5 rem via --bslib-sidebar-padding) et --_padding-icon (haut,
      3 rem — espace réservé au bouton replier). On réduit le padding
      latéral/bas via la variable documentée, et on survcharge
      padding-top + gap avec une spécificité SUPÉRIEURE (aside.sidebar,
-     0-3-1) pour primer la règle bslib « .bslib-sidebar-layout>.sidebar
-     >.sidebar-content » (0-3-0) indépendamment de l'ordre de
+     0-3-1) pour primer la règle bslib « .bslib-sidebar-layout>.sidebar
+     >.sidebar-content » (0-3-0) indépendamment de l'ordre de
      chargement. Le gap de flex (1 rem par enfant) est le plus gros
-     poste : ~15 enfants → ~224 px. Le bouton repli (haut DROITE,
+     poste : ~15 enfants → ~224 px. Le bouton repli (haut DROITE,
      ~32 px) n'entre pas en collision avec les titres (gauche).
-   - marges des <hr>, sections, micro-textes et statuts : voir les
+   - marges des <hr>, sections, micro-textes et statuts : voir les
      règles ciblées plus bas / éditées en place. */
 .bslib-sidebar-layout {
   --bslib-sidebar-padding: 1rem;
@@ -5054,12 +5054,12 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-top: 0.6rem;
   margin-bottom: 0.6rem;
 }
-/* ── Tiroir d'aide : accents tan (#a98d76) ───────────────────────
-   Identité « aide » réutilisable : bandeau d'en-tête tan, bouton « ? »
+/* ── Tiroir d'aide : accents tan (#a98d76) ───────────────────────
+   Identité « aide » réutilisable : bandeau d'en-tête tan, bouton « ? »
    tan, séparateurs tan. Le corps reste CLAIR (texte sombre lisible) —
    le tan plein + blanc ne ferait que ~3:1, insuffisant pour du petit
-   texte ; le tan est donc un accent (bandeau, icônes, déclencheur). */
-/* Fond du panneau : le crème d'origine (#f2eee7), conservé tel quel —
+   texte ; le tan est donc un accent (bandeau, icônes, déclencheur). */
+/* Fond du panneau : le crème d'origine (#f2eee7), conservé tel quel —
    le fond du CONTENU a été éclairci (#f9f7f3) mais le tiroir garde sa
    teinte plus marquée (il en héritait via --bs-body-bg, d'où le figeage). */
 #tiroir_aide {
@@ -5068,7 +5068,7 @@ body, .navbar, .btn, .form-control, .form-select {
 #tiroir_aide .offcanvas-header {
   background: #a98d76;
   color: #ffffff;
-  /* Bandeau aligné sur la navbar (~60px) : padding-y à 15px — le titre
+  /* Bandeau aligné sur la navbar (~60px) : padding-y à 15px — le titre
      mesure 30px, donc 15+30+15 = 60px. Les 16px (1rem) de Bootstrap
      donnent 62px, le bandeau tan dépassait alors la navbar (~59,6px)
      de ~2px en bas. */
@@ -5083,7 +5083,7 @@ body, .navbar, .btn, .form-control, .form-select {
   border-top-color: rgba(169, 141, 118, 0.45);
   opacity: 1;
 }
-/* Bouton « ? » (navbar pétrole) : pastille TAN pleine + « ? » blanc —
+/* Bouton « ? » (navbar pétrole) : pastille TAN pleine + « ? » blanc —
    bien visible sur le pétrole (le tan contour ne faisait que ~3,8:1) et
    cohérent avec le bandeau tan du tiroir d'aide. Blanc sur tan = 3,1:1,
    suffisant pour un glyphe (seuil 3:1 pour les éléments graphiques). */
@@ -5098,10 +5098,12 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #ffffff;
   border-color: #8a7261;
 }
-/* Tiroir d'aide (onboarding O4) : aide contextuelle par page + glossaire
-   structuré. Corps clair (crème #f2eee7) → texte sombre lisible ; tan en
-   accent. Les sous-titres de groupe du glossaire sont en pétrole, petits
-   majuscules espacés (étiquettes). */
+/* Tiroir d'aide (onboarding O4, restructuré au chantier H) : aide
+   contextuelle CONCISE par page (renvois vers les ancres de l'onglet
+   « Aide ») + glossaire MINIMAL (l'essentiel pour lire un tableau).
+   Corps clair (crème #f2eee7) → texte sombre lisible ; tan en accent.
+   Le titre du glossaire mini reprend .glossaire-groupe (capitales
+   pétrole espacées — étiquette). */
 #tiroir_aide .aide-contextuelle h6 {
   color: #003d4c;
   font-weight: 600;
@@ -5114,9 +5116,6 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 #tiroir_aide .aide-contextuelle ul { padding-left: 1.1rem; }
 #tiroir_aide .aide-contextuelle li { margin-bottom: 0.3rem; }
-/* Note « page à venir » dans le tiroir : le fond crème de .aide-note
-   fusionnerait avec celui du tiroir → fond légèrement plus soutenu. */
-#tiroir_aide .aide-note { background: #ebe7e0; }
 #tiroir_aide .glossaire-groupe {
   margin: 0.9rem 0 0.3rem;
   font-size: 0.72rem;
@@ -5134,16 +5133,16 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 #tiroir_aide dd {
   margin-bottom: 0.15rem;
-  margin-left: 0; /* pas d'indentation : gain de largeur dans 420 px */
+  margin-left: 0; /* pas d'indentation : gain de largeur dans 420 px */
   font-size: 0.85rem;
   color: #44403b;
 }
-/* ── Aide contextuelle de CHAMP : icône « ? » + tooltip ──────────
-   Même accent TAN (#a98d76) que le bouton « ? » de la navbar et le
-   bandeau du tiroir — une seule couleur « aide » dans toute l'app.
+/* ── Aide contextuelle de CHAMP : icône « ? » + tooltip ──────────
+   Même accent TAN (#a98d76) que le bouton « ? » de la navbar et le
+   bandeau du tiroir — une seule couleur « aide » dans toute l'app.
    Petite icône (circle-question) survolable/focalisable (tabindex)
    déclenchant une infobulle bslib::tooltip(). Sur pétrole comme sur
-   fond clair, le tan reste lisible ; survol en tan foncé. */
+   fond clair, le tan reste lisible ; survol en tan foncé. */
 .aide-tip {
   color: #a98d76;
   cursor: help;
@@ -5161,9 +5160,9 @@ body, .navbar, .btn, .form-control, .form-select {
   fill: currentColor;
   vertical-align: baseline;
 }
-/* La sidebar est fond SOMBRE (pétrole) : le tan #a98d76 n'y fait que
+/* La sidebar est fond SOMBRE (pétrole) : le tan #a98d76 n'y fait que
    ~3,8:1. On l'éclaircit en TAN CLAIR #c9b3a1 (~6:1) — l'identité
-   « aide = tan » est préservée et le glyphe se distingue du texte crème
+   « aide = tan » est préservée et le glyphe se distingue du texte crème
    de la sidebar. (Le blanc pur ≈ 10:1, mais il fondrait avec le texte.)
    Le tan d'origine (#a98d76) reste valable dans le contenu CLAIR. */
 .sidebar .aide-tip {
@@ -5173,12 +5172,12 @@ body, .navbar, .btn, .form-control, .form-select {
 .sidebar .aide-tip:focus {
   color: #e6d9cb; /* éclaircit au survol (fond sombre) */
 }
-/* Value boxes de la page Synthèse (E1.6) : grilles responsive — les tuiles
+/* Value boxes de la page Synthèse (E1.6) : grilles responsive — les tuiles
    se répartissent sur plusieurs colonnes selon la largeur disponible
-   (auto-fit + minmax). Deux grilles : la ligne « Budget » (3 tuiles :
+   (auto-fit + minmax). Deux grilles : la ligne « Budget » (3 tuiles :
    budget total, disponible, consommation) puis les 4 composantes de la
    dépense (réservé, engagé, payé, bloqué — le disponible étant un solde,
-   il vit dans la ligne Budget ; décision du 26/12/2026). */
+   il vit dans la ligne Budget ; décision du 26/12/2026). */
 .vb-grille-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -5193,13 +5192,13 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .vb-grille-2 .bslib-value-box,
 .vb-grille .bslib-value-box {
-  margin: 0; /* pas de marge propre : la grille gère l'espacement */
+  margin: 0; /* pas de marge propre : la grille gère l'espacement */
 }
-/* Icônes et valeurs des tuiles : bslib étire l'icône à 4rem (règle
+/* Icônes et valeurs des tuiles : bslib étire l'icône à 4rem (règle
    .bslib-value-box .value-box-showcase .fas — spécificité 0,3,0) et
    affiche les valeurs à ~2rem (elles se retournent dans les tuiles
    étroites). On borne les deux avec une spécificité supérieure
-   (0,3,1) : icônes ~2rem (esprit valueBox de la v1), valeurs 1,5rem. */
+   (0,3,1) : icônes ~2rem (esprit valueBox de la v1), valeurs 1,5rem. */
 .vb-grille-2 .bslib-value-box .value-box-showcase i,
 .vb-grille .bslib-value-box .value-box-showcase i {
   font-size: 2rem;
@@ -5208,12 +5207,12 @@ body, .navbar, .btn, .form-control, .form-select {
 .vb-grille .bslib-value-box .value-box-value {
   font-size: 1.5rem;
 }
-/* Tuiles « value box » de la Synthèse (Budget + Composantes) : icône
+/* Tuiles « value box » de la Synthèse (Budget + Composantes) : icône
    ALIGNÉE À GAUCHE (et non centrée en haut) et espacement vertical
    RÉDUIT entre l'icône et le texte (décision utilisateur du
-   26/12/2026). Par défaut bslib centre l'icône (.value-box-showcase :
+   26/12/2026). Par défaut bslib centre l'icône (.value-box-showcase :
    flex column + align-items center, rangée de 64 px) et pousse
-   titre/valeur en bas de leur zone (.value-box-area : justify-content
+   titre/valeur en bas de leur zone (.value-box-area : justify-content
    end + padding haut 24 px) — d'où un grand espace vertical. On aligne
    à gauche, on resserre les marges et la pile (icône, titre, valeur)
    se compresse autour de son contenu. */
@@ -5237,9 +5236,9 @@ body, .navbar, .btn, .form-control, .form-select {
   font-size: 1.05rem;
   color: #3d3935;
 }
-/* Statuts d'import (sidebar) : neutre (attente), vert (OK). Le KO est
+/* Statuts d'import (sidebar) : neutre (attente), vert (OK). Le KO est
    illisible en cramoisi sur le pétrole de la sidebar — fond ROUGE CLAIR
-   + texte rouge foncé (constaté : onboarding). */
+   + texte rouge foncé (constaté : onboarding). */
 .statut-import.statut-ok { color: #7ed99f; }
 .statut-import.statut-ko {
   color: #7a0c1e;
@@ -5248,8 +5247,8 @@ body, .navbar, .btn, .form-control, .form-select {
   padding: 0.2rem 0.5rem;
   margin-top: 0.15rem;
 }
-/* Note « mode partiel » de la Synthèse (métadonnées absentes) : encart tan
-   clair, accord avec l'identité « aide = tan » du tiroir. */
+/* Note « mode partiel » de la Synthèse (métadonnées absentes) : encart tan
+   clair, accord avec l'identité « aide = tan » du tiroir. */
 .note-import {
   display: flex;
   gap: 0.5rem;
@@ -5263,9 +5262,9 @@ body, .navbar, .btn, .form-control, .form-select {
   margin: 1rem 0;
 }
 .note-import .bi, .note-import svg { color: #a98d76; }
-/* Panneau « Métadonnées » de la Synthèse (E1.6b) : carte infos générales
-   (dl en paires label/valeur). La carte « Répartition budgétaire
-   prévisionnelle » a été déplacée vers la page « Vue annuelle »
+/* Panneau « Métadonnées » de la Synthèse (E1.6b) : carte infos générales
+   (dl en paires label/valeur). La carte « Répartition budgétaire
+   prévisionnelle » a été déplacée vers la page « Vue annuelle »
    (décision utilisateur du 26/12/2026). */
 .meta-panel {
   display: grid;
@@ -5295,9 +5294,9 @@ body, .navbar, .btn, .form-control, .form-select {
 .meta-table { font-size: 0.9rem; margin-bottom: 0; }
 .meta-table th, .meta-table td { text-align: right; }
 .meta-table th:first-child, .meta-table td:first-child { text-align: left; }
-/* ── Import par « chips » (E2) ───────────────────────────────────
+/* ── Import par « chips » (E2) ───────────────────────────────────
    Puces de fichiers ajoutables/retraitables sur le pétrole de la
-   sidebar : fond crème translucide, texte crème, statut ✔ vert clair /
+   sidebar : fond crème translucide, texte crème, statut ✔ vert clair /
    ✖ cramoisi clair (contraste sur fond sombre). Un fichier invalide
    n'exclut que lui-même du calcul (PLAN.md, assouplit C4). */
 .chip-titre {
@@ -5355,7 +5354,7 @@ body, .navbar, .btn, .form-control, .form-select {
   color: rgba(242, 238, 231, 0.55);
   margin: 0.15rem 0 0.4rem;
 }
-/* Sections d'import numérotées (onboarding) : pastille de rang dans le
+/* Sections d'import numérotées (onboarding) : pastille de rang dans le
    titre + micro-texte discret sous le titre. Marge basse resserrée
    (compaction — décision du 26/12/2026). */
 .section-import { margin-bottom: 0.45rem; }
@@ -5377,7 +5376,7 @@ body, .navbar, .btn, .form-control, .form-select {
   color: rgba(242, 238, 231, 0.65);
   margin: -0.15rem 0 0.25rem;
 }
-/* Liste des erreurs par fichier invalide (sous les puces) : fond rouge
+/* Liste des erreurs par fichier invalide (sous les puces) : fond rouge
    clair, texte rouge foncé — lisible sur le pétrole de la sidebar. */
 .chips-erreurs {
   display: flex;
@@ -5399,8 +5398,8 @@ body, .navbar, .btn, .form-control, .form-select {
 .chip-erreur-symbole { flex: 0 0 auto; }
 .chip-erreur-nom { font-weight: 600; overflow-wrap: anywhere; }
 .chip-erreur-msg { flex: 1 1 auto; }
-/* Carte « Premiers pas » (onboarding) : checklist ordonnée, accent tan
-   (identité « aide ») ; pastille numérotée tant que l'étape est en
+/* Carte « Premiers pas » (onboarding) : checklist ordonnée, accent tan
+   (identité « aide ») ; pastille numérotée tant que l'étape est en
    attente, verte ✔ une fois le fichier chargé. */
 .premiers-pas-carte { border-left: 3px solid #a98d76; }
 .premiers-pas-carte .card-header {
@@ -5408,7 +5407,7 @@ body, .navbar, .btn, .form-control, .form-select {
   font-weight: 600;
   color: #003d4c;
 }
-/* En-tête de la carte « Premiers pas » : titre à gauche, bouton « Fermer »
+/* En-tête de la carte « Premiers pas » : titre à gauche, bouton « Fermer »
    à droite (flex). Bouton fantôme discret (onboarding — fermeture manuelle). */
 .premiers-pas-entete {
   display: flex;
@@ -5475,17 +5474,17 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-top: 0.5rem;
   margin-bottom: 0;
 }
-/* Note explicative au-dessus d'un tableau (« Consommation par exercice,
-   CFI et eOTP » — décision du 26/12/2026) : MÊME style que le « Besoin
-   d'aide ? » de la tuile « Premiers pas » (petit texte gris + icône
+/* Note explicative au-dessus d'un tableau (« Consommation par exercice,
+   CFI et eOTP » — décision du 26/12/2026) : MÊME style que le « Besoin
+   d'aide ? » de la tuile « Premiers pas » (petit texte gris + icône
    info héritée) — classe dédiée pour ne pas dépendre du nommage
-   « premiers pas ». */
+   « premiers pas ». */
 .note-explicative {
   font-size: 0.8rem;
   color: #9a938c;
   margin: 0.5rem 0;
 }
-/* Lien vers l'onglet « Aide » (référence dans la tuile Premiers pas) :
+/* Lien vers l'onglet « Aide » (référence dans la tuile Premiers pas) :
    pétrole souligné, hover menthe — contraste AA sur fond carte clair. */
 .premiers-pas-aide a.lien-onglet-aide {
   color: #003d4c;
@@ -5494,14 +5493,14 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .premiers-pas-aide a.lien-onglet-aide:hover { color: #2b9e95; }
 /* Encart confidentialité INTEGRÉ à la tuile Premiers pas (ex-bannière
-   pleine largeur de la Synthèse) : marges/taille/padding ajustés au
+   pleine largeur de la Synthèse) : marges/taille/padding ajustés au
    contexte carte (la règle .confid-app générique reste pour la page Aide). */
 .premiers-pas-carte .confid-app {
   margin: 0.6rem 0;
   padding: 0.65rem 0.9rem;
   font-size: 0.85rem;
 }
-/* Page « Aide » (référence globale — onboarding O3) : cartes empilées,
+/* Page « Aide » (référence globale — onboarding O3) : cartes empilées,
    listes de colonnes compactes, tableau des feuilles métadonnées. */
 .page-aide { max-width: 56rem; }
 .aide-carte { margin-bottom: 1rem; border-left: 3px solid #a98d76; }
@@ -5525,6 +5524,17 @@ body, .navbar, .btn, .form-control, .form-select {
   padding: 0.4rem 0.7rem;
   border-radius: 0.3rem;
   margin: 0.6rem 0;
+}
+.aide-schema {
+  margin: 1rem 0 0.3rem;
+  overflow-x: auto;
+}
+.aide-schema svg {
+  width: 100%;
+  max-width: 860px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
 }
 .aide-tableau { font-size: 0.85rem; margin-top: 0.5rem; }
 .aide-tableau code { color: #003d4c; }
@@ -5554,11 +5564,122 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #003d4c;
   border-bottom-color: #3b9e95;
 }
-/* Tableaux reactable : texte dense (décision utilisateur du 26/12/2026) —
+/* ── Aide (chantier H — restructuration) : sections ANCRÉES de la page
+   Aide (ids « aide-… »), sommaire, guide page par page, glossaire
+   groupé, liens « pour en savoir plus » du tiroir.
+   Le défilement se fait dans .tab-content (fillable = TRUE — cf. plus
+   haut) : scroll-margin-top = petite marge pour détacher le titre du
+   haut du conteneur. NB : guillemets SIMPLES dans le sélecteur
+   d'attribut — le CSS vit dans une chaîne R délimitée par des guillemets
+   doubles. */
+[id^='aide-'] { scroll-margin-top: 0.75rem; }
+.aide-intro { color: #5a544d; margin-top: 0.8rem; }
+/* Sommaire (liste des sections ancrées) */
+.aide-sommaire {
+  background: #f2eee7;
+  border-left: 3px solid #a98d76;
+  border-radius: 0.3rem;
+  padding: 0.7rem 1rem;
+  margin: 1rem 0 1.4rem;
+  font-size: 0.9rem;
+}
+.aide-sommaire .sommaire-titre {
+  font-weight: 600;
+  color: #003d4c;
+  margin-bottom: 0.35rem;
+}
+.aide-sommaire ul {
+  margin-bottom: 0;
+  padding-left: 1.1rem;
+  columns: 2;
+  column-gap: 1.5rem;
+}
+.aide-sommaire li { margin-bottom: 0.15rem; break-inside: avoid; }
+/* Sommaire : soulignement PAR border-bottom (pas text-decoration).
+   Piège : les liens du sommaire portent AUSSI la classe
+   .lien-aide-ancre (ajoutée par le helper lien_aide()) qui impose
+   text-decoration: underline + gras — à spécificité égale (0,1,1),
+   la règle a.lien-aide-ancre (plus loin dans la feuille) gagnait
+   text-decoration : DOUBLE soulignement (underline + border-bottom).
+   Parer avec le sélecteur compound .aide-sommaire
+   a.lien-aide-ancre (0,2,1) qui l'emporte ; le gras est retiré
+   (le titre « Sommaire » est déjà en 600 — hiérarchie titre/liens). */
+.aide-sommaire a,
+.aide-sommaire a.lien-aide-ancre {
+  color: #003d4c;
+  font-weight: 400;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(59, 158, 149, 0.45);
+}
+.aide-sommaire a:hover,
+.aide-sommaire a.lien-aide-ancre:hover {
+  color: #2b9e95;
+  border-bottom-color: #3b9e95;
+}
+/* Titre de section de niveau 1 de la page Aide (#aide-fichiers,
+   #aide-pages, #aide-glossaire…) — les cartes gardent leur en-tête. */
+.aide-titre-section {
+  color: #003d4c;
+  font-weight: 700;
+  font-size: 1.25rem;
+  margin: 1.6rem 0 0.7rem;
+}
+.aide-titre-section .fa { color: #a98d76; margin-right: 0.35rem; }
+/* Guide page par page (#aide-pages) : les 6 pages DANS UNE tuile
+   (carte), séparateurs <hr> entre elles — titre h3 pétrole + texte
+   compact par page (absorbe le détail du tiroir — chantier H).
+   L'espacement vertical est porté par les séparateurs (margin: 0 sur
+   les blocs pour une symétrie au-dessus/en-dessous du hr). */
+.aide-guide-page { margin: 0; }
+.aide-guide-page h3 {
+  color: #003d4c;
+  font-weight: 600;
+  font-size: 1.02rem;
+  margin-bottom: 0.3rem;
+}
+.aide-guide-page h3 .fa { color: #a98d76; margin-right: 0.3rem; }
+.aide-guide-page p, .aide-guide-page ul { font-size: 0.92rem; }
+/* Séparateur entre deux pages de la tuile du guide (tan clair —
+   palette de la page Aide). */
+.aide-sep-guide {
+  margin: 1.1rem 0;
+  border-top: 1px solid #a98d76;
+  opacity: 0.35;
+}
+/* Groupes du glossaire de l'onglet Aide (mêmes conventions que les
+   intertitres du tiroir : capitales pétrole, lettrage). */
+.aide-glossaire-groupe {
+  color: #003d4c;
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin: 0.9rem 0 0.3rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+/* Glossaire en tuile — DEUX COLONNES (demande utilisateur du
+   26/12/2026) : les 3 groupes coulent en colonnes de texte ; chaque
+   groupe (titre + dl, dans un div wrapper) est ATOMIQUE — jamais
+   scindé entre les colonnes. Le titre du 1er groupe : marge haute
+   nulle (le padding de la tuile suffit). */
+.aide-glossaire-colonnes { columns: 2; column-gap: 1.75rem; }
+.aide-glossaire-colonnes > div { break-inside: avoid; }
+.aide-glossaire-colonnes > div:first-child .aide-glossaire-groupe {
+  margin-top: 0;
+}
+/* Liens d'ancre vers l'onglet Aide (tiroir « ? » et sommaire —
+   chantier H) : même style que .lien-onglet-aide (Premiers pas). */
+a.lien-aide-ancre {
+  color: #003d4c;
+  font-weight: 600;
+  text-decoration: underline;
+}
+a.lien-aide-ancre:hover { color: #2b9e95; }
+#tiroir_aide .aide-pied-liens { margin-top: 0.7rem; font-size: 0.85rem; }
+/* Tableaux reactable : texte dense (décision utilisateur du 26/12/2026) —
    16 px par défaut (hérité du body) → 12 px pour les cellules, en-têtes
    et contrôles (recherche, pagination). Le CSS de reactable (chargé après
-   ce bloc) impose « font-size: inherit » aux contrôles de formulaire
-   (même spécificité, il gagne) : d'où le !important sur ceux-ci. */
+   ce bloc) impose « font-size: inherit » aux contrôles de formulaire
+   (même spécificité, il gagne) : d'où le !important sur ceux-ci. */
 .rt-table, .rt-td, .rt-th,
 .rt-table thead th, .rt-table tbody td,
 .rt-pagination-info, .rt-page-info, .rt-page-numbers, .rt-page-size,
@@ -5569,13 +5690,13 @@ body, .navbar, .btn, .form-control, .form-select {
 .rt-page-size-select {
   font-size: 12px !important;
 }
-/* Page « Vue annuelle » : depuis la transposition
+/* Page « Vue annuelle » : depuis la transposition
    des tableaux (natures en colonnes, décision utilisateur du 26/12/2026),
    il y a plus de place horizontalement → texte des tableaux remonté à
    14 px SUR CET ONGLET uniquement (les autres pages restent à 12 px).
-   Spécificité supérieure aux règles 12 px ci-dessus (deux classes) ; le
+   Spécificité supérieure aux règles 12 px ci-dessus (deux classes) ; le
    !important des contrôles de formulaire est conservé (reactable.css,
-   chargé après ce bloc, impose « font-size: inherit »). */
+   chargé après ce bloc, impose « font-size: inherit »). */
 .page-conso-annuelle .rt-table,
 .page-conso-annuelle .rt-td,
 .page-conso-annuelle .rt-th,
@@ -5595,11 +5716,11 @@ body, .navbar, .btn, .form-control, .form-select {
 .page-conso-annuelle .rt-page-size-select {
   font-size: 14px !important;
 }
-/* Tag « statut » de la colonne Total du détail des dépenses (statut
-   dépense, décision du 26/12/2026) : pill au fond de la couleur du
+/* Tag « statut » de la colonne Total du détail des dépenses (statut
+   dépense, décision du 26/12/2026) : pill au fond de la couleur du
    statut (fond + couleur du texte en inline, cf. creer_cellule_statut),
    libellé du statut en info-bulle native (attribut title). Le gras
-   vient de la colonne (colonnes_grasses) ; le fond s'imprime
+   vient de la colonne (colonnes_grasses) ; le fond s'imprime
    (print-color-adjust: exact, cf. imprimer_tableau). */
 .badge-statut {
   display: inline-block;
@@ -5609,16 +5730,16 @@ body, .navbar, .btn, .form-control, .form-select {
   cursor: default;
 }
 /* Descriptif de dépense avec info-bulle (colonnes masquées Nature /
-   Identifiant / Notes exposées au survol — décision du 26/12/2026) :
-   curseur « aide » pour signaler l'info-bulle. Utilisée par l'info-bulle
-   AE/CP de la tuile « Consommation par exercice » (creer_cellule_survol_ae_cp). */
+   Identifiant / Notes exposées au survol — décision du 26/12/2026) :
+   curseur « aide » pour signaler l'info-bulle. Utilisée par l'info-bulle
+   AE/CP de la tuile « Consommation par exercice » (creer_cellule_survol_ae_cp). */
 .description-survol {
   cursor: help;
 }
 /* Descriptif CLIQUABLE du détail des dépenses (décision du 26/12/2026 —
-   remplace l'info-bulle au survol) : curseur « pointeur », teal de la
+   remplace l'info-bulle au survol) : curseur « pointeur », teal de la
    marque au survol — PAS de souligné (décision utilisateur du
-   26/12/2026 : le texte reste naturel, le clic est signalé par le
+   26/12/2026 : le texte reste naturel, le clic est signalé par le
    curseur et la modale). Ouvre la modale de détail (modale_depense). */
 .description-lien {
   color: inherit;
@@ -5629,18 +5750,18 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #3b9e95;
 }
 /* Cellules ÉDITABLES EN PLACE de la table d'affectation (décision
-   utilisateur du 26/12/2026 — remplacent la modale « Affecter ») : le
+   utilisateur du 26/12/2026 — remplacent la modale « Affecter ») : le
    span remplit la cellule (block), curseur pointeur, teal de la marque
    au survol — même langage visuel que .description-lien. Le contrôle
    d'édition (.edition-cellule — select / textarea) est ajouté à
    <body> et positionné en coordonnées de viewport par le JS
-   (afficher, position: FIXED) : le contrôle s'ouvre À L'EMPLACEMENT
-   de la cellule cliquée et ne se déplace PAS au défilement ; la table
+   (afficher, position: FIXED) : le contrôle s'ouvre À L'EMPLACEMENT
+   de la cellule cliquée et ne se déplace PAS au défilement ; la table
    défile horizontalement dans .rt-table (overflow-x: auto), qui
    rognerait tout contrôle ancré dans la cellule près du bord droit.
-   Ancrages (décisions utilisateur du 26/12/2026) : select de
+   Ancrages (décisions utilisateur du 26/12/2026) : select de
    rubrique — coin HAUT GAUCHE du contrôle sur le coin haut gauche de
-   la cellule ; note — sous le texte cliquable (bord droit aligné près
+   la cellule ; note — sous le texte cliquable (bord droit aligné près
    du bord droit de la fenêtre). */
 .cellule-edition {
   display: block;
@@ -5651,10 +5772,10 @@ body, .navbar, .btn, .form-control, .form-select {
 .cellule-edition:hover {
   color: #3b9e95;
 }
-/* Cellule ouverte : marqueur de la cellule en cours d'édition (ajouté
+/* Cellule ouverte : marqueur de la cellule en cours d'édition (ajouté
    et retiré par afficher / fermer — le contrôle, lui, vit dans <body>).
-   DEUX sélecteurs : reactable rend ses cellules en DIV .rt-td (PAS en
-   <td> — constat de validation navigateur du 26/12/2026) ; le <td>
+   DEUX sélecteurs : reactable rend ses cellules en DIV .rt-td (PAS en
+   <td> — constat de validation navigateur du 26/12/2026) ; le <td>
    couvre une table HTML classique. */
 .rt-td.cellule-edition-ouverte,
 td.cellule-edition-ouverte {
@@ -5663,8 +5784,8 @@ td.cellule-edition-ouverte {
   z-index: 10;
 }
 /* Le contrôle est ajouté à <body> et positionné en coordonnées de
-   VIEWPORT par le JS (afficher) — position: FIXED : le contrôle ne se
-   déplace pas au défilement (ni table ni page) ; il se ferme au clic
+   VIEWPORT par le JS (afficher) — position: FIXED : le contrôle ne se
+   déplace pas au défilement (ni table ni page) ; il se ferme au clic
    en dehors / Échap. Pas d'ancrage CSS (top / left calculés côté JS). */
 .edition-cellule {
   position: fixed;
@@ -5681,7 +5802,7 @@ td.cellule-edition-ouverte {
   width: 100%;
 }
 /* En-tête du contrôle d'édition (décision utilisateur du
-   26/12/2026) : rappel de l'identifiant de la dépense (le contrôle est
+   26/12/2026) : rappel de l'identifiant de la dépense (le contrôle est
    FIXED — il ne suit pas la cellule au défilement — l'identifiant
    confirme la cible) + boutons croix (fermer sans enregistrer) /
    coche (enregistrer la note à la souris). */
@@ -5702,9 +5823,9 @@ td.cellule-edition-ouverte {
   font-size: 0.72rem;
   color: #6c757d;
 }
-/* Cible de clic ~28×24 px : l'icône seule (17×15 px) était trop petite
+/* Cible de clic ~28×24 px : l'icône seule (17×15 px) était trop petite
    — risque de viser la coche et de toucher la croix (fermer sans
-   enregistrer), d'où un « enregistrement qui ne prend pas » constaté
+   enregistrer), d'où un « enregistrement qui ne prend pas » constaté
    par l'utilisateur le 26/12/2026. */
 .edition-entete .edition-btn {
   flex: 0 0 auto;
@@ -5724,7 +5845,7 @@ td.cellule-edition-ouverte {
 .edition-entete .edition-btn-valider:hover {
   color: #3b9e95; /* teal de la marque (coche — enregistrer) */
 }
-/* Tuile « Consommation du budget » (onglet Synthèse) : font-size 14 px
+/* Tuile « Consommation du budget » (onglet Synthèse) : font-size 14 px
    (demande utilisateur du 26/12/2026 — plus lisible que le défaut). */
 #tuile_conso_budget .rt-td,
 #tuile_conso_budget .rt-th {
@@ -5747,7 +5868,7 @@ td.cellule-edition-ouverte {
   font-size: 0.75rem;
   vertical-align: middle;
 }
-/* Titre de sous-section de la modale : MÊME style que les intertitres de
+/* Titre de sous-section de la modale : MÊME style que les intertitres de
    la sidebar (.sidebar-section-titre — capitales, graisse, lettrage) mais
    en pétrole pour rester lisible sur fond clair (décision utilisateur du
    26/12/2026). */
@@ -5763,11 +5884,11 @@ td.cellule-edition-ouverte {
   color: #003d4c; /* pétrole */
 }
 /* Croix de fermeture — coin haut droit de la modale (helper
-   croix_fermer_modale ; shiny's modalDialog ne rend AUCUN bouton de
+   croix_fermer_modale ; shiny's modalDialog ne rend AUCUN bouton de
    fermeture par défaut — v1.16, il n'existe pas de paramètre
    closebutton). Doit s'ancrer sur .modal-content (coin haut droit de la
-   MODALE) — or .modal-body est également « position: relative » en
-   Bootstrap 5 et, étant PLUS PROCHE, la capterait : la règle suivante
+   MODALE) — or .modal-body est également « position: relative » en
+   Bootstrap 5 et, étant PLUS PROCHE, la capterait : la règle suivante
    neutralise le positioning du body quand il contient la croix, pour
    que celle-ci s'ancrât bien sur .modal-content. Sans elle, la croix
    serait rendue SOUS le titre (constat utilisateur du 26/12/2026). */
@@ -5792,18 +5913,18 @@ td.cellule-edition-ouverte {
   color: #003d4c; /* pétrole */
   background-color: #f5f3ef;
 }
-/* Boutons PRIMAIRES (teal — la couleur « primary » du thème) : texte
+/* Boutons PRIMAIRES (teal — la couleur « primary » du thème) : texte
    BLANC (décision utilisateur du 26/12/2026 — prolonge fg_blanc_force,
    qui réserve le blanc aux fonds teal saturés). Le thème génère
    --bs-btn-color depuis fg (charbon #3d3935) — illisible sur le teal.
-   Le CSS de l'app est injecté APRÈS celui de bslib : à spécificité
-   égale, c'est lui qui gagne (cf. piège :has() d'AGENTS.md). */
+   Le CSS de l'app est injecté APRÈS celui de bslib : à spécificité
+   égale, c'est lui qui gagne (cf. piège :has() d'AGENTS.md). */
 .btn-primary {
   --bs-btn-color: #ffffff;
   --bs-btn-hover-color: #ffffff;
   --bs-btn-active-color: #ffffff;
 }
-/* Première ligne de synthèse de la modale : Total (tag de statut),
+/* Première ligne de synthèse de la modale : Total (tag de statut),
    libellé du statut en clair, nature, année, ventilation — une seule
    ligne qui passe à la ligne si l'espace manque (flex-wrap). */
 .modale-resume {
@@ -5821,8 +5942,8 @@ td.cellule-edition-ouverte {
 .modale-statut {
   color: #6c665f;
 }
-/* Composantes de la dépense — mini-tuiles (rappel des tuiles « Composantes
-   de la dépense » de la page Synthèse ; décision du 26/12/2026) : fond au
+/* Composantes de la dépense — mini-tuiles (rappel des tuiles « Composantes
+   de la dépense » de la page Synthèse ; décision du 26/12/2026) : fond au
    fond PLEIN de la couleur de la composante, texte lisible (fg_lisible,
    couleur en inline dans modale_depense). Deux lignes (sans / avec
    simplification) avec légende quand la simplification a modifié des
@@ -5866,7 +5987,7 @@ td.cellule-edition-ouverte {
   margin-bottom: 8px;
 }
 /* Lignes brutes de la source — style COMPACT (police réduite, padding
-   resserré ; décision utilisateur du 26/12/2026). */
+   resserré ; décision utilisateur du 26/12/2026). */
 .modale-brutes .modale-table {
   font-size: 0.78rem;
 }
@@ -5875,12 +5996,12 @@ td.cellule-edition-ouverte {
   padding: 2px 6px;
 }
 /* Surbrillance de la ligne survolée dans les tables de lignes brutes
-   (décision utilisateur du 26/12/2026) : teal pâle de la marque. */
+   (décision utilisateur du 26/12/2026) : teal pâle de la marque. */
 .modale-brutes .modale-table tbody tr:hover {
   background-color: #e8f3f2;
 }
-/* Filtres globaux du « Détail des dépenses » — ligne compacte (décision
-   du 26/12/2026) : libellé minuscule au-dessus d'un select natif étroit. */
+/* Filtres globaux du « Détail des dépenses » — ligne compacte (décision
+   du 26/12/2026) : libellé minuscule au-dessus d'un select natif étroit. */
 .filtres-depenses {
   display: flex;
   flex-wrap: wrap;
@@ -5894,7 +6015,7 @@ td.cellule-edition-ouverte {
   gap: 1px;
   margin-bottom: 0; /* annule la marge du .form-group shiny-input-container */
 }
-/* Conteneurs rendus par selectInput (bslib/shiny) : largeur contenue. */
+/* Conteneurs rendus par selectInput (bslib/shiny) : largeur contenue. */
 .filtres-depenses .shiny-input-container {
   width: auto;
   margin-bottom: 0;
@@ -5912,7 +6033,7 @@ td.cellule-edition-ouverte {
   width: auto;
   max-width: 200px;
 }
-/* Boutons d'export / impression du « Détail des dépenses » — compacts
+/* Boutons d'export / impression du « Détail des dépenses » — compacts
    (décision utilisateur du 26/12/2026). */
 .depenses-actions {
   display: flex;
@@ -5930,7 +6051,7 @@ td.cellule-edition-ouverte {
   font-size: 0.8rem;
 }
 /* Sélecteur rendu dans une barre d'actions (.depenses-actions — ex. la
-   rubrique du lot, page d'affectation E4) : largeur contenue, pas de
+   rubrique du lot, page d'affectation E4) : largeur contenue, pas de
    marge de .form-group. */
 .depenses-actions .shiny-input-container {
   width: auto;
@@ -5955,22 +6076,22 @@ td.cellule-edition-ouverte {
   color: #B24C59; /* rouge danger — négatifs */
 }
 /* Largeurs des modales (décision utilisateur du 26/12/2026 — la règle
-   « 90 vw » ne doit plus viser TOUTES les modales) :
-   - modale de DÉTAIL (tables larges : lignes brutes MAP/SIFAC) et modale
-     des ORPHELINES (table) : 90 % du viewport — comme avant ;
+   « 90 vw » ne doit plus viser TOUTES les modales) :
+   - modale de DÉTAIL (tables larges : lignes brutes MAP/SIFAC) et modale
+     des ORPHELINES (table) : 90 % du viewport — comme avant ;
    - TOUTES les autres (formulaire RUBRIQUE, confirmations,
-     affectation) : largeur Bootstrap par défaut (500 px). Révision du
-     26/12/2026 : le formulaire rubrique adopte le MÊME max-width que la
+     affectation) : largeur Bootstrap par défaut (500 px). Révision du
+     26/12/2026 : le formulaire rubrique adopte le MÊME max-width que la
      modale de confirmation de suppression (la largeur intermédiaire de
      680 px a été supprimée).
-   :has() cible la .modal-dialog selon le contenu (navigateurs récents —
+   :has() cible la .modal-dialog selon le contenu (navigateurs récents —
    le repli Bootstrap s'applique sinon). */
 .modal-dialog:has(.modale-detail),
 .modal-dialog:has(.modale-orphelines) {
   max-width: 90vw;
 }
 /* Formulaire rubrique (modale) — présentation COMPACTE (décision
-   utilisateur du 26/12/2026) : texte à la taille des boutons (btn-sm —
+   utilisateur du 26/12/2026) : texte à la taille des boutons (btn-sm —
    0.875 rem), labels en SEMI-GRAS, espacements resserrés entre champs. */
 .modale-form-rubrique {
   font-size: 0.875rem;
@@ -5988,10 +6109,10 @@ td.cellule-edition-ouverte {
   margin-bottom: 0.55rem;
 }
 /* Inputs du formulaire RUBRIQUE en LARGEUR COMPLÈTE (décision
-   utilisateur du 26/12/2026) : le CSS de shiny contraint les conteneurs
+   utilisateur du 26/12/2026) : le CSS de shiny contraint les conteneurs
    d'input à 300 px par défaut
    (.shiny-input-container:not(.shiny-input-container-inline) — largeur
-   mesurée en validation navigateur) ; on le surclasse (spécificité
+   mesurée en validation navigateur) ; on le surclasse (spécificité
    supérieure, quel que soit l'ordre des feuilles) pour que les champs
    remplissent la modale. */
 .modale-form-rubrique .shiny-input-container:not(.shiny-input-container-inline) {
@@ -6002,7 +6123,7 @@ td.cellule-edition-ouverte {
   margin-bottom: 0.55rem;
 }
 /* Boutons d'action PAR LIGNE (colonne Action de la table des rubriques —
-   décision du 26/12/2026) : compacts, alignés, espacement régulier. */
+   décision du 26/12/2026) : compacts, alignés, espacement régulier. */
 .actions-ligne {
   display: inline-flex;
   gap: 4px;
@@ -6014,7 +6135,7 @@ td.cellule-edition-ouverte {
   --bs-btn-font-size: 0.75rem;
   line-height: 1.2;
 }
-/* Conteneur défilant des tables de la modale : une table plus large que
+/* Conteneur défilant des tables de la modale : une table plus large que
    la modale (nombreuses colonnes — lignes brutes MAP/SIFAC) défile
    horizontalement au lieu de déborder. overflow-x: auto suffit — la
    hauteur s'adapte au contenu (pas de défilement vertical ici). */
@@ -6100,41 +6221,36 @@ sidebar_tbb <- sidebar(
   section_import(
     1, "metas", "Métadonnées",
     paste0(
-      "Fichier Excel ou ODS du projet : nom, porteur, budget, ",
-      "répartition, personnel, autres dépenses. Facultatif — sans lui, ",
-      "chargez un fichier de dépenses (MAP ou SIFAC) : le tableau de ",
-      "bord affichera les dépenses importées, mais pas le budget ni le ",
-      "prévisionnel."
+      "Fichier du projet (nom, budget, répartition, personnel, autres ",
+      "dépenses). Facultatif — sans lui, mode partiel (dépenses importées ",
+      "seules). Détails : onglet Aide."
     ),
     "Un fichier unique."
   ),
   section_import(
     2, "map", "Dépenses MAP IRD",
     paste0(
-      "Fichiers Excel des dépenses exportées depuis MAP (plusieurs ",
-      "fichiers possibles — chacun s'ajoute comme une puce, retirable ",
-      "individuellement). Un fichier invalide est ignoré : les autres ",
-      "restent pris en compte."
+      "Exports de dépenses MAP de l'IRD (un ou plusieurs fichiers ; un ",
+      "fichier invalide est ignoré, les autres restent pris en compte). ",
+      "Détails : onglet Aide."
     ),
     "Un ou plusieurs fichiers."
   ),
   section_import(
     3, "sifac", "Dépenses SIFAC",
     paste0(
-      "Fichiers Excel des flux SIFAC (plusieurs fichiers possibles — ",
-      "chacun s'ajoute comme une puce, retirable individuellement). Un ",
-      "fichier invalide est ignoré : les autres restent pris en compte."
+      "Exports de flux SIFAC (un ou plusieurs fichiers ; un fichier ",
+      "invalide est ignoré, les autres restent pris en compte). Détails : ",
+      "onglet Aide."
     ),
     "Un ou plusieurs fichiers."
   ),
   section_import(
     4, "ventilation", "Ventilation budgétaire",
     paste0(
-      "Affectation des dépenses aux rubriques budgétaires. Fichier Excel ",
-      "ou ODS — généré par l'application (page « Affectation des ",
-      "dépenses » du menu « Ventilation ») ou importé. La configuration ",
-      "des rubriques, l'affectation et la consommation par rubrique ",
-      "s'éditent dans l'application."
+      "Affectation des dépenses aux rubriques — se définit dans ",
+      "l'application (menu « Ventilation ») ; le fichier s'exporte puis se ",
+      "réimporte d'une session à l'autre. Détails : onglet Aide."
     ),
     "Un fichier unique."
   ),
@@ -6150,12 +6266,13 @@ sidebar_tbb <- sidebar(
     "simplification_ae",
     tags$span(
       "Simplification des dépenses",
-      # Aide contextuelle (texte provisoire — affiné en E1 ; reformulé
-      # d'après la page Aide de la v1).
+      # Aide contextuelle (chantier H : infobulles COURTES conservées —
+      # aide au point d'usage ; le détail vit dans l'onglet Aide,
+      # #aide-options, et n'est pas répété dans le tiroir).
       aide_tip(paste0(
-        "Évite les engagements négatifs liés aux exercices précédents : ",
+        "Évite les engagements négatifs liés aux exercices précédents : ",
         "simplifie la répartition engagé / payé / bloqué, sans modifier ",
-        "le montant total de chaque dépense."
+        "le montant total de chaque dépense. Détails : onglet Aide."
       ))
     ),
     value = TRUE
@@ -6205,25 +6322,51 @@ sidebar_tbb <- sidebar(
 # dans la navbar, câblé par data-bs-toggle / data-bs-target — mécanisme
 # natif Bootstrap, identique à celui utilisé par l'argument `trigger`
 # de bslib (voir ?bslib::offcanvas, exemple 2 : panneau id + trigger séparé).
-# --- Aide contextuelle par page (tiroir « ? » — onboarding O4) --------
+# --- Aide contextuelle par page (tiroir « ? » — chantier H) -----------
 # Le tiroir affiche une aide RENDERISEE SELON L'ONGLET ACTIF (suivi par JS
-# dans input$onglet_actif — voir le script dans tags$head). Les pages
-# réelles (Synthèse, Aide) ont une vraie aide ; les pages placeholders
-# (E1–E5) une note brève. Fonction PURE `aide_contextuelle_page(onglet,
-# map_charge)` — testable hors session (stratégie E1). `map_charge` (logique)
-# indique qu'au moins un fichier MAP valide est chargé : la note de
-# simplification MAP de la page « Détail des dépenses » n'est alors affichée.
+# dans input$onglet_actif — voir le script dans tags$head). GABARIT COMMUN
+# (chantier H — restructuration de l'aide) : aide CONCISE propre à la page
+# (intro 1–2 phrases + 3–4 puces) + renvois « Pour en savoir plus » vers
+# les ANCRES de l'onglet « Aide » (helper JS tbb_aller_aide, cf.
+# tags$head) — le détail pédagogique vit dans l'onglet Aide, jamais deux
+# fois. Fonction PURE `aide_contextuelle_page(onglet, map_charge)` —
+# testable hors session (stratégie E1). `map_charge` (logique) indique
+# qu'au moins un fichier MAP valide est chargé : la note de simplification
+# MAP de la page « Dépenses » n'est alors affichée.
+# (L'ex-helper `aide_avenir` — notes « page à venir » des placeholders
+# E1–E5 — a été supprimé : toutes les pages réelles sont implémentées.)
 
-# Note brève pour une page placeholder (étape E1–E5 à venir).
-aide_avenir <- function(titre, etape, description) {
-  tags$div(
-    tags$h6(icon("hourglass-half"), paste0("Page « ", titre, " »")),
-    tags$p(description),
-    tags$p(
-      class = "aide-note",
-      icon("circle-info"),
-      paste0("Cette page sera disponible à l'étape ", etape, ".")
-    )
+# Lien vers une ancre de l'onglet « Aide » (tiroir, sommaire, Premiers
+# pas — chantier H) : bascule d'onglet + défilement via tbb_aller_aide().
+# href="#" + preventDefault : le panneau cible peut être masqué — pas de
+# saut de fragment (cf. pièges connus AGENTS.md).
+lien_aide <- function(ancre, libelle) {
+  tags$a(
+    href = "#",
+    class = "lien-aide-ancre",
+    onclick = paste0(
+      "event.preventDefault();",
+      "tbb_aller_aide('", ancre, "');",
+      "return false;"
+    ),
+    libelle
+  )
+}
+
+# Pied d'aide contextuelle (tiroir) : ligne de renvois vers l'onglet
+# « Aide », séparés par des puces — « Pour en savoir plus : … ».
+renvois_aide <- function(...) {
+  liens <- list(...)
+  elements <- list()
+  for (i in seq_along(liens)) {
+    if (i > 1) elements <- c(elements, list(tags$span(" · ")))
+    elements <- c(elements, list(liens[[i]]))
+  }
+  tags$p(
+    class = "aide-pied-liens",
+    icon("circle-info"),
+    " Pour en savoir plus : ",
+    elements
   )
 }
 
@@ -6231,265 +6374,205 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
   contenu <- switch(
     onglet %||% "",
     "Synthèse" = tags$div(
-      tags$h6(icon("gauge-high"), " Page « Synthèse »"),
+      tags$h6(icon("gauge-high"), " Page « Synthèse »"),
       tags$p(
-        "Vue d'ensemble du budget du projet : value boxes (budget total, ",
-        "consommation), les quatre composantes de la dépense (réservé, ",
-        "engagé, payé, bloqué), la tuile « Consommation du budget » ",
-        "(tableau par nature de dépense) et, une fois les métadonnées ",
-        "chargées, le panneau « Métadonnées » (informations générales)."
+        "Vue d'ensemble du budget du projet : tuiles (budget total, ",
+        "disponible, consommation, composantes de la dépense), ",
+        "consommation par nature de dépense et informations générales du ",
+        "projet."
       ),
       tags$ul(
         tags$li(
-          tags$strong("Pour commencer : "),
-          "la carte « Premiers pas » liste les fichiers à charger."
+          tags$strong("Pour commencer : "),
+          "chargez vos fichiers dans la barre latérale — la carte ",
+          "« Premiers pas » suit l'avancement de l'import."
         ),
         tags$li(
-          tags$strong("Consommation du budget : "),
-          "tableau agrégé par nature de dépense — prévisionnel (feuille ",
-          tags$code("repartition"),
-          "), consommé, part consommée (barre proportionnelle, bornée à ",
-          "100 %) et disponible — avec une ligne Total. Les valeurs ",
-          "supérieures à 100 % sont signalées en rouge."
-        ),
-        tags$li(
-          tags$strong("Mode partiel : "),
+          tags$strong("Mode partiel : "),
           "sans fichier de métadonnées, seules les dépenses importées ",
           "(MAP/SIFAC) sont affichées — ni budget, ni prévisionnel."
         ),
         tags$li(
-          tags$strong("Confidentialité : "),
-          "vos fichiers sont traités dans votre session, puis supprimés à la fermeture."
+          tags$strong("Confidentialité : "),
+          "vos fichiers sont traités dans votre session, puis supprimés à ",
+          "la fermeture."
         )
+      ),
+      renvois_aide(
+        lien_aide("aide-demarrage", "Premiers pas"),
+        lien_aide("aide-glossaire", "Glossaire")
       )
     ),
     "Vue annuelle" = tags$div(
-      tags$h6(icon("chart-simple"),
-              " Page « Vue annuelle »"),
+      tags$h6(icon("chart-simple"), " Page « Vue annuelle »"),
       tags$p(
-        "Consommation par exercice, en barres empilées HORIZONTALES : un ",
-        "bandeau par année (le prévisionnel face au consommé), avec le ",
-        "prévisionnel (feuille ",
-        tags$code("repartition"),
-        " des métadonnées) et les composantes consommées (bloqué, réservé, ",
-        "engagé non payé, payé). Sans dépense mais avec métadonnées, seul ",
-        "le prévisionnel est affiché."
+        "Le prévisionnel face à la consommation, exercice par exercice : ",
+        "un bandeau par année (barres horizontales), puis trois tableaux de ",
+        "synthèse."
       ),
       tags$ul(
         tags$li(
-          tags$strong("Tableau « Prévisionnel annuel » : "),
-          "répartition budgétaire prévisionnelle par nature et par année — ",
-          "une colonne par année et une colonne « Total » en gras ",
-          "(orientation non transposée — décision du 26/12/2026), déplacée ",
-          "de la page Synthèse."
+          tags$strong("Prévisionnel : "),
+          "issu de la feuille ", tags$code("repartition"),
+          " des métadonnées ; sans dépense mais avec métadonnées, seul le ",
+          "prévisionnel est affiché."
         ),
         tags$li(
-          tags$strong("Tableau « Consommation annuelle » : "),
-          "une ligne par nature de dépense, une colonne par année et une ",
-          "colonne « Total » en gras ; valeurs négatives en rouge.",
-          " Les indicateurs (prévisionnel, part consommée, disponible) ",
-          "sont dans les tables « Prévisionnel annuel » et « Consommation ",
-          "du budget » (Synthèse)."
+          tags$strong("Avant simplification : "),
+          "le tableau « Consommation par exercice, CFI et eOTP » n'applique ",
+          "PAS la simplification des dépenses — les reports d'engagement y ",
+          "restent visibles."
         ),
         tags$li(
-          tags$strong("Tableau « Consommation par exercice, CFI et eOTP » : "),
-          "consommation agrégée par compte (exercice, nature, CFI, eOTP) : ",
-          "total et composantes (réservé, engagé non payé, payé, bloqué). ",
-          "Calculé AVANT simplification — les reports d'engagement ",
-          "(engagements négatifs d'une année à l'autre) y restent visibles. ",
-          "Le survol de « Engagé (non payé) » révèle les valeurs brutes des ",
-          "AE et CP consommés."
+          tags$strong("AE/CP : "),
+          "survolez « Engagé (non payé) » pour afficher les valeurs brutes ",
+          "des fichiers MAP/SIFAC."
         )
+      ),
+      renvois_aide(
+        lien_aide("aide-page-vue-annuelle", "Guide de la page"),
+        lien_aide("aide-glossaire", "Glossaire")
       )
     ),
     # Onglet « Dépenses » (ex-« Détail des dépenses », renommé le
     # 26/12/2026 — lien direct dans la navbar).
     "Dépenses" = tags$div(
-      tags$h6(icon("euro-sign"), " Page « Dépenses »"),
+      tags$h6(icon("euro-sign"), " Page « Dépenses »"),
       tags$p(
-        "Tableau récapitulatif des dépenses (toutes sources : métadonnées, ",
-        "MAP, SIFAC) : identifiant, nature, année, description, total et ",
-        "composantes (réservé, engagé non payé, payé, bloqué), notes."
+        "Toutes les dépenses du projet (métadonnées, MAP, SIFAC) : total, ",
+        "composantes, statut de la dépense, filtres et exports."
       ),
-      # Sémantique des composantes — déplacée des « Explications » en tête
-      # de page (redondantes avec cette aide — décision utilisateur du
-      # 26/12/2026).
-      tags$p(tags$strong("Composantes de la dépense "), "(colonnes de montants) :"),
+      # La sémantique des composantes (réservé / engagé / payé / bloqué)
+      # vit dans le glossaire de l'onglet Aide (#aide-glossaire — chantier
+      # H) : le tiroir ne fait que renvoyer.
       tags$ul(
         tags$li(
-          tags$em("Total : "),
-          "égal à la somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."
+          tags$strong("Détail par clic : "),
+          "cliquez sur le descriptif d'une dépense — la modale affiche ",
+          "montants et statut, auxiliaires MAP bruts, répartition par ",
+          "compte et lignes brutes de la source."
         ),
         tags$li(
-          tags$em("Réservé : "),
-          "réservation de crédits (typiquement pour des frais de missions à ",
-          "régler ultérieurement ou pour des salaires)."
+          tags$strong("Total coloré : "),
+          "le tag du « Total » porte le statut de la dépense (libellé en ",
+          "info-bulle)."
         ),
         tags$li(
-          tags$em("Engagé (non payé) : "),
-          "engagement de crédits qui ne sont pas encore payés (par exemple ",
-          "dans le cas d'une commande non livrée). Techniquement correspond ",
-          "aux AE consommés moins les CP consommés moins les blocages de fonds."
-        ),
-        tags$li(
-          tags$em("Payé : "),
-          "la somme a été payée au fournisseur/bénéficiaire. Correspond aux ",
-          "CP consommés."
-        ),
-        tags$li(
-          tags$em("Bloqué : "),
-          "blocage de fonds, qui peut arriver notamment lors de missions en ",
-          "fin d'année. Cette somme n'a pas été payée mais ne peut plus être ",
-          "engagée. Il faut contacter les services financiers pour demander ",
-          "un débloquage."
-        )
-      ),
-      tags$ul(
-        tags$li(
-          tags$strong("Colonnes en euros : "),
-          "montants formatés (2 décimales, virgule décimale)."
-        ),
-        tags$li(
-          tags$strong("Ventilation : "),
-          "colonnes « Identifiant » et « Ventilation » dès qu'un fichier de ",
-          "ventilation valide est chargé."
+          tags$strong("Exports : "),
+          "CSV, Excel, ODS — la table complète (colonnes masquées ",
+          "comprises) ; « Imprimer » n'imprime que le tableau."
         ),
         # Note de simplification MAP — affichée uniquement si des fichiers
         # MAP valides sont chargés (argument map_charge, évalué côté serveur).
         if (isTRUE(map_charge)) tags$li(
-          tags$strong("Simplification MAP : "),
-          "certaines dépenses proviennent de l'outil MAP de l'IRD et leur ",
-          "présentation est simplifiée : pour les dépenses multi-années ",
-          "(mission, commande de fin d'année), l'engagement et le paiement ",
-          "peuvent tomber sur des exercices différents — ici tout est ",
-          "regroupé sur l'année où la dépense a été initialement engagée. ",
-          "Cliquez sur le descriptif de la dépense pour en voir le détail."
-        ),
-        tags$li(
-          tags$strong("Détail par clic : "),
-          "cliquez sur le descriptif d'une dépense pour ouvrir une modale ",
-          "détaillée (montants et statut, auxiliaires MAP bruts, répartition ",
-          "par compte, lignes brutes de la source). Les colonnes masquées ",
-          "(nature, identifiant, notes) y sont exposées."
-        ),
-        tags$li(
-          tags$strong("Exports : "),
-          "CSV, Excel, ODS ; « Imprimer » n'imprime que le tableau."
+          tags$strong("Simplification MAP : "),
+          "les dépenses multi-années de l'outil MAP de l'IRD sont regroupées ",
+          "sur l'année d'engagement initial ; la modale de détail montre le ",
+          "détail avant/après simplification."
         )
+      ),
+      renvois_aide(
+        lien_aide("aide-page-depenses", "Guide de la page"),
+        lien_aide("aide-glossaire", "Glossaire"),
+        lien_aide("aide-personnel", "Dépenses de personnel")
       )
     ),
     "Rubriques (configuration)" = tags$div(
-      tags$h6(icon("table"), " Page « Rubriques (configuration) »"),
+      tags$h6(icon("table"), " Page « Rubriques (configuration) »"),
       tags$p(
-        "Rubriques budgétaires de la ventilation : ajout, modification et ",
-        "suppression (l'identifiant est obligatoire et unique). Le groupe ",
-        "forme les lignes de total du tableau de consommation."
+        "Définition des rubriques budgétaires de la ventilation : ",
+        "identifiant (obligatoire et unique), groupe et prévisionnel."
       ),
       tags$ul(
         tags$li(
-          tags$strong("État en mémoire : "),
-          "les modifications ne vivent que dans votre session — l'encadré ",
-          "de sauvegarde (en début de page) propose l'export du fichier ",
-          "de ventilation (Excel ou ODS) pour les conserver."
+          tags$strong("Par ligne : "),
+          "ajout, modification et suppression via les boutons de chaque ",
+          "ligne ; la suppression est confirmée et les dépenses affectées ",
+          "deviennent « non ventilées » (notes conservées)."
         ),
         tags$li(
-          tags$strong("Alertes : "),
-          "budget non ventilé, sur-ventilation (somme des prévisionnels ",
-          "supérieure au budget), lignes sans identifiant, identifiants en ",
-          "doublon."
+          tags$strong("En mémoire : "),
+          "les modifications ne vivent que dans votre session — exportez le ",
+          "fichier de ventilation (encadré en début de page) pour les ",
+          "conserver."
         ),
         tags$li(
-          tags$strong("Suppression : "),
-          "bouton corbeille de la ligne (avec confirmation). Les ",
-          "dépenses affectées à la rubrique supprimée deviennent NON ",
-          "VENTILÉES (leurs notes libres sont conservées)."
+          tags$strong("Alertes : "),
+          "budget non ventilé, sur-ventilation, identifiants manquants ou ",
+          "en doublon."
         )
-      )
+      ),
+      renvois_aide(lien_aide("aide-page-rubriques", "Guide de la page"))
     ),
     "Affectation des dépenses" = tags$div(
-      tags$h6(icon("table-cells-large"),
-              " Page « Affectation des dépenses »"),
+      tags$h6(icon("table-cells-large"), " Page « Affectation des dépenses »"),
       tags$p(
-        "Affectation des dépenses aux rubriques, cellule par cellule : ",
-        "filtres (exercice, nature, CFI, eOTP, source, recherche) et ",
-        "édition en place du tableau."
+        "Affectation des dépenses aux rubriques, cellule par cellule — ",
+        "édition en place du tableau (filtres : exercice, nature, CFI, eOTP, ",
+        "source, recherche)."
       ),
       tags$ul(
         tags$li(
-          tags$strong("En place : "),
-          "cliquez sur la cellule « Ventilation » d'une ligne — un ",
-          "sélect s'ouvre À L'EMPLACEMENT de la cellule (le contrôle ",
-          "remplace la cellule), la valeur est ",
-          "enregistrée à la sélection (« — Non ventilée » pour retirer ",
-          "l'affectation) ; cliquez sur la cellule « Note » pour la ",
-          "modifier (elle s'ouvre SOUS le texte ; Entrée ou clic en ",
-          "dehors valide, Échap annule)."
+          tags$strong("En place : "),
+          "cliquez sur une cellule « Ventilation » ou « Note » — le contrôle ",
+          "s'ouvre à l'emplacement de la cellule ; Entrée ou clic en dehors ",
+          "valide, Échap annule."
         ),
         tags$li(
-          tags$strong("Page masquée : "),
-          "elle est cachée de la navigation tant qu'aucune rubrique ",
-          "(catégorie de ventilation) n'est définie ou qu'aucune ",
-          "dépense n'est chargée (rien à affecter)."
+          tags$strong("Orphelines : "),
+          "les affectations qui pointent une dépense ou une rubrique ",
+          "introuvable sont CONSERVÉES et rejouées quand le fichier manquant ",
+          "est chargé."
         ),
         tags$li(
-          tags$strong("Affectations orphelines : "),
-          "dépense non retrouvée (fichier de dépenses non chargé) ou ",
-          "rubrique supprimée — elles sont CONSERVÉES et rejouées ",
-          "automatiquement quand le fichier manquant est chargé ; ",
-          "consultables (« Voir les lignes ») et supprimables ",
-          "uniquement par « Tout supprimer » (avec confirmation)."
-        ),
-        tags$li(
-          tags$strong("Export : "),
-          "l'état en mémoire s'exporte en Excel ou ODS (format figé : ",
-          "feuilles ", tags$code("configuration"), " et ",
-          tags$code("ventilation"), ") — encadré de sauvegarde en début ",
-          "de page."
+          tags$strong("Export : "),
+          "l'état en mémoire s'exporte en Excel ou ODS (encadré en début de ",
+          "page)."
         )
-      )
+      ),
+      renvois_aide(lien_aide("aide-page-affectation", "Guide de la page"))
     ),
     "Consommation par rubrique" = tags$div(
-      tags$h6(icon("chart-pie"), " Page « Consommation par rubrique »"),
+      tags$h6(icon("chart-pie"), " Page « Consommation par rubrique »"),
       tags$p(
-        "Consommation par rubrique (options d'affichage appliquées, comme ",
-        "le tableau des dépenses) face au prévisionnel : barres empilées ",
-        "HORIZONTALES (une facette par rubrique), puis DEUX tableaux — ",
-        "« Consommation du budget » (prévisionnel, consommé, part ",
-        "consommée, disponible) et « Consommation annuelle » ",
-        "(consommation par année)."
+        "La consommation de chaque rubrique face à son prévisionnel : ",
+        "graphe (une facette par rubrique) puis deux tableaux — budget et ",
+        "annuelle."
       ),
       tags$ul(
         tags$li(
-          tags$strong("Groupes : "),
-          "ligne d'en-tête par groupe (intitulé en tan, en capitales — ",
-          "mêmes sommes que le groupe), puis « NON GROUPÉES » ",
-          "et « Non ventilées »."
+          tags$strong("Groupes : "),
+          "les rubriques sont regroupées par groupe (ligne de total), puis ",
+          "« NON GROUPÉES » et « Non ventilées »."
         ),
         tags$li(
-          tags$strong("Non ventilées : "),
-          "dépenses sans affectation + prévisionnel non ventilé (budget ",
-          "des métadonnées moins la somme des prévisionnels des rubriques)."
+          tags$strong("Non ventilées : "),
+          "dépenses sans affectation + prévisionnel non ventilé (budget des ",
+          "métadonnées moins la somme des prévisionnels des rubriques)."
         ),
         tags$li(
-          tags$strong("Part consommée : "),
-          "« — » quand la rubrique n'a pas de prévisionnel."
+          tags$strong("Options : "),
+          "la simplification et l'exclusion des dépenses nulles s'appliquent ",
+          "ici aussi."
         )
-      )
+      ),
+      renvois_aide(lien_aide("aide-page-conso-rubrique", "Guide de la page"))
     ),
     "Aide" = tags$div(
-      tags$h6(icon("circle-info"), " Page « Aide »"),
+      tags$h6(icon("circle-info"), " Page « Aide »"),
       tags$p(
-        "Vous êtes sur la référence globale : modèle de métadonnées à ",
-        "télécharger, attendus des fichiers MAP/SIFAC, options et mention ",
-        "logiciel. Cette page ne dépend d'aucun fichier chargé."
+        "Vous êtes sur la référence complète du tableau de bord : ",
+        "démarrage, formats des fichiers, guide page par page, glossaire, ",
+        "dépenses de personnel et options. Le tiroir « ? » rappelle ",
+        "l'essentiel de la page affichée."
       )
     ),
     # Onglet inconnu (ou pas encore détecté au démarrage) : aide neutre.
     tags$div(
       tags$h6(icon("circle-info"), " Aide contextuelle"),
       tags$p(
-        "L'aide de la page affichée apparaît ici. Le glossaire ci-dessous ",
-        "s'applique à tout le tableau de bord."
+        "L'aide de la page affichée apparaît ici. Le glossaire (essentiel) ",
+        "ci-dessous s'applique à tout le tableau de bord."
       )
     )
   )
@@ -6505,67 +6588,30 @@ tiroir_aide <- offcanvas(
   # suivi par JS — voir le script dans tags$head). Onboarding O4.
   uiOutput("aide_contextuelle"),
   tags$hr(),
-  # Glossaire GLOBAL (commun à tout le site, indépendant de la page).
-  # Composantes : définitions fidèles à la page « Explications » de la v1 ;
-  # + sources/fichiers et options. Onboarding O4 (glossaire enrichi et
-  # structuré par groupes — au lieu de l'« extrait » initial).
-  tags$h6("Glossaire"),
-  tags$h6(class = "glossaire-groupe", "Composantes de la dépense"),
+  # Glossaire MINIMAL (chantier H) : le strict nécessaire pour lire un
+  # tableau — le glossaire COMPLET (sources/fichiers, sigles, options) vit
+  # dans l'onglet « Aide » (#aide-glossaire), auquel renvoie ce pied.
+  # Avant le chantier H, le glossaire complet était répété ici, sur toutes
+  # les pages (décision utilisateur du 26/12/2026).
+  tags$h6(class = "glossaire-groupe", "Glossaire (essentiel)"),
   tags$dl(
     tags$dt("Total"),
-    tags$dd("Somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."),
+    tags$dd("Somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."),
     tags$dt("Réservé"),
-    tags$dd(paste0(
-      "Réservation de crédits (typiquement pour des frais de missions à ",
-      "régler ultérieurement ou pour des salaires)."
-    )),
-    tags$dt("Engagé (non payé)"),
-    tags$dd(paste0(
-      "Engagement de crédits pas encore payés (ex. commande non livrée). ",
-      "Techniquement : AE consommés − CP consommés − blocages de fonds."
-    )),
+    tags$dd("Crédits réservés (p. ex. salaires ou frais de mission à régler)."),
+    tags$dt("Engagé (non payé)"),
+    tags$dd("Crédits engagés, pas encore payés (p. ex. commande non livrée)."),
     tags$dt("Payé"),
-    tags$dd("Somme payée au fournisseur / bénéficiaire (= CP consommés)."),
+    tags$dd("Somme payée au fournisseur / bénéficiaire."),
     tags$dt("Bloqué"),
     tags$dd(paste0(
-      "Blocage de fonds (p. ex. missions en fin d'année) : non payé mais ",
-      "plus engageable — contacter les services financiers pour débloquer."
-    )),
-    tags$dt("Disponible"),
-    tags$dd("Budget moins la somme des consommations.")
-  ),
-  tags$h6(class = "glossaire-groupe", "Sources et fichiers"),
-  tags$dl(
-    tags$dt("Métadonnées"),
-    tags$dd(paste0(
-      "Fichier du projet (nom, porteur, budget, répartition, personnel, ",
-      "autres dépenses) — facultatif."
-    )),
-    tags$dt("MAP"),
-    tags$dd(paste0(
-      "Outil de gestion des dépenses de l'IRD. Dépenses multi-années ",
-      "regroupées sur l'année d'engagement initial (présentation simplifiée)."
-    )),
-    tags$dt("SIFAC"),
-    tags$dd(paste0(
-      "Outil de gestion financière de l'IRD ; plusieurs lignes par n° de flux."
-    )),
-    tags$dt("Ventilation"),
-    tags$dd("Affectation des dépenses aux rubriques budgétaires (export).")
-  ),
-  tags$h6(class = "glossaire-groupe", "Options"),
-  tags$dl(
-    tags$dt("Simplification des dépenses"),
-    tags$dd(paste0(
-      "Évite les engagements négatifs liés aux exercices précédents : ",
-      "simplifie la répartition engagé / payé / bloqué, sans modifier le ",
-      "montant total."
-    )),
-    tags$dt("Exclure les dépenses nulles"),
-    tags$dd(paste0(
-      "Masque les lignes dont toutes les composantes sont nulles ",
-      "(à un demi-centime près)."
+      "Fonds bloqués : non payés, mais plus engageables — à débloquer auprès ",
+      "des services financiers."
     ))
+  ),
+  tags$p(
+    class = "aide-pied-liens",
+    lien_aide("aide-glossaire", "Glossaire complet & aide par page →")
   )
 )
 
@@ -6608,7 +6654,11 @@ premiers_pas_carte <- function(statuts) {
     ),
     ventilation = list(
       titre = "Ventilation budgétaire",
-      texte = "affectation des dépenses aux rubriques budgétaires."
+      texte = paste0(
+        "affectation des dépenses aux rubriques — se définit dans ",
+        "l'application (menu « Ventilation ») ; le fichier s'exporte ",
+        "puis se réimporte d'une session à l'autre."
+      )
     )
   )
   bslib::card(
@@ -6626,7 +6676,7 @@ premiers_pas_carte <- function(statuts) {
         tags$button(
           class = "btn btn-sm premiers-pas-fermer",
           type = "button",
-          title = "Masquer la carte « Premiers pas »",
+          title = "Masquer la carte « Premiers pas »",
           onclick = paste0(
             "Shiny.setInputValue('premiers_pas_fermer', ",
             "Math.random(), {priority: 'event'});"
@@ -6674,28 +6724,24 @@ premiers_pas_carte <- function(statuts) {
           )
         )
       ),
-      # Référence à l'onglet « Aide » (lien cliquable). Navigation par clic
-      # sur l'onglet role="tab" correspondant — clé = TITRE (les ids bslib
-      # étant aléatoires par session ; même mécanisme que le script de suivi
-      # d'onglet dans tags$head). PAS d'actionButton (carte recréée par
-      # renderUI — cf. pièges connus AGENTS.md).
+      # Référence à l'onglet « Aide » (lien cliquable) — chantier H :
+      # même helper que les liens du tiroir (tbb_aller_aide : bascule
+      # d'onglet par TITRE — les ids bslib étant aléatoires par session —
+      # + défilement vers l'ancre #aide-demarrage). PAS d'actionButton
+      # (carte recréée par renderUI — cf. pièges connus AGENTS.md).
       tags$p(
         class = "premiers-pas-aide",
         icon("circle-info"),
-        " Besoin d'aide ? ",
+        " Besoin d'aide ? ",
         tags$a(
           href = "#",
           class = "lien-onglet-aide",
           onclick = paste0(
             "event.preventDefault();",
-            "var t=document.querySelectorAll(\".navbar [role='tab']\");",
-            "for(var i=0;i<t.length;i++){",
-            "if(t[i].textContent.replace(/\\s+/g,' ').trim()==='Aide')",
-            "{t[i].click();break;}",
-            "}",
+            "tbb_aller_aide('aide-demarrage');",
             "return false;"
           ),
-          "Consulter l'onglet « Aide »"
+          "Consulter l'onglet « Aide »"
         )
       )
     )
@@ -6955,7 +7001,7 @@ page_conso_annuelle <- function() {
         class = "note-explicative",
         icon("circle-info"),
         " La simplification des dépenses n'est pas prise en compte dans ",
-        "cette vue : les montants affichés sont les montants bruts — les ",
+        "cette vue : les montants affichés sont les montants bruts — les ",
         "reports d'engagement (engagements négatifs d'une année à l'autre) ",
         "y restent visibles."
       ),
@@ -7085,12 +7131,12 @@ page_vent_affectation <- function() {
       tags$p(
         class = "note-explicative",
         icon("circle-info"),
-        " Affectez les dépenses aux rubriques : cliquez sur la cellule ",
-        "« Ventilation » d'une ligne — un sélect s'ouvre À L'EMPLACEMENT ",
-        "de la cellule, la valeur est enregistrée à la sélection ; ",
+        " Affectez les dépenses aux rubriques : cliquez sur la cellule ",
+        "« Ventilation » d'une ligne — un sélect s'ouvre À L'EMPLACEMENT ",
+        "de la cellule, la valeur est enregistrée à la sélection ; ",
         "cliquez sur ",
-        "la cellule « Note » pour la modifier (elle s'ouvre SOUS le ",
-        "texte ; Entrée ou clic en dehors ",
+        "la cellule « Note » pour la modifier (elle s'ouvre SOUS le ",
+        "texte ; Entrée ou clic en dehors ",
         "valide, Échap annule). La page est masquée de la navigation tant ",
         "qu'aucune rubrique n'est définie ou qu'aucune dépense n'est ",
         "chargée."
@@ -7137,14 +7183,22 @@ page_vent_conso <- function() {
   )
 }
 
-# --- Page « Aide » (référence globale — onboarding O3) --------------
-# Notice utilisateur de la v2 : modèle de métadonnées EMBARQUÉ
+# --- Page « Aide » (référence globale — onboarding O3, chantier H) ----
+# Notice utilisateur de la v2, RESTRUCTURÉE au chantier H (26/12/2026) :
+# sections ANCRÉES (#aide-demarrage, #aide-fichiers, #aide-pages,
+# #aide-glossaire, #aide-personnel, #aide-options, #aide-exercices) +
+# sommaire — cibles des renvois du tiroir « ? » et de la carte
+# « Premiers pas » (helper JS tbb_aller_aide, cf. tags$head). Principe
+# éditorial : cette page est la RÉFÉRENCE pédagogique (public : chercheurs
+# non comptables — termes expliqués en place) ; le tiroir ne garde que
+# l'essentiel de la page courante. Modèle de métadonnées EMBARQUÉ
 # (v2/www/modele/, décision O3 — liens relatifs, fonctionne hors ligne
 # et au déploiement), attendus des fichiers MAP/SIFAC GÉNÉRÉS depuis
 # les constantes de colonnes (source unique de vérité, AGENTS.md),
-# options et mention logiciel — ex-pied de page SUPPRIMÉ (décision
-# O3 : l'info logiciel/GitHub est reportée ici). Contenu STATIQUE
-# (constantes + textes) : aucune réactivité nécessaire.
+# limites de l'import SIFAC, dépenses de personnel (conseil utilisateur
+# du 26/12/2026), options et mention logiciel — ex-pied de page SUPPRIMÉ
+# (décision O3 : l'info logiciel/GitHub est reportée ici). Contenu
+# STATIQUE (constantes + textes) : aucune réactivité nécessaire.
 
 # Lien de téléchargement d'un modèle embarqué (www/modele/) — URL
 # RELATIVE (résolue à la racine de l'app → compatible …/tbb/v2/ en prod).
@@ -7163,10 +7217,144 @@ liste_colonnes <- function(cols) {
   tags$ul(class = "liste-colonnes", lapply(cols, tags$li))
 }
 
+# --- Schémas SVG de la tuile « Composantes de la dépense » (onglet Aide) --
+# SVG INLINE (pas de fichier externe — imprimable, style cohérent avec la
+# marque), construits en paste de lignes à guillemets SIMPLES R : un
+# marqueur brut r"(...)" se fermerait à la première séquence `)"` (cf.
+# pièges connus dans AGENTS.md).
+#
+# Schéma 1 — grille des notions sources → composantes
+# (validation utilisateur du 26/12/2026, stylage des box du panneau 2) :
+#   ligne 1 : Solde réservations (1/4, haute sur 2 lignes) + AE consommés
+#             (3/4) ;
+#   ligne 2 : suite de Solde réservations + case vide (le « reste » des AE)
+#             + CP consommés + Blocage de fonds ;
+#   ligne 3 : les 4 composantes MUTUELLEMENT EXCLUSIVES (fonds pleins) ;
+#   ligne 4 : Total consommé (pleine largeur).
+# AUCUNE flèche (décision utilisateur du 26/12/2026 : il n'y a pas de flux
+# mais des équivalences) — symboles + entre les composantes et = devant le
+# Total, dans les gouttières.
+schema_composantes_svg <- function() {
+  htmltools::HTML(paste(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="Open Sans, Arial, sans-serif" role="img" aria-label="Grille : des notions sources aux composantes">',
+    '  <rect width="760" height="420" fill="#ffffff"/>',
+    '',
+    '  <text x="24" y="28" font-size="15" font-weight="700" fill="#003d4c">Des notions sources aux composantes</text>',
+    '  <text x="24" y="46" font-size="11" fill="#5a5a5a">Notions sources (lignes 1–2) compatibles ; composantes (ligne 3) mutuellement exclusives — chaque euro compté une fois.</text>',
+    '',
+    '  <!-- ===== Ligne 1 ===== -->',
+    '  <!-- Solde réservations : 1/4 de large, 2 lignes de haut -->',
+    '  <rect x="24" y="60" width="169" height="154" rx="6" fill="#fdfaeb" stroke="#CCBB44" stroke-width="1.5"/>',
+    '  <text x="108.5" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#6e621a">Solde réservations</text>',
+    '  <text x="108.5" y="146" text-anchor="middle" font-size="8.5" fill="#5a5a5a">crédits mis de côté,</text>',
+    '  <text x="108.5" y="157" text-anchor="middle" font-size="8.5" fill="#5a5a5a">non engagés</text>',
+    '',
+    '  <!-- AE consommés : 3/4 de large, 1 ligne -->',
+    '  <rect x="205" y="60" width="531" height="64" rx="6" fill="#ffffff" stroke="#4477AA" stroke-width="1.5"/>',
+    '  <text x="470.5" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#4477AA">AE consommés</text>',
+    '  <text x="470.5" y="102" text-anchor="middle" font-size="8.5" fill="#5a5a5a">autorisations d\'engagement (commande signée, contrat)</text>',
+    '',
+    '  <!-- ===== Ligne 2 ===== -->',
+    '  <!-- (case vide en 1/4 — l\'espace entre AE et Engagé est le « reste ») -->',
+    '  <rect x="386" y="150" width="169" height="64" rx="6" fill="#ffffff" stroke="#228833" stroke-width="1.5"/>',
+    '  <text x="470.5" y="178" text-anchor="middle" font-size="11" font-weight="700" fill="#228833">CP consommés</text>',
+    '  <text x="470.5" y="192" text-anchor="middle" font-size="8.5" fill="#5a5a5a">crédits de paiements (⊂ AE)</text>',
+    '',
+    '  <rect x="567" y="150" width="169" height="64" rx="6" fill="#ffffff" stroke="#B24C59" stroke-width="1.5"/>',
+    '  <text x="651.5" y="178" text-anchor="middle" font-size="11" font-weight="700" fill="#B24C59">Blocage de fonds</text>',
+    '  <text x="651.5" y="192" text-anchor="middle" font-size="8.5" fill="#5a5a5a">montants bloqués</text>',
+    '',
+    '  <!-- ===== Ligne 3 — composantes (fonds pleins) ===== -->',
+    '  <rect x="30" y="240" width="157" height="64" rx="6" fill="#CCBB44"/>',
+    '  <text x="108.5" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2b2a1e">Réservé</text>',
+    '  <text x="108.5" y="284" text-anchor="middle" font-size="9.5" fill="#2b2a1e">mis de côté, non engagé</text>',
+    '',
+    '  <rect x="211" y="240" width="157" height="64" rx="6" fill="#4477AA"/>',
+    '  <text x="289.5" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Engagé (non payé)</text>',
+    '  <text x="289.5" y="284" text-anchor="middle" font-size="9.5" fill="#ffffff">pas encore payé</text>',
+    '',
+    '  <rect x="392" y="240" width="157" height="64" rx="6" fill="#228833"/>',
+    '  <text x="470.5" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Payé</text>',
+    '  <text x="470.5" y="284" text-anchor="middle" font-size="9.5" fill="#ffffff">réglé (CP)</text>',
+    '',
+    '  <rect x="573" y="240" width="157" height="64" rx="6" fill="#B24C59"/>',
+    '  <text x="651.5" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Bloqué</text>',
+    '  <text x="651.5" y="284" text-anchor="middle" font-size="9.5" fill="#ffffff">plus engageables</text>',
+    '',
+    '  <!-- ===== Ligne 4 — Total ===== -->',
+    '  <rect x="24" y="330" width="712" height="52" rx="8" fill="#ebe7e0" stroke="#a98d76"/>',
+    '  <text x="380" y="352" text-anchor="middle" font-size="12.5" font-weight="700" fill="#003d4c">Total consommé</text>',
+    '  <text x="380" y="366" text-anchor="middle" font-size="9.5" fill="#5a5a5a">somme des 4 composantes</text>',
+    '',
+    '  <!-- Symboles d\'addition et d\'égalité (pas de flèches : il n\'y a pas',
+    '       de flux, mais des équivalences) -->',
+    '  <text x="199" y="278" text-anchor="middle" font-size="16" font-weight="700" fill="#003d4c">+</text>',
+    '  <text x="380" y="278" text-anchor="middle" font-size="16" font-weight="700" fill="#003d4c">+</text>',
+    '  <text x="561" y="278" text-anchor="middle" font-size="16" font-weight="700" fill="#003d4c">+</text>',
+    '  <text x="380" y="322" text-anchor="middle" font-size="16" font-weight="700" fill="#003d4c">=</text>',
+    '',
+    '  <!-- Note de bas de page -->',
+    '  <text x="380" y="404" text-anchor="middle" font-size="10" fill="#5a5a5a">AE consommés = CP consommés + Blocage de fonds + Engagé (non payé) — l\'engagé est le reste des AE.</text>',
+    '</svg>',
+    collapse = "\n"
+  ))
+}
+
+# Schéma 2 — du consommé au disponible (même grille, validation
+# utilisateur du 26/12/2026) : ligne 1 Total consommé + Disponible (teal
+# de la marque) ; ligne 2 Budget total prévisionnel (pétrole, pleine
+# largeur) ; symbole = au centre (équivalence, pas de flux — aucune flèche).
+schema_consomme_dispo_svg <- function() {
+  htmltools::HTML(paste(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="Open Sans, Arial, sans-serif" role="img" aria-label="Schéma : du consommé au disponible">',
+    '  <rect width="760" height="240" fill="#ffffff"/>',
+    '',
+    '  <text x="24" y="28" font-size="15" font-weight="700" fill="#003d4c">Du consommé au disponible</text>',
+    '  <text x="24" y="46" font-size="11" fill="#5a5a5a">Le budget total prévisionnel se décompose en total consommé et en disponible.</text>',
+    '',
+    '  <!-- ===== Ligne 1 — Total consommé + Disponible ===== -->',
+    '  <rect x="24" y="64" width="330" height="64" rx="8" fill="#ebe7e0" stroke="#a98d76"/>',
+    '  <text x="189" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="#003d4c">Total consommé</text>',
+    '  <text x="189" y="106" text-anchor="middle" font-size="9.5" fill="#5a5a5a">somme des 4 composantes</text>',
+    '',
+    '  <text x="380" y="102" text-anchor="middle" font-size="18" font-weight="700" fill="#003d4c">+</text>',
+    '',
+    '  <rect x="406" y="64" width="330" height="64" rx="8" fill="#3b9e95"/>',
+    '  <text x="571" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Disponible</text>',
+    '  <text x="571" y="106" text-anchor="middle" font-size="9.5" fill="#ffffff">= Budget − Total consommé</text>',
+    '',
+    '  <!-- Symbole d\'égalité (pas de flèche : équivalence, pas de flux) -->',
+    '  <text x="380" y="146" text-anchor="middle" font-size="16" font-weight="700" fill="#003d4c">=</text>',
+    '',
+    '  <!-- ===== Ligne 2 — Budget total prévisionnel ===== -->',
+    '  <rect x="24" y="154" width="712" height="52" rx="8" fill="#003d4c"/>',
+    '  <text x="380" y="176" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Budget total prévisionnel</text>',
+    '  <text x="380" y="191" text-anchor="middle" font-size="10" fill="#c9dde3">métadonnées — hors frais de gestion</text>',
+    '',
+    '  <!-- Note de bas de page -->',
+    '  <text x="380" y="226" text-anchor="middle" font-size="10" fill="#5a5a5a">Total consommé + Disponible = Budget total prévisionnel.</text>',
+    '</svg>',
+    collapse = "\n"
+  ))
+}
+
 page_aide <- function() {
   tags$div(
     class = "page-aide",
     tags$h1("Aide"),
+    # Intro — comment s'organise l'aide (chantier H) : cette page est la
+    # RÉFÉRENCE complète ; le tiroir « ? » rappelle l'essentiel de la page
+    # courante et renvoie vers les sections ancrées ci-dessous.
+    tags$p(
+      class = "aide-intro",
+      "Cette page est la ",
+      tags$strong("référence complète"),
+      " du tableau de bord : démarrage, formats des fichiers attendus, ",
+      "guide page par page, glossaire, dépenses de personnel et options. ",
+      "Le tiroir « ? » de la barre supérieure rappelle, pour la page ",
+      "affichée, l'essentiel en quelques lignes — avec les renvois vers ",
+      "les sections détaillées ci-dessous."
+    ),
     # Confidentialité — rappel (règle absolue du projet)
     tags$div(
       class = "confid-app",
@@ -7177,149 +7365,79 @@ page_aide <- function() {
         "fermeture (ni base de données, ni cookie, ni journal)."
       )
     ),
+    # Sommaire (chantier H) : liens vers les sections ancrées — même
+    # mécanisme que les liens du tiroir (helper JS tbb_aller_aide, cf.
+    # tags$head) : bascule sur l'onglet Aide (déjà actif ici) + défilement.
+    tags$nav(
+      class = "aide-sommaire",
+      tags$p(class = "sommaire-titre", icon("list-ul"), " Sommaire"),
+      tags$ul(
+        tags$li(lien_aide("aide-demarrage", "Premiers pas")),
+        tags$li(lien_aide("aide-exercices",
+                          "Quel(s) exercice(s) prendre en compte ?")),
+        tags$li(lien_aide("aide-personnel",
+                          "Dépenses de personnel (ressources humaines)")),
+        tags$li(lien_aide("aide-composantes",
+                          "Les composantes de la dépense")),
+        tags$li(lien_aide("aide-fichiers", "Formats des fichiers")),
+        tags$li(lien_aide("aide-pages", "Guide page par page")),
+        tags$li(lien_aide("aide-glossaire", "Glossaire")),
+        tags$li(lien_aide("aide-options", "Options"))
+      )
+    ),
 
-    # --- Fichier de métadonnées (facultatif) ------------------------
-    card(
-      class = "aide-carte",
-      card_header(tags$span(icon("table"), " Fichier de métadonnées")),
-      card_body(
-        tags$p(
-          "Fichier Excel ou ODS décrivant le projet : nom, porteur, budget, ",
-          "répartition budgétaire, personnel et autres dépenses. ",
-          tags$strong("Facultatif"), " — sans lui, le tableau de bord fonctionne ",
-          "en mode partiel (seules les dépenses MAP/SIFAC importées sont ",
-          "affichées, sans budget ni prévisionnel)."
-        ),
-        tags$p(
-          class = "aide-telechargement",
-          "Télécharger le modèle : ",
-          lien_modele("metadonnees_modele.xlsx", "modèle Excel (.xlsx)"),
-          " ",
-          lien_modele("metadonnees_modele.ods", "modèle LibreOffice (.ods)")
-        ),
-        tags$p(
-          class = "aide-note",
-          icon("circle-info"),
-          " Le modèle contient quatre feuilles. Respectez leurs en-têtes et ",
-          "l'offset d'en-tête (nombre de lignes ignorées avant la ligne de ",
-          "colonnes) — un écart rend le fichier invalide."
-        ),
-        tags$table(
-          class = "table table-sm aide-tableau",
-          tags$thead(tags$tr(
-            tags$th("Feuille"),
-            tags$th("En-tête (lignes ignorées)"),
-            tags$th("Colonnes requises")
-          )),
-          tags$tbody(
-            tags$tr(
-              tags$td(tags$code("metadonnees")),
-              tags$td("2"),
-              tags$td(paste(cols_feuille_metadonnees, collapse = ", "))
+    # --- Premiers pas (démarrage — chantier H) -------------------------
+    # Absorbe les explications détaillées de la sidebar (infobulles
+    # courtes conservées comme aide au point d'usage).
+    tags$section(
+      id = "aide-demarrage",
+      card(
+        class = "aide-carte",
+        card_header(tags$span(icon("rocket"), " Premiers pas")),
+        card_body(
+          tags$p(
+            "Chargez vos fichiers dans la ",
+            tags$strong("barre latérale"),
+            " (sidebar) : chaque fichier s'ajoute comme une ",
+            tags$strong("puce"),
+            " retirable individuellement, avec son statut (✔ fichier valide ",
+            "chargé, ✖ fichier invalide — la raison du refus est affichée ",
+            "sous la puce). L'ordre de chargement n'est pas imposé ; le ",
+            "tableau de bord se met à jour au fil de l'import."
+          ),
+          tags$ul(
+            tags$li(
+              tags$strong("Métadonnées"),
+              " (facultatif) — le projet : nom, porteur, budget, répartition, ",
+              "personnel, autres dépenses."
             ),
-            tags$tr(
-              tags$td(tags$code("repartition")),
-              tags$td("2"),
-              tags$td(paste(cols_feuille_repartition, collapse = ", "))
+            tags$li(
+              tags$strong("Dépenses MAP"),
+              " — exports de dépenses de l'outil MAP de l'IRD (un ou ",
+              "plusieurs fichiers)."
             ),
-            tags$tr(
-              tags$td(tags$code("personnel")),
-              tags$td("6"),
-              tags$td(paste0(paste(cols_feuille_personnel, collapse = ", "),
-                             " (+ « notes » optionnel)"))
+            tags$li(
+              tags$strong("Dépenses SIFAC"),
+              " — exports de flux SIFAC (un ou plusieurs fichiers)."
             ),
-            tags$tr(
-              tags$td(tags$code("autres_depenses")),
-              tags$td("7"),
-              tags$td(paste0(paste(cols_feuille_autres_depenses, collapse = ", "),
-                             " (+ « notes » optionnel)"))
+            tags$li(
+              tags$strong("Ventilation budgétaire"),
+              " (facultatif) — affectation des dépenses aux rubriques ; se ",
+              "définit dans l'application (menu « Ventilation »), puis le ",
+              "fichier s'exporte et se réimporte d'une session à l'autre."
             )
-          )
-        ),
-        tags$p(
-          class = "aide-note",
-          icon("circle-info"),
-          " Format ODS : les cellules datées converties en chaînes ",
-          "« jj/mm/aaaa » (LibreOffice) sont reconvertes automatiquement."
-        )
-      )
-    ),
-
-    # --- Fichiers MAP IRD -------------------------------------------
-    card(
-      class = "aide-carte",
-      card_header(tags$span(icon("table"), " Fichiers MAP IRD")),
-      card_body(
-        tags$p(
-          "Exports de dépenses MAP (un ou plusieurs fichiers .xlsx). Chaque ",
-          "fichier s'ajoute comme une puce retirable ; un fichier invalide ",
-          "n'est ignoré que lui-même (les autres restent pris en compte)."
-        ),
-        tags$h6("Colonnes requises"),
-        liste_colonnes(cols_map_requises),
-        tags$h6(
-          "Colonnes optionnelles ",
-          tags$span(class = "aide-optionnel",
-                    "(détail des dépenses et diagnostics)")
-        ),
-        liste_colonnes(cols_map_optionnelles_toutes)
-      )
-    ),
-
-    # --- Fichiers SIFAC ---------------------------------------------
-    card(
-      class = "aide-carte",
-      card_header(tags$span(icon("table"), " Fichiers SIFAC")),
-      card_body(
-        tags$p(
-          "Exports de flux SIFAC (un ou plusieurs fichiers .xlsx ; plusieurs ",
-          "lignes par n° de flux). Les dépenses SIFAC sont calculées (engagé ",
-          "et payé ; « Montant engagé HTR » / « Montant payé HTR ») et ",
-          "présentées dans le détail des dépenses — cliquez sur un descriptif ",
-          "pour en voir le détail (lignes du flux)."
-        ),
-        tags$h6("Colonnes requises"),
-        liste_colonnes(cols_sifac_requises)
-      )
-    ),
-
-    # --- Fichier de ventilation budgétaire (facultatif) ----------------
-    # Structure vérifiée au chargement (valider_ventilation) : feuilles et
-    # colonnes requises documentées ici — sources : les constantes
-    # cols_feuille_configuration / cols_feuille_ventilation (source unique
-    # de vérité, AGENTS.md).
-    card(
-      class = "aide-carte",
-      card_header(
-        tags$span(icon("table"), " Fichier de ventilation budgétaire")
-      ),
-      card_body(
-        tags$p(
-          "Fichier Excel ou ODS associant les dépenses aux rubriques de ",
-          "ventilation du budget. Il peut être GÉNÉRÉ par l'application ",
-          "(page « Affectation des dépenses » du menu « Ventilation », au ",
-          "format Excel ou ODS) ou importé. La structure est vérifiée au ",
-          "chargement : deux feuilles, en-têtes en ligne 1, colonnes ",
-          "requises ci-dessous. La configuration des rubriques, ",
-          "l'affectation des dépenses et la consommation par rubrique ",
-          "s'éditent dans les pages du menu « Ventilation » — les ",
-          "modifications restent en mémoire jusqu'à l'export du fichier."
-        ),
-        tags$table(
-          class = "table table-sm aide-tableau",
-          tags$thead(tags$tr(
-            tags$th("Feuille"),
-            tags$th("Colonnes requises")
-          )),
-          tags$tbody(
-            tags$tr(
-              tags$td(tags$code("configuration")),
-              tags$td(paste(cols_feuille_configuration, collapse = ", "))
-            ),
-            tags$tr(
-              tags$td(tags$code("ventilation")),
-              tags$td(paste(cols_feuille_ventilation, collapse = ", "))
-            )
+          ),
+          tags$p(
+            class = "aide-note",
+            icon("circle-info"),
+            " Un fichier invalide n'invalide que LUI-MÊME : les autres ",
+            "fichiers restent pris en compte."
+          ),
+          tags$p(
+            tags$strong("Mode partiel : "),
+            "le fichier de métadonnées est facultatif. Sans lui, le tableau ",
+            "de bord fonctionne avec les seules dépenses importées ",
+            "(MAP/SIFAC) — ni budget, ni prévisionnel."
           )
         )
       )
@@ -7328,46 +7446,775 @@ page_aide <- function() {
     # --- Quel(s) exercice(s) prendre en compte ? (guidage v1) ---------
     # Recommandations de périmètre (toute la convention vs un seul
     # exercice pour une dotation non fongible) — repris de l'aide v1.
-    card(
-      class = "aide-carte",
-      card_header(tags$span(icon("calendar-days"),
-                            " Quel(s) exercice(s) prendre en compte ?")),
-      card_body(
-        tags$p(
-          "Pour suivre les dépenses d'une convention de recherche, il est ",
-          "préférable de considérer l'ensemble de la convention depuis le ",
-          "début — donc tous les exercices (années) qui la concernent. Le ",
-          "fichier de métadonnées décrit alors tout le prévisionnel (du ",
-          "début à la fin de la convention), tandis que les exports de ",
-          "dépenses couvrent tous les exercices comptables : les informations ",
-          "d'une mission ou d'une commande sur plusieurs exercices sont ",
-          "ainsi fusionnées."
-        ),
-        tags$p(
-          "Pour le suivi d'une dotation non fongible (non reportable d'une ",
-          "année sur l'autre), il est préférable de limiter le suivi à un ",
-          "seul exercice à la fois."
+    tags$section(
+      id = "aide-exercices",
+      card(
+        class = "aide-carte",
+        card_header(tags$span(icon("calendar-days"),
+                              " Quel(s) exercice(s) prendre en compte ?")),
+        card_body(
+          tags$p(
+            "Pour suivre les dépenses d'une convention de recherche, il est ",
+            "préférable de considérer l'ensemble de la convention depuis le ",
+            "début — donc tous les exercices (années) qui la concernent. Le ",
+            "fichier de métadonnées décrit alors tout le prévisionnel (du ",
+            "début à la fin de la convention), tandis que les exports de ",
+            "dépenses couvrent tous les exercices comptables : les informations ",
+            "d'une mission ou d'une commande sur plusieurs exercices sont ",
+            "ainsi fusionnées."
+          ),
+          tags$p(
+            "Pour le suivi d'une dotation non fongible (non reportable d'une ",
+            "année sur l'autre), il est préférable de limiter le suivi à un ",
+            "seul exercice à la fois."
+          )
+        )
+      )
+    ),
+
+    # --- Dépenses de personnel (ressources humaines) (chantier H) ------
+    # Conseil général de l'utilisateur du 26/12/2026 : le suivi du
+    # personnel se fait MANUELLEMENT dans la feuille personnel des
+    # métadonnées ; MAP/SIFAC ne sont pas fidèles (pas de PPE, salariés
+    # non identifiés) ; la feuille permet de distinguer prévu (réserve)
+    # et payé.
+    tags$section(
+      id = "aide-personnel",
+      card(
+        class = "aide-carte",
+        card_header(tags$span(icon("users"),
+                              " Dépenses de personnel (ressources humaines)")),
+        card_body(
+          tags$p(
+            tags$strong("Recommandation : "),
+            "suivre les dépenses de personnel ",
+            tags$strong("manuellement dans la feuille ",
+                        tags$code("personnel"),
+                        " du fichier de métadonnées"),
+            " — et non via les exports MAP/SIFAC."
+          ),
+          tags$p(
+            "La feuille ", tags$code("personnel"),
+            " permet de distinguer les deux temps de la dépense de ",
+            "personnel : ce qui est ", tags$strong("prévu"),
+            " (colonne « réserve » — p. ex. réservation de crédits pour des ",
+            "salaires à venir) et ce qui est ", tags$strong("déjà payé"),
+            " (colonne « payé »). Le tableau de bord reflète cette ",
+            "distinction."
+          ),
+          tags$p(
+            class = "aide-note",
+            icon("triangle-exclamation"),
+            tags$strong("Pourquoi pas MAP/SIFAC ? "),
+            "MAP ne récupère qu'une partie des dépenses de personnel : ",
+            "n'inclut pas la PPE (provision pour pertes d'emploi) et ",
+            "n'identifie pas les salariés. SIFAC n'identifie pas le ",
+            "personnel du tout. Les exports ne permettent donc pas un suivi ",
+            "fidèle — la saisie manuelle dans les métadonnées est le seul ",
+            "moyen de le maîtriser."
+          )
+        )
+      )
+    ),
+
+    # --- Les composantes de la dépense (tuile dédiée) -----------------
+    # Concept central : passage des notions sources COMPATIBLES (AE, CP,
+    # blocage, solde réservations — elles coexistent sur une même ligne) au
+    # découpage MUTUELLEMENT EXCLUSIF des crédits consommés (réservé,
+    # engagé non payé, payé, bloqué), puis consommé = somme des 4 et
+    # disponible = budget − consommé. Illustré par schema_composantes_svg()
+    # (grille des notions sources → composantes) et schema_consomme_dispo_svg()
+    # (consommé + disponible = budget).
+    tags$section(
+      id = "aide-composantes",
+      tags$h2(class = "aide-titre-section", icon("diagram-project"),
+              " Les composantes de la dépense"),
+      card(
+        class = "aide-carte",
+        card_body(
+          tags$p(
+            "Le tableau de bord décompose chaque dépense — et le budget du ",
+            "projet — en ", tags$strong("quatre composantes"), " qui ne se ",
+            "chevauchent pas : chaque euro n'est compté qu'une seule fois. ",
+            "Comprendre leur articulation est la clé pour lire les tuiles et ",
+            "les tableaux."
+          ),
+
+          tags$h6(icon("arrow-right-arrow-left"),
+                  " Des notions sources aux composantes"),
+          tags$p(
+            "Les outils de gestion (MAP, SIFAC) et les métadonnées expriment ",
+            "la consommation par des notions ", tags$strong("compatibles"),
+            " : elles peuvent coexister sur une même ligne."
+          ),
+          tags$ul(
+            tags$li(tags$strong("Solde réservations"),
+                    " — crédits mis de côté pour une dépense pas encore ",
+                    "engagée (mission à venir, salaires)."),
+            tags$li(tags$strong("AE consommés"),
+                    " — montants engagés (commande signée, contrat)."),
+            tags$li(tags$strong("CP consommés"),
+                    " — montants payés ; le paiement est une sous-partie de ",
+                    "l'engagement : on paie ce qu'on a engagé."),
+            tags$li(tags$strong("Blocage de fonds"),
+                    " — montants bloqués (p. ex. mission de fin d'année) : ",
+                    "ni payés, ni réengageables.")
+          ),
+          tags$p(
+            "L'application réorganise ces notions en ",
+            tags$strong("quatre composantes mutuellement exclusives"), " :"
+          ),
+          tags$ul(
+            tags$li(tags$strong("Réservé"),
+                    " = solde réservations (mis de côté, non engagé)."),
+            tags$li(tags$strong("Payé"), " = CP consommés."),
+            tags$li(tags$strong("Bloqué"), " = blocage de fonds."),
+            tags$li(tags$strong("Engagé (non payé)"), " = le ",
+                    tags$strong("reste"), " des AE une fois déduits les CP et ",
+                    "les blocages : ", tags$code("AE − CP − Blocage"), ".")
+          ),
+          # Schéma explicatif (SVG inline) — en fin de sous-section
+          tags$div(class = "aide-schema", schema_composantes_svg()),
+
+          tags$h6(icon("calculator"), " Du consommé au disponible"),
+          tags$ul(
+            tags$li(tags$strong("Total consommé"),
+                    " = Réservé + Engagé (non payé) + Payé + Bloqué."),
+            tags$li(tags$strong("Disponible"),
+                    " = Budget total prévisionnel − Total consommé.")
+          ),
+
+          # Schéma explicatif (SVG inline) — en fin de sous-section
+          tags$div(class = "aide-schema", schema_consomme_dispo_svg()),
+
+          tags$h6(icon("scale-balanced"),
+                  " Pourquoi ? Les règles de la comptabilité publique"),
+          tags$ul(
+            tags$li(tags$strong("Engagement (AE) : "),
+                    "une institution publique n'inscrit une dépense que si ",
+                    "celle-ci est couverte par une autorisation d'engagement. ",
+                    "S'engager = créer une obligation légale de payer."),
+            tags$li(tags$strong("Paiement (CP) : "),
+                    "chaque paiement doit être couvert par des crédits de ",
+                    "paiement disponibles l'année où la dépense est exigible. ",
+                    "AE et CP sont deux autorisations distinctes : on engage en ",
+                    "N, on paie en N — ou plus tard pour un contrat pluriannuel."),
+            tags$li(tags$strong("Annuité : "),
+                    "les crédits sont ouverts pour un exercice budgétaire ; ",
+                    "selon la nature de la dépense, les crédits non consommés ",
+                    "sont plus ou moins reportables — d'où l'importance du ",
+                    "périmètre retenu (voir ",
+                    lien_aide("aide-exercices",
+                              "Quel(s) exercice(s) prendre en compte ?"),
+                    ")."),
+            tags$li(tags$strong("Spécialité : "),
+                    "les crédits sont fléchés (par nature, par compte) : on ne ",
+                    "les transfère pas librement d'un objet à un autre.")
+          ),
+          tags$p(
+            "Ces règles expliquent qu'une même ligne porte à la fois une ",
+            "réservation, un engagement (AE), un paiement (CP) et un blocage — ",
+            "et pourquoi l'application doit les réorganiser en un découpage ",
+            "lisible."
+          )
+        )
+      )
+    ),
+
+    # --- Formats des fichiers attendus --------------------------------
+    # Cartes de référence (colonnes générées depuis les constantes
+    # cols_* — source unique de vérité, AGENTS.md), chacune ancrée pour
+    # les renvois du tiroir.
+    tags$section(
+      id = "aide-fichiers",
+      tags$h2(class = "aide-titre-section", icon("table"),
+              " Formats des fichiers"),
+
+      # Fichier de métadonnées (facultatif)
+      tags$div(
+        id = "aide-fichier-metadonnees",
+        card(
+          class = "aide-carte",
+          card_header(tags$span(icon("table"), " Fichier de métadonnées")),
+          card_body(
+            tags$p(
+              "Fichier Excel ou ODS décrivant le projet : nom, porteur, budget, ",
+              "répartition budgétaire, personnel et autres dépenses. ",
+              tags$strong("Facultatif"), " — sans lui, le tableau de bord fonctionne ",
+              "en mode partiel (seules les dépenses MAP/SIFAC importées sont ",
+              "affichées, sans budget ni prévisionnel)."
+            ),
+            tags$p(
+              class = "aide-telechargement",
+              "Télécharger le modèle : ",
+              lien_modele("metadonnees_modele.xlsx", "modèle Excel (.xlsx)"),
+              " ",
+              lien_modele("metadonnees_modele.ods", "modèle LibreOffice (.ods)")
+            ),
+            tags$p(
+              class = "aide-note",
+              icon("circle-info"),
+              " Le modèle contient quatre feuilles. Respectez leurs en-têtes et ",
+              "l'offset d'en-tête (nombre de lignes ignorées avant la ligne de ",
+              "colonnes) — un écart rend le fichier invalide."
+            ),
+            tags$table(
+              class = "table table-sm aide-tableau",
+              tags$thead(tags$tr(
+                tags$th("Feuille"),
+                tags$th("En-tête (lignes ignorées)"),
+                tags$th("Colonnes requises")
+              )),
+              tags$tbody(
+                tags$tr(
+                  tags$td(tags$code("metadonnees")),
+                  tags$td("2"),
+                  tags$td(paste(cols_feuille_metadonnees, collapse = ", "))
+                ),
+                tags$tr(
+                  tags$td(tags$code("repartition")),
+                  tags$td("2"),
+                  tags$td(paste(cols_feuille_repartition, collapse = ", "))
+                ),
+                tags$tr(
+                  tags$td(tags$code("personnel")),
+                  tags$td("6"),
+                  tags$td(paste0(paste(cols_feuille_personnel, collapse = ", "),
+                                 " (+ « notes » optionnel)"))
+                ),
+                tags$tr(
+                  tags$td(tags$code("autres_depenses")),
+                  tags$td("7"),
+                  tags$td(paste0(paste(cols_feuille_autres_depenses, collapse = ", "),
+                                 " (+ « notes » optionnel)"))
+                )
+              )
+            ),
+            tags$p(
+              class = "aide-note",
+              icon("circle-info"),
+              " Format ODS : les cellules datées converties en chaînes ",
+              "« jj/mm/aaaa » (LibreOffice) sont reconverties automatiquement."
+            ),
+            # Tip (chantier H — conseil utilisateur du 26/12/2026) : la
+            # feuille autres_depenses comme réserve de dépenses prévues.
+            tags$p(
+              class = "aide-note",
+              icon("lightbulb"),
+              tags$strong("Astuce — dépenses prévues non encore engagées : "),
+              "la feuille ", tags$code("autres_depenses"),
+              " peut accueillir des dépenses que vous prévoyez mais qui ne ",
+              "sont pas encore engagées auprès des services de gestion : ",
+              "saisies en « réserve », elles réservent des sommes retirées ",
+              "du ", tags$strong("disponible"),
+              ". Retirez-les dès que la dépense est effectivement engagée ",
+              "(elle est alors visible dans MAP ou SIFAC) : le système ne ",
+              "réconcilie pas les lignes entre les sources — sinon double ",
+              "comptage."
+            )
+          )
+        )
+      ),
+
+      # Fichiers MAP IRD
+      tags$div(
+        id = "aide-fichier-map",
+        card(
+          class = "aide-carte",
+          card_header(tags$span(icon("table"), " Fichiers MAP IRD")),
+          card_body(
+            tags$p(
+              "Exports de dépenses MAP (un ou plusieurs fichiers .xlsx). Chaque ",
+              "fichier s'ajoute comme une puce retirable ; un fichier invalide ",
+              "n'est ignoré que lui-même (les autres restent pris en compte)."
+            ),
+            tags$h6("Colonnes requises"),
+            liste_colonnes(cols_map_requises),
+            tags$h6(
+              "Colonnes optionnelles ",
+              tags$span(class = "aide-optionnel",
+                        "(détail des dépenses et diagnostics)")
+            ),
+            liste_colonnes(cols_map_optionnelles_toutes)
+          )
+        )
+      ),
+
+      # Fichiers SIFAC
+      tags$div(
+        id = "aide-fichier-sifac",
+        card(
+          class = "aide-carte",
+          card_header(tags$span(icon("table"), " Fichiers SIFAC")),
+          card_body(
+            tags$p(
+              "Exports de flux SIFAC (un ou plusieurs fichiers .xlsx ; plusieurs ",
+              "lignes par n° de flux). Les dépenses SIFAC sont calculées (engagé ",
+              "et payé ; « Montant engagé HTR » / « Montant payé HTR ») et ",
+              "présentées dans le détail des dépenses — cliquez sur un descriptif ",
+              "pour en voir le détail (lignes du flux)."
+            ),
+            tags$h6("Colonnes requises"),
+            liste_colonnes(cols_sifac_requises),
+            # Limites actuelles de l'import SIFAC (chantier H — point
+            # demandé par l'utilisateur, 26/12/2026) : décisions S2–S7 de
+            # PLAN.md (reserve = bloque = 0, nature « Fonctionnement »,
+            # bf = sr = NA — identifier les blocages : piste future).
+            tags$p(
+              class = "aide-note",
+              icon("triangle-exclamation"),
+              tags$strong("Limites actuelles de l'import SIFAC : "),
+              "l'export SIFAC ne permet pas d'identifier les ",
+              tags$strong("réservations"), " ni les ",
+              tags$strong("blocages de fonds"), " : pour les dépenses SIFAC, ",
+              "les composantes « Réservé » et « Bloqué » sont toujours à 0 ",
+              "(un flux « BLOCAGE DE FONDS », s'il existe, est compté en ",
+              "« engagé non payé » — l'identifier est une piste ",
+              "d'amélioration). Le personnel n'est pas identifié non plus ",
+              "(voir « Dépenses de personnel (ressources humaines) »). ",
+              "Toutes les dépenses SIFAC sont classées en nature ",
+              "« Fonctionnement ». Ces choix sont ",
+              tags$strong("assumés"), " — ils reprennent le comportement de ",
+              "la version stable — et seront à revoir avec la migration ",
+              "SIFAC+ (2027)."
+            )
+          )
+        )
+      ),
+
+      # Fichier de ventilation budgétaire (facultatif)
+      # Structure vérifiée au chargement (valider_ventilation) : feuilles et
+      # colonnes requises documentées ici — sources : les constantes
+      # cols_feuille_configuration / cols_feuille_ventilation (source unique
+      # de vérité, AGENTS.md).
+      tags$div(
+        id = "aide-fichier-ventilation",
+        card(
+          class = "aide-carte",
+          card_header(
+            tags$span(icon("table"), " Fichier de ventilation budgétaire")
+          ),
+          card_body(
+            tags$p(
+              "Fichier Excel ou ODS associant les dépenses aux rubriques de ",
+              "ventilation du budget. ",
+              tags$strong("Il se construit directement dans l'application"),
+              " — pas besoin de le préparer en amont :"
+            ),
+            tags$ol(
+              tags$li(
+                "définir les ", tags$strong("rubriques"),
+                " (menu « Ventilation », page « Rubriques (configuration) ») ;"
+              ),
+              tags$li(
+                tags$strong("affecter les dépenses"),
+                " aux rubriques (page « Affectation des dépenses ») ;"
+              ),
+              tags$li(
+                tags$strong("exporter"),
+                " le fichier (encadré de sauvegarde en tête de page, au ",
+                "format Excel ou ODS)."
+              )
+            ),
+            tags$p(
+              "L'état de travail (rubriques et affectations) vit ",
+              tags$strong("en mémoire pour la session uniquement"),
+              " : le fichier exporté ",
+              tags$strong("se réimporte lors d'une session future"),
+              " pour retrouver cette ventilation. Un fichier de ventilation ",
+              "déjà existant peut aussi être importé directement — sa ",
+              "structure est alors vérifiée au chargement (deux feuilles, ",
+              "en-têtes en ligne 1, colonnes requises ci-dessous)."
+            ),
+            tags$table(
+              class = "table table-sm aide-tableau",
+              tags$thead(tags$tr(
+                tags$th("Feuille"),
+                tags$th("Colonnes requises")
+              )),
+              tags$tbody(
+                tags$tr(
+                  tags$td(tags$code("configuration")),
+                  tags$td(paste(cols_feuille_configuration, collapse = ", "))
+                ),
+                tags$tr(
+                  tags$td(tags$code("ventilation")),
+                  tags$td(paste(cols_feuille_ventilation, collapse = ", "))
+                )
+              )
+            )
+          )
+        )
+      )
+    ),
+
+    # --- Guide page par page (chantier H) ------------------------------
+    # Absorbe le détail pédagogique aujourd'hui (avant le chantier H) noyé
+    # dans l'aide contextuelle du tiroir : les 6 pages dans UNE tuile,
+    # séparateurs (<hr>) entre chaque page ; les ancres #aide-page-*
+    # (cibles des renvois « Guide de la page » du tiroir) sont portées
+    # par les blocs internes.
+    tags$section(
+      id = "aide-pages",
+      tags$h2(class = "aide-titre-section", icon("compass"),
+              " Guide page par page"),
+      tags$p(
+        class = "aide-intro",
+        "À quoi sert chaque page et comment la lire. Le tiroir « ? » de ",
+        "chaque page en rappelle l'essentiel — cette section en donne le ",
+        "détail."
+      ),
+      card(
+        class = "aide-carte",
+        card_body(
+          tags$div(
+            id = "aide-page-synthese",
+            class = "aide-guide-page",
+            tags$h3(icon("gauge-high"), " Synthèse"),
+            tags$p(
+              "Vue d'ensemble du budget : tuiles (budget total, disponible, ",
+              "consommation au feu tricolore, composantes de la dépense), tuile ",
+              "« Consommation du budget » (tableau par nature : prévisionnel, ",
+              "consommé, part consommée, disponible) et, une fois les ",
+              "métadonnées chargées, panneau « Informations générales » ",
+              "(métadonnées du projet)."
+            ),
+            tags$ul(
+              tags$li(
+                "La carte « Premiers pas » liste les fichiers à charger (statut ",
+                "vivant) ; elle disparaît une fois les 4 sources chargées."
+              ),
+              tags$li(
+                "Part consommée : rouge au-delà de 100 %, avec une barre ",
+                "proportionnelle bornée à 100 %."
+              ),
+              tags$li(
+                "Sans métadonnées : mode partiel (seules les dépenses importées ",
+                "sont affichées — ni budget, ni prévisionnel)."
+              )
+            )
+          ),
+
+          tags$hr(class = "aide-sep-guide"),
+
+          tags$div(
+            id = "aide-page-vue-annuelle",
+            class = "aide-guide-page",
+            tags$h3(icon("chart-simple"), " Vue annuelle"),
+            tags$p(
+              "Le prévisionnel face à la consommation, exercice par exercice : ",
+              "un bandeau par année (barres horizontales — prévisionnel vs ",
+              "composantes consommées), puis trois tableaux de synthèse."
+            ),
+            tags$ul(
+              tags$li(
+                "« Prévisionnel annuel » : répartition budgétaire par nature et ",
+                "par année (feuille ", tags$code("repartition"),
+                " des métadonnées)."
+              ),
+              tags$li(
+                "« Consommation annuelle » : une ligne par nature, une colonne ",
+                "par année ; négatifs en rouge."
+              ),
+              tags$li(
+                "« Consommation par exercice, CFI et eOTP » : consommation ",
+                "agrégée par compte, calculée AVANT simplification — les ",
+                "reports d'engagement y restent visibles ; le survol de ",
+                "« Engagé (non payé) » révèle les valeurs brutes AE/CP des ",
+                "fichiers MAP/SIFAC."
+              ),
+              tags$li(
+                "Sans dépense mais avec métadonnées : seul le prévisionnel est ",
+                "affiché."
+              )
+            )
+          ),
+
+          tags$hr(class = "aide-sep-guide"),
+
+          tags$div(
+            id = "aide-page-depenses",
+            class = "aide-guide-page",
+            tags$h3(icon("euro-sign"), " Dépenses"),
+            tags$p(
+              "Toutes les dépenses du projet (métadonnées, MAP, SIFAC) : total, ",
+              "composantes, statut, filtres (exercice, nature, CFI, eOTP, ",
+              "statut, source, ventilation) et exports."
+            ),
+            tags$ul(
+              tags$li(
+                "Le « Total » est un tag coloré portant le statut de la dépense ",
+                "(libellé en info-bulle)."
+              ),
+              tags$li(
+                "Cliquez sur le descriptif : la modale de détail affiche montants ",
+                "et statut, auxiliaires MAP bruts (AE/CP, blocages), répartition ",
+                "par compte et lignes brutes de la source — les colonnes masquées ",
+                "du tableau (nature, identifiant, notes) y sont exposées."
+              ),
+              tags$li(
+                "Exports CSV / Excel / ODS : la table COMPLÈTE est exportée ",
+                "(colonnes masquées comprises) ; « Imprimer » n'imprime que le ",
+                "tableau."
+              ),
+              tags$li(
+                "Simplification MAP : pour les dépenses multi-années de l'outil ",
+                "MAP de l'IRD, tout est regroupé sur l'année d'engagement ",
+                "initial ; la modale de détail compare avant/après simplification."
+              ),
+              tags$li(
+                "Les dépenses de personnel ne doivent PAS venir de MAP/SIFAC — ",
+                "voir « Dépenses de personnel (ressources humaines) »."
+              )
+            )
+          ),
+
+          tags$hr(class = "aide-sep-guide"),
+
+          tags$div(
+            id = "aide-page-rubriques",
+            class = "aide-guide-page",
+            tags$h3(icon("folder"), " Rubriques (configuration)"),
+            tags$p(
+              "Définition des rubriques budgétaires de la ventilation : chaque ",
+              "rubrique a un identifiant (obligatoire et unique), un groupe ",
+              "(regroupement dans les tableaux de consommation) et un ",
+              "prévisionnel."
+            ),
+            tags$ul(
+              tags$li(
+                "Ajout, modification et suppression par bouton de ligne ; la ",
+                "suppression est confirmée et les dépenses affectées deviennent ",
+                "« non ventilées » (leurs notes libres sont conservées)."
+              ),
+              tags$li(
+                "Renommer un identifiant propage automatiquement le nouveau nom ",
+                "aux dépenses déjà affectées."
+              ),
+              tags$li(
+                "Alertes : budget non ventilé, sur-ventilation (somme des ",
+                "prévisionnels supérieure au budget), identifiants manquants ou ",
+                "en doublon."
+              ),
+              tags$li(
+                "L'état vit en MÉMOIRE pour la session — l'encadré de sauvegarde ",
+                "(en début de page) exporte le fichier de ventilation (Excel ou ",
+                "ODS), à réimporter dans une session future."
+              )
+            )
+          ),
+
+          tags$hr(class = "aide-sep-guide"),
+
+          tags$div(
+            id = "aide-page-affectation",
+            class = "aide-guide-page",
+            tags$h3(icon("table-cells-large"), " Affectation des dépenses"),
+            tags$p(
+              "Affectation des dépenses aux rubriques, cellule par cellule ",
+              "(édition en place) : filtres (exercice, nature, CFI, eOTP, source, ",
+              "recherche) et tableau."
+            ),
+            tags$ul(
+              tags$li(
+                "Cliquez sur une cellule « Ventilation » : le sélecteur s'ouvre ",
+                "À L'EMPLACEMENT de la cellule ; « — Non ventilée — » retire ",
+                "l'affectation. La cellule « Note » s'ouvre sous le texte ",
+                "(Entrée ou clic en dehors valide, Échap annule)."
+              ),
+              tags$li(
+                "La page est masquée tant qu'aucune rubrique n'est définie ou ",
+                "qu'aucune dépense n'est chargée (rien à affecter)."
+              ),
+              tags$li(
+                "Affectations orphelines (dépense non retrouvée ou rubrique ",
+                "inconnue) : CONSERVÉES et rejouées automatiquement quand le ",
+                "fichier manquant est chargé ; supprimables uniquement par ",
+                "« Tout supprimer » (avec confirmation)."
+              ),
+              tags$li(
+                "L'état en mémoire s'exporte en Excel ou ODS (feuilles ",
+                tags$code("configuration"), " et ", tags$code("ventilation"),
+                " — format figé)."
+              )
+            )
+          ),
+
+          tags$hr(class = "aide-sep-guide"),
+
+          tags$div(
+            id = "aide-page-conso-rubrique",
+            class = "aide-guide-page",
+            tags$h3(icon("chart-pie"), " Consommation par rubrique"),
+            tags$p(
+              "La consommation de chaque rubrique face à son prévisionnel : ",
+              "graphe en barres horizontales (une facette par rubrique) puis ",
+              "deux tableaux — « Consommation du budget » (prévisionnel, ",
+              "consommé, part consommée, disponible) et « Consommation ",
+              "annuelle » (par année)."
+            ),
+            tags$ul(
+              tags$li(
+                "Les rubriques sont regroupées par groupe (ligne de total par ",
+                "groupe), puis « NON GROUPÉES » et « Non ventilées »."
+              ),
+              tags$li(
+                "« Non ventilées » = dépenses sans affectation + prévisionnel ",
+                "non ventilé (budget des métadonnées moins la somme des ",
+                "prévisionnels des rubriques)."
+              ),
+              tags$li(
+                "Les options d'affichage (simplification, exclusion des dépenses ",
+                "nulles) s'appliquent, comme dans le tableau des dépenses."
+              )
+            )
+          )
+        )
+      )
+    ),
+
+    # --- Glossaire (chantier H) ----------------------------------------
+    # Glossaire COMPLET — déplacé du tiroir (qui ne garde qu'un minimum :
+    # Total / Réservé / Engagé / Payé / Bloqué). Définitions des
+    # composantes fidèles à la page « Explications » de la v1.
+    # TUILE À DEUX COLONNES (demande utilisateur du 26/12/2026) : les
+    # 3 groupes coulent en colonnes de texte ; chaque groupe (titre + dl)
+    # est un bloc ATOMIQUE (break-inside: avoid — jamais scindé entre
+    # les colonnes).
+    tags$section(
+      id = "aide-glossaire",
+      tags$h2(class = "aide-titre-section", icon("book"), " Glossaire"),
+      card(
+        class = "aide-carte",
+        card_body(
+          tags$div(
+            class = "aide-glossaire-colonnes",
+            tags$div(
+              tags$p(class = "aide-glossaire-groupe",
+                     "Composantes de la dépense"),
+              tags$dl(
+                tags$dt("Total"),
+                tags$dd("Somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."),
+                tags$dt("Réservé"),
+                tags$dd(paste0(
+                  "Réservation de crédits — typiquement pour des frais de missions à ",
+                  "régler ultérieurement ou pour des salaires."
+                )),
+                tags$dt("Engagé (non payé)"),
+                tags$dd(paste0(
+                  "Engagement de crédits qui ne sont pas encore payés (par exemple ",
+                  "une commande non livrée). Techniquement : AE consommés − CP ",
+                  "consommés − blocages de fonds (fichiers MAP/SIFAC)."
+                )),
+                tags$dt("Payé"),
+                tags$dd("La somme a été payée au fournisseur / bénéficiaire (CP consommés)."),
+                tags$dt("Bloqué"),
+                tags$dd(paste0(
+                  "Blocage de fonds — peut arriver notamment lors de missions en fin ",
+                  "d'année. Cette somme n'a pas été payée mais ne peut plus être ",
+                  "engagée : il faut contacter les services financiers pour demander ",
+                  "un déblocage."
+                )),
+                tags$dt("Disponible"),
+                # NB : PAS de paste0() — il coercerait tags$code() en chaîne
+                # (markup HTML échappé, affiché LITTÉREMENT) ; les enfants
+                # successifs de tags$dd sont rendus dans l'ordre.
+                tags$dd(
+                  "Budget moins la somme des consommations. Retire aussi les ",
+                  "réservations saisies dans la feuille ",
+                  tags$code("autres_depenses"),
+                  " (voir « Formats des fichiers »)."
+                )
+              )
+            ),
+
+            tags$div(
+              tags$p(class = "aide-glossaire-groupe", "Sources et fichiers"),
+              tags$dl(
+                tags$dt("Métadonnées"),
+                tags$dd(paste0(
+                  "Fichier du projet (nom, porteur, budget, répartition, personnel, ",
+                  "autres dépenses) — facultatif."
+                )),
+                tags$dt("MAP"),
+                tags$dd(paste0(
+                  "Outil de gestion des dépenses de l'IRD ; dépenses multi-années ",
+                  "regroupées sur l'année d'engagement initial (présentation simplifiée)."
+                )),
+                tags$dt("SIFAC"),
+                tags$dd(paste0(
+                  "Outil de gestion financière de l'IRD ; plusieurs lignes par n° de ",
+                  "flux. Réservations, blocages et personnel non identifiés — voir ",
+                  "« Formats des fichiers » (limites de l'import)."
+                )),
+                tags$dt("Ventilation"),
+                tags$dd(paste0(
+                  "Affectation des dépenses aux rubriques budgétaires (fichier ",
+                  "importé ou généré par l'application)."
+                ))
+              )
+            ),
+
+            tags$div(
+              tags$p(class = "aide-glossaire-groupe", "Sigles et colonnes"),
+              tags$dl(
+                tags$dt("AE / CP consommés"),
+                tags$dd(paste0(
+                  "AE = autorisations d'engagement, CP = crédits de paiements. ",
+                  "Valeurs brutes des fichiers MAP/SIFAC (engagements et paiements) ",
+                  "— exposées dans la modale de détail d'une dépense et en ",
+                  "info-bulle sur « Engagé (non payé) »."
+                )),
+                tags$dt("CFI"),
+                tags$dd(paste0(
+                  "Code du centre de financement (MAP : « CF - Code » ; SIFAC : ",
+                  "« Centre fin. ») — clé de suivi budgétaire."
+                )),
+                tags$dt("eOTP"),
+                tags$dd(paste0(
+                  "Code d'élément d'OTP (MAP : « eOTP : Code » ; SIFAC : « Elément ",
+                  "d'OTP ») — clé de suivi budgétaire."
+                )),
+                tags$dt("PPE"),
+                tags$dd(paste0(
+                  "Provision pour pertes d'emploi — non incluse dans les exports MAP ",
+                  "(voir « Dépenses de personnel (ressources humaines) »)."
+                ))
+              )
+            )
+          )
         )
       )
     ),
 
     # --- Options ----------------------------------------------------
-    card(
-      class = "aide-carte",
-      card_header(tags$span(icon("sliders"), " Options")),
-      card_body(
-        tags$ul(
-          tags$li(
-            tags$strong("Simplification des dépenses"), " (actif par défaut) — ",
-            "évite les engagements négatifs liés aux exercices précédents : ",
-            "elle peut modifier la décomposition entre « engagé », « payé » ",
-            "et « bloqué », sans effet sur le montant consommé (le total ",
-            "de chaque dépense reste inchangé)."
+    tags$section(
+      id = "aide-options",
+      card(
+        class = "aide-carte",
+        card_header(tags$span(icon("sliders"), " Options")),
+        card_body(
+          tags$ul(
+            tags$li(
+              tags$strong("Simplification des dépenses"), " (actif par défaut) — ",
+              "évite les engagements négatifs liés aux exercices précédents : ",
+              "elle peut modifier la décomposition entre « engagé », « payé » ",
+              "et « bloqué », sans effet sur le montant consommé (le total ",
+              "de chaque dépense reste inchangé). Les reports d'engagement ",
+              "d'une année sur l'autre (engagements négatifs) sont ainsi ",
+              "neutralisés."
+            ),
+            tags$li(
+              tags$strong("Exclure les dépenses nulles"), " — masque les lignes ",
+              "dont toutes les composantes (réservé, engagé, payé, bloqué) sont ",
+              "nulles (à un demi-centime près)."
+            )
           ),
-          tags$li(
-            tags$strong("Exclure les dépenses nulles"), " — masque les lignes ",
-            "dont toutes les composantes (réservé, engagé, payé, bloqué) sont ",
-            "nulles (à un demi-centime près)."
+          tags$p(
+            class = "aide-note",
+            icon("circle-info"),
+            " Les options modifient la présentation des dépenses (tableaux, ",
+            "graphes et exports) — jamais les fichiers sources chargés."
           )
         )
       )
@@ -7383,7 +8230,8 @@ page_aide <- function() {
         " · Code source sur ",
         tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener"),
         " · ",
-        tags$a(href = "../v1/", "Version stable (flexdashboard)")
+        tags$a(href = "../v1/", title = "Ouvrir TBB v1 (flexdashboard)",
+               "TBB v1")
       )
     )
   )
@@ -7417,7 +8265,7 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok,
     # option). Si aucune dépense, la page serait vide : mieux vaut la
     # masquer (la Synthèse et la Vue annuelle restent).
     detail      = depenses_ok,
-    ventilation = ventilation,        # Menu « Ventilation »
+    ventilation = ventilation,        # Menu « Ventilation »
                                       # (E4 : 3 sous-pages)
     # « Affectation des dépenses » — MASQUÉ quand aucune catégorie de
     # ventilation n'est définie OU quand il n'y a AUCUNE dépense
@@ -7482,7 +8330,7 @@ ui <- tagList(
     tags$script(HTML("
       (function() {
         function envoyer(onglet) {
-          if (typeof Shiny !== 'undefined' && Shiny.setInputValue) {
+          if (typeof Shiny !== 'undefined' && Shiny.setInputValue) {
             Shiny.setInputValue('onglet_actif', onglet, {priority: 'event'});
           }
         }
@@ -7500,6 +8348,42 @@ ui <- tagList(
         document.addEventListener('shiny:connected', initial);
         window.addEventListener('load', initial);
       })();
+    ")),
+    # Renvoi vers une ANCRE de l'onglet « Aide » (chantier H — liens du
+    # tiroir « ? », sommaire de la page Aide, lien « Premiers pas ») :
+    # bascule sur l'onglet Aide (clé = TITRE, les ids bslib étant aléatoires
+    # — même mécanisme que le script ci-dessus) PUIS défilement vers
+    # l'ancre. Si l'onglet Aide est déjà actif : défilement seul.
+    # Le défilement vise .tab-content (fillable = TRUE — cf. css_tbb).
+    tags$script(HTML("
+      window.tbb_aller_aide = function(ancre) {
+        function scroller() {
+          var el = ancre ? document.getElementById(ancre) : null;
+          if (el && el.scrollIntoView) {
+            el.scrollIntoView({behavior: 'smooth', block: 'start'});
+          }
+        }
+        var onglets = document.querySelectorAll(\".navbar [role='tab']\");
+        var aide = null;
+        for (var i = 0; i < onglets.length; i++) {
+          var t = ((onglets[i].textContent) || '').replace(/\\s+/g, ' ').trim();
+          if (t === 'Aide') { aide = onglets[i]; break; }
+        }
+        if (!aide) return false;
+        if (aide.classList.contains('active')) {
+          scroller();
+        } else {
+          var handler = function(e) {
+            if (e.target === aide) {
+              aide.removeEventListener('shown.bs.tab', handler);
+              window.setTimeout(scroller, 60);
+            }
+          };
+          aide.addEventListener('shown.bs.tab', handler);
+          aide.click();
+        }
+        return false;
+      };
     ")),
     # Formulaire rubrique (modale) — deux scripts délégués (décision
     # utilisateur du 26/12/2026) : l'input vit dans une modale RECRIÉE à
@@ -7523,20 +8407,20 @@ ui <- tagList(
       (function() {
         document.addEventListener('input', function(e) {
           var el = e.target;
-          if (!el || el.id !== 'vent_cfg_id') return;
+          if (!el || el.id !== 'vent_cfg_id') return;
           var brut = el.value;
           var slug = brut.toLowerCase();
           if (typeof slug.normalize === 'function')
             slug = slug.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
           slug = slug.replace(/[^a-z0-9]+/g, '_');
-          if (slug !== brut) {
+          if (slug !== brut) {
             var debut = el.selectionStart;
             var fin = el.selectionEnd;
             el.value = slug;
             try {
               el.setSelectionRange(
-                Math.min(debut == null ? slug.length : debut, slug.length),
-                Math.min(fin == null ? slug.length : fin, slug.length));
+                Math.min(debut == null ? slug.length : debut, slug.length),
+                Math.min(fin == null ? slug.length : fin, slug.length));
             } catch (err) { /* ignoré */ }
           }
         });
@@ -7546,7 +8430,7 @@ ui <- tagList(
         });
         document.addEventListener('focusout', function(e) {
           var el = e.target;
-          if (!el || el.id !== 'vent_cfg_previsionnel') return;
+          if (!el || el.id !== 'vent_cfg_previsionnel') return;
           var v = (el.value || '').trim();
           if (v === '') return;
           var v2 = v.replace(/\\s/g, '');
@@ -7586,18 +8470,18 @@ ui <- tagList(
     tags$script(HTML("
       (function() {
         var ouvert = null;    /* {td, wrap} — contrôle actuellement ouvert */
-        var annuler = false;  /* Échap pressé : ne pas enregistrer au blur */
+        var annuler = false;  /* Échap pressé : ne pas enregistrer au blur */
         window.__ventRubriques = [];
 
         function fermer() {
           if (!ouvert) return;
           var w = ouvert.wrap, t = ouvert.td;
           ouvert = null;
-          /* DEFENSIF : le DOM peut avoir été REMPLACÉ entre-temps par
+          /* DEFENSIF : le DOM peut avoir été REMPLACÉ entre-temps par
              le re-rendu de reactable (changement de données / filtres) —
              le nœud peut être détaché ou réarrangé par la
-             réconciliation React ; un removeChild dans cet état lève
-             NotFoundError (constat en validation navigateur : blur du
+             réconciliation React ; un removeChild dans cet état lève
+             NotFoundError (constat en validation navigateur : blur du
              textarea déclenché par le remplacement du DOM). */
           if (w && w.parentNode) {
             try { w.parentNode.removeChild(w); } catch (e) { /* déjà retiré */ }
@@ -7608,9 +8492,9 @@ ui <- tagList(
         }
 
         /* Bord DROIT (décision utilisateur du 26/12/2026) — NOTES
-           (textarea) : la colonne « Notes » est TOUT À DROITE de la
+           (textarea) : la colonne « Notes » est TOUT À DROITE de la
            table d'affectation — un contrôle débordait de la fenêtre.
-           Si la cellule est près du bord droit (seuil : largeur
+           Si la cellule est près du bord droit (seuil : largeur
            MAXIMALE du contrôle 340 px + 8 px de marge), la bordure
            DROITE du contrôle est alignée sur la bordure droite de la
            cellule (calculé dans afficher). NE s'applique PAS au select
@@ -7621,16 +8505,16 @@ ui <- tagList(
         }
 
         /* Le contrôle est ajouté à <body> (PAS à la cellule) et
-           positionné en coordonnées de VIEWPORT (position: FIXED) :
+           positionné en coordonnées de VIEWPORT (position: FIXED) :
            il s'ouvre À L'EMPLACEMENT de la cellule cliquée et ne se
            déplace PAS au défilement — ni le défilement horizontal de
            la table dans .rt-table (qui rognerait tout contrôle ancré
            dans la cellule près du bord droit), ni le défilement
-           vertical de la page ; il se ferme au clic en dehors / Échap.
-           Ancrages (décisions utilisateur du 26/12/2026) : « select »
+           vertical de la page ; il se ferme au clic en dehors / Échap.
+           Ancrages (décisions utilisateur du 26/12/2026) : « select »
            (rubrique de ventilation) — le coin HAUT GAUCHE du contrôle
            sur le coin haut gauche de la cellule (le contrôle recouvre
-           la cellule) ; « note » — SOUS le TEXTE cliquable (pas sous la
+           la cellule) ; « note » — SOUS le TEXTE cliquable (pas sous la
            cellule entière, qui peut être très haute), bord DROIT aligné
            sur le bord droit de la cellule si elle est près du bord
            droit de la fenêtre. */
@@ -7648,9 +8532,9 @@ ui <- tagList(
             left = r.left;
           } else {
             top = rs.bottom;
-            left = versLaDroite(td) ? r.right - w : r.left;
+            left = versLaDroite(td) ? r.right - w : r.left;
           }
-          /* Bridage à la fenêtre (marge 8 px) : si le contrôle est plus
+          /* Bridage à la fenêtre (marge 8 px) : si le contrôle est plus
              large que l'espace disponible à droite de son ancrage, on
              réduit sa largeur maximale (la liste déroulante NATIVE
              s'affiche pleine largeur quelle que soit la largeur du
@@ -7682,11 +8566,11 @@ ui <- tagList(
           return i;
         }
 
-        /* En-tête du contrôle (décision utilisateur du 26/12/2026) :
+        /* En-tête du contrôle (décision utilisateur du 26/12/2026) :
            rappel de l'identifiant de la dépense (le contrôle est FIXED
            — il ne suit pas la cellule au défilement — l'identifiant
-           confirme la cible ; ellipse + infobulle native) et boutons
-           d'action : croix (fermer sans enregistrer — select ET note)
+           confirme la cible ; ellipse + infobulle native) et boutons
+           d'action : croix (fermer sans enregistrer — select ET note)
            et, si `onValider` est fourni (note), coche (enregistrer à
             la souris). Boutons de type button + stopPropagation (ne
            pas déclencher la délégation du document). */
@@ -7696,7 +8580,7 @@ ui <- tagList(
           var rap = document.createElement('span');
           rap.className = 'edition-id';
           rap.textContent = id;
-          rap.title = 'Dépense : ' + id;
+          rap.title = 'Dépense : ' + id;
           ent.appendChild(rap);
           var bx = document.createElement('button');
           bx.type = 'button';
@@ -7737,9 +8621,9 @@ ui <- tagList(
             option(sel, c.v, c.l);
           });
           sel.value = valeur || '';
-          if (valeur && sel.value !== valeur) {
+          if (valeur && sel.value !== valeur) {
             /* Rubrique courante absente de la configuration (orpheline
-               — E4.5) : option dédiée, rien n'est perdu. */
+               — E4.5) : option dédiée, rien n'est perdu. */
             option(sel, valeur, '[' + valeur + '] (rubrique inconnue)');
             sel.value = valeur;
           }
@@ -7755,15 +8639,15 @@ ui <- tagList(
 
         function ouvrirNote(td, lien, id, note) {
           annuler = false;
-          /* Un seul envoi par ouverture : la validation peut être
+          /* Un seul envoi par ouverture : la validation peut être
              appelée deux fois dans certains chemins (clic sur la coche
              + blur de la textarea à la fermeture du contrôle) — un
              doublon n'est pas nuisible côté serveur mais salit le
-             flux ; ce drapeau le coupe. */
+             flux ; ce drapeau le coupe. */
           var envoye = false;
           var wrap = document.createElement('div');
           wrap.className = 'edition-cellule';
-          /* En-tête : identifiant + croix (fermer SANS enregistrer) +
+          /* En-tête : identifiant + croix (fermer SANS enregistrer) +
              coche (enregistrer à la souris). `validerNote` est une
              déclaration de fonction (hissée) — utilisable ici. */
           wrap.appendChild(creerEntete(
@@ -7777,7 +8661,7 @@ ui <- tagList(
           ta.value = note || '';
           function validerNote() {
             if (annuler || envoye) return;
-            /* DOM remplacé entre-temps (re-rendu reactable) : la note
+            /* DOM remplacé entre-temps (re-rendu reactable) : la note
                n'est PAS renvoyée — la cellule n'existe plus et un envoi
                créerait une affectation fantôme (voire une orpheline si
                l'id a disparu des dépenses). */
@@ -7791,14 +8675,14 @@ ui <- tagList(
             if (ev.key === 'Escape') {
               annuler = true;
               fermer();
-            } else if (ev.key === 'Enter' && !ev.shiftKey) {
+            } else if (ev.key === 'Enter' && !ev.shiftKey) {
               ev.preventDefault();
               validerNote();
             }
           });
           ta.addEventListener('blur', function(e) {
             /* Le focus passe-t-il vers un bouton du contrôle (croix /
-               coche) ? L'action est portée par le bouton — sinon le
+               coche) ? L'action est portée par le bouton — sinon le
                blur enregistrerait AVANT le clic (la croix, qui ne doit
                rien enregistrer, serait inopérante). */
             if (e.relatedTarget && wrap.contains(e.relatedTarget))
@@ -7811,9 +8695,9 @@ ui <- tagList(
           ta.setSelectionRange(ta.value.length, ta.value.length);
         }
 
-        /* Clic délégué : ouverture d'une cellule (bascule si la même
-           cellule est re-cliquée) ; fermeture sur clic en dehors.
-           NB : reactable rend ses cellules en DIV (rt-td), PAS en <td>
+        /* Clic délégué : ouverture d'une cellule (bascule si la même
+           cellule est re-cliquée) ; fermeture sur clic en dehors.
+           NB : reactable rend ses cellules en DIV (rt-td), PAS en <td>
            — le closest doit cibler .rt-td (repli <td> pour une table
            HTML classique). */
         document.addEventListener('click', function(e) {
@@ -7835,13 +8719,13 @@ ui <- tagList(
               ouvrirNote(td, lien, id, lien.getAttribute('data-note') || '');
             return;
           }
-          if (ouvert && !e.target.closest('.edition-cellule'))
+          if (ouvert && !e.target.closest('.edition-cellule'))
             fermer();
         });
 
         /* Choix du select (rubriques) — message personnalisé serveur. */
         function enregistrer() {
-          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
+          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
             Shiny.addCustomMessageHandler('vent_rubriques_choix',
               function(etat) {
                 window.__ventRubriques = (etat && etat.choix) || [];
@@ -7918,24 +8802,24 @@ ui <- tagList(
           }, 150);
         };
         w.addEventListener('load', lancer);
-        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
+        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
       }
 
       /* Impression SEULEMENT de la modale de détail d'une dépense (E5.4 —
-         note utilisateur du 26/12/2026 : « télécharger le contenu de cette
-         modale en PDF »). MÊME mécanisme qu'imprimer_tableau (fenêtre
-         dédiée : contenu cloné + <link> ET <style> de l'app, puis
+         note utilisateur du 26/12/2026 : « télécharger le contenu de cette
+         modale en PDF »). MÊME mécanisme qu'imprimer_tableau (fenêtre
+         dédiée : contenu cloné + <link> ET <style> de l'app, puis
          window.print()) — l'UTILISATEUR choisit ensuite le format
-         d'impression (orientation, marges) dans la fenêtre du navigateur :
+         d'impression (orientation, marges) dans la fenêtre du navigateur :
          AUCUN format forcé (décision utilisateur du 26/12/2026 — le
-         « size: A4 landscape » initial est retiré). AUCUN passage serveur
-         (RGPD : la donnée ne quitte pas le navigateur). Différences avec
-         l'impression d'un tableau :
+         « size: A4 landscape » initial est retiré). AUCUN passage serveur
+         (RGPD : la donnée ne quitte pas le navigateur). Différences avec
+         l'impression d'un tableau :
          - le clone est le wrapper .modale-detail (tables HTML simples —
-           PAS de reactable dans la modale, donc rien à ré-initialiser) ;
+           PAS de reactable dans la modale, donc rien à ré-initialiser) ;
          - la croix de fermeture (.modale-fermer-haut) est RETIRÉE du clone
-           (et masquée par CSS — double filet) ;
-         - débordement visible : les tables brutes (toutes les colonnes du
+           (et masquée par CSS — double filet) ;
+         - débordement visible : les tables brutes (toutes les colonnes du
            fichier MAP/SIFAC) sont défilantes à l'écran (.modale-defile) —
            à l'impression, on les déploie plutôt que de les rogner. */
       function imprimer_modale() {
@@ -7973,7 +8857,7 @@ ui <- tagList(
           }, 150);
         };
         w.addEventListener('load', lancer);
-        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
+        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
       }
     ")),
     # Visibilité des entrées de la navbar selon les fichiers chargés
@@ -8001,20 +8885,20 @@ ui <- tagList(
           etat = etat || {};
           document.querySelectorAll(\".navbar a[role='tab']\").forEach(function(a) {
             var cle = CLES[titre(a)];
-            if (!cle) return;   /* Synthèse, Aide : jamais masquées */
+            if (!cle) return;   /* Synthèse, Aide : jamais masquées */
             var li = a.closest('li');
-            if (li) li.style.display = etat[cle] ? '' : 'none';
+            if (li) li.style.display = etat[cle] ? '' : 'none';
           });
-          /* Menus déroulants sans entrée visible : masquer le menu */
+          /* Menus déroulants sans entrée visible : masquer le menu */
           document.querySelectorAll('.navbar li.dropdown').forEach(function(dd) {
             var items = dd.querySelectorAll('ul.dropdown-menu li');
             var visible = false;
             items.forEach(function(li) {
-              if (li.style.display !== 'none') visible = true;
+              if (li.style.display !== 'none') visible = true;
             });
-            dd.style.display = visible ? '' : 'none';
+            dd.style.display = visible ? '' : 'none';
           });
-          /* Onglet actif masqué -> retour sur « Synthèse » */
+          /* Onglet actif masqué -> retour sur « Synthèse » */
           var actif = document.querySelector(\".navbar a[role='tab'].active\");
           var liActif = actif && actif.closest('li');
           if (liActif && liActif.style.display === 'none') {
@@ -8026,7 +8910,7 @@ ui <- tagList(
           }
         }
         function enregistrer() {
-          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
+          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
             Shiny.addCustomMessageHandler('nav_visibilite', function(etat) {
               appliquer(etat);
             });
@@ -8037,7 +8921,7 @@ ui <- tagList(
         if (!enregistrer())
           document.addEventListener('DOMContentLoaded', enregistrer);
         document.addEventListener('DOMContentLoaded', function() {
-          appliquer({});   /* défaut : navbar minimale */
+          appliquer({});   /* défaut : navbar minimale */
         });
       })();
     "))
@@ -8109,8 +8993,8 @@ ui <- tagList(
     # dépense n'est chargée : le <li> reste alors vide, donc invisible).
     nav_item(uiOutput("export_pdf_zone")),
     nav_item(tags$a(class = "tbb-lien-nav", href = "../v1/",
-                    title = "Ouvrir la version stable (flexdashboard)",
-                    "Version stable")),
+                    title = "Ouvrir TBB v1 (flexdashboard)",
+                    "TBB v1")),
     # Déclencheur du tiroir d'aide (le panneau est dans `header`, hors nav)
     nav_item(bouton_tiroir)
   )
@@ -8552,7 +9436,7 @@ server <- function(input, output, session) {
         tags$div(
           class = "statut-import statut-ko",
           paste0("⚠ ", nrow(orph), " affectation(s) orpheline(s) — page ",
-                 "« Affectation des dépenses ».")
+                 "« Affectation des dépenses ».")
         )
       )
     }
@@ -8693,7 +9577,7 @@ server <- function(input, output, session) {
       tags$p(
         class = "note-explicative",
         icon("circle-info"),
-        " Consommation par nature de dépense : prévisionnel (feuille ",
+        " Consommation par nature de dépense : prévisionnel (feuille ",
         tags$code("repartition"),
         " des métadonnées), part consommée (barre proportionnelle, ",
         "bornée à 100 %) et disponible. Les valeurs supérieures à 100 % ",
@@ -8852,7 +9736,7 @@ server <- function(input, output, session) {
       icon("circle-info"),
       tags$span(
         tags$strong("Aucune métadonnée chargée — mode partiel. "),
-        "Le fichier de métadonnées est facultatif : vous pouvez charger ",
+        "Le fichier de métadonnées est facultatif : vous pouvez charger ",
         "seulement un fichier de dépenses (MAP ou SIFAC). Le tableau de ",
         "bord affichera alors les dépenses importées (totaux, ",
         "consommation par année, détail), mais pas le budget ni le ",
@@ -9060,7 +9944,7 @@ server <- function(input, output, session) {
       if (isTRUE(locale) && !is.null(anciennes_aff) &&
           nrow(anciennes_aff)) {
         showNotification(
-          paste0("Fichier de ventilation retiré : ",
+          paste0("Fichier de ventilation retiré : ",
                  nrow(anciennes_aff),
                  " affectation(s) en mémoire effacée(s)."),
           type = "warning", duration = 10)
@@ -9077,10 +9961,10 @@ server <- function(input, output, session) {
       cfg_eccrasee <- !identical(
         anciennes_cfg, config_avec_colonnes(vent$configuration))
       msg <- if (n > 0) {
-        paste0("Ré-initialisation depuis le fichier importé : ", n,
+        paste0("Ré-initialisation depuis le fichier importé : ", n,
                " affectation(s) écrasée(s).")
       } else if (isTRUE(cfg_eccrasee)) {
-        paste0("Ré-initialisation depuis le fichier importé : ",
+        paste0("Ré-initialisation depuis le fichier importé : ",
                "la configuration a été écrasée.")
       } else {
         NULL
@@ -9383,7 +10267,7 @@ server <- function(input, output, session) {
       alertes[[length(alertes) + 1]] <- tags$p(
         class = "mb-1",
         icon("circle-info"),
-        " Budget prévisionnel non ventilé : ",
+        " Budget prévisionnel non ventilé : ",
         tags$strong(label_euro(al$non_ventile)),
         aide_tip(paste0(
           "Budget prévisionnel total, hors frais de gestion, moins la ",
@@ -9418,7 +10302,7 @@ server <- function(input, output, session) {
         class = "mb-1 text-danger",
         icon("triangle-exclamation"),
         tags$strong(
-          paste0("Identifiant(s) en doublon : ",
+          paste0("Identifiant(s) en doublon : ",
                  paste(al$doublons, collapse = ", "),
                  " (seule la première ligne est retenue pour l'affichage ",
                  "et les jointures).")
@@ -9530,7 +10414,7 @@ server <- function(input, output, session) {
       paste0(
         "Rubrique supprimée.",
         if (n_aff > 0)
-          paste0(" ", n_aff, " affectation(s) redeviennent « non ventilée(s) »",
+          paste0(" ", n_aff, " affectation(s) redeviennent « non ventilée(s) »",
                  " (notes conservées).")
         else ""
       ),
@@ -9568,8 +10452,8 @@ server <- function(input, output, session) {
       prev <- lire_montant_saisi(saisie_prev)
       if (is.na(prev)) {
         showNotification(
-          paste0("Le prévisionnel « ", trimws(as.character(saisie_prev)),
-                 " » n'est pas un montant valide (ex. : 1500 ou 1500,50)."),
+          paste0("Le prévisionnel « ", trimws(as.character(saisie_prev)),
+                 " » n'est pas un montant valide (ex. : 1500 ou 1500,50)."),
           type = "error", duration = 10)
         return()   # la modale reste ouverte
       }
@@ -9718,7 +10602,7 @@ server <- function(input, output, session) {
     cfg_ids <- config_ventilation_etat()$id_ventilation
     if (!is.na(iv) && !(iv %in% cfg_ids)) {
       showNotification(
-        paste0("La rubrique « ", iv, " » n'existe plus dans la ",
+        paste0("La rubrique « ", iv, " » n'existe plus dans la ",
                "configuration."),
         type = "error", duration = 8)
       return()
@@ -9878,8 +10762,8 @@ server <- function(input, output, session) {
       return(tags$p(
         class = "note-explicative",
         icon("circle-info"),
-        " Aucune dépense ventilée à afficher : chargez des dépenses, puis ",
-        "affectez-les à des rubriques (page « Affectation des dépenses »)."
+        " Aucune dépense ventilée à afficher : chargez des dépenses, puis ",
+        "affectez-les à des rubriques (page « Affectation des dépenses »)."
       ))
     }
     # Hauteur DYNAMIQUE : une facette par rubrique (configuration +

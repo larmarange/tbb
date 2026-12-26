@@ -6,7 +6,7 @@ Le dépôt héberge **deux versions** de l'application, chacune servie par
 Shiny Server depuis son sous-répertoire (la racine est une page d'accueil) :
 
 - **Page d'accueil** : <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/>
-- **Version stable** (v1, flexdashboard) :
+- **TBB v1** (flexdashboard — version stable) :
   <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/v1/>
 - **Version de développement** (v2, bslib — chantier D) :
   <https://analytics.huma-num.fr/Joseph.Larmarange/tbb/v2/>
@@ -16,7 +16,7 @@ Version de secours (miroir Posit Connect Cloud) :
 
 ## Dépendances
 
-La **version stable (v1)** est une application **Shiny flexdashboard
+La **version stable, TBB v1**, est une application **Shiny flexdashboard
 mono-fichier**, sans base de données : toutes les données proviennent de
 fichiers Excel chargés par l'utilisateur et ne sont **jamais conservées sur le
 serveur** (règle absolue — voir `AGENTS.md`). La **version de développement

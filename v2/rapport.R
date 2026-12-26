@@ -580,18 +580,18 @@ diagnostic_quarto <- function() {
     ifelse(nzchar(cands) & file.exists(cands), "OUI", "non") else character()
   paste0(
     "\n--- Diagnostic Quarto (environnement du processus Shiny) ---",
-    "\nUSER    : ", Sys.getenv("USER", Sys.getenv("LOGNAME", "?")),
-    "\nHOME    : ", Sys.getenv("HOME", "?"),
-    "\nPATH    : ", Sys.getenv("PATH", "?"),
-    "\ncwd     : ", getwd(),
-    "\nwhich   : '", Sys.which("quarto"), "'",
-    "\npackage quarto : ",
+    "\nUSER    : ", Sys.getenv("USER", Sys.getenv("LOGNAME", "?")),
+    "\nHOME    : ", Sys.getenv("HOME", "?"),
+    "\nPATH    : ", Sys.getenv("PATH", "?"),
+    "\ncwd     : ", getwd(),
+    "\nwhich   : '", Sys.which("quarto"), "'",
+    "\npackage quarto : ",
     if (requireNamespace("quarto", quietly = TRUE)) {
       qp <- tryCatch(quarto::quarto_path(), error = function(e) NULL)
-      paste0("installé — quarto_path() : ",
+      paste0("installé — quarto_path() : ",
              if (is.null(qp)) "NULL" else qp)
     } else "non installé",
-    "\ncandidats :",
+    "\ncandidats :",
     paste0("\n  [", etat, "] ", ifelse(nzchar(cands), cands, "(vide)"),
            collapse = ""),
     "\n--- Fin du diagnostic ---"
@@ -614,7 +614,7 @@ compiler_rapport <- function(dossier, timeout = 600) {
   q <- chemin_quarto()
   if (is.null(q))
     stop("Quarto est introuvable sur le serveur (PATH et emplacements ",
-         "courants ; option tbb_quarto ou variable d'environnement ",
+         "courants ; option tbb_quarto ou variable d'environnement ",
          "TBB_QUARTO pour indiquer le chemin) — export PDF indisponible ",
          "(quarto + typst doivent être installés — D11).",
          diagnostic_quarto())
@@ -629,10 +629,10 @@ compiler_rapport <- function(dossier, timeout = 600) {
   # distance (avertissements Quarto/Typst inclus : police non résolue,
   # avertissements de rendu…). Uniquement la trace technique de Quarto,
   # AUCUNE donnée utilisateur (règle absolue AGENTS.md).
-  message("[TBB] Rapport — sortie de la compilation Quarto :\n",
+  message("[TBB] Rapport — sortie de la compilation Quarto :\n",
           paste(sortie, collapse = "\n"))
   if (!is.null(statut) && statut != 0)
-    stop("Échec de la compilation Quarto/Typst (statut ", statut, ") :\n",
+    stop("Échec de la compilation Quarto/Typst (statut ", statut, ") :\n",
          paste(sortie, collapse = "\n"))
   if (!file.exists(pdf))
     stop("Aucun PDF produit par la compilation Quarto/Typst.")

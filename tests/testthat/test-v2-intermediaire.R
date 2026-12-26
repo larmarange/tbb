@@ -13,7 +13,7 @@
 
 # --- Helpers ---------------------------------------------------------------
 
-test_that("v2 intermédiaire : tiret_si_vide — NA / vide / « - » -> tiret cadratin", {
+test_that("v2 intermédiaire : tiret_si_vide — NA / vide / « - » -> tiret cadratin", {
   env <- tbb_v2_charger()
   t <- "\u2014" # tiret cadratin
   expect_equal(env$tiret_si_vide(c("196R02", NA, "", "-")), c("196R02", t, t, t))
@@ -22,7 +22,7 @@ test_that("v2 intermédiaire : tiret_si_vide — NA / vide / « - » -> tiret ca
   expect_equal(env$tiret_si_vide("   "), t) # espaces seuls -> tiret
 })
 
-test_that("v2 intermédiaire : mode_valeur — plus fréquente ; égalité -> 1re alphabétique", {
+test_that("v2 intermédiaire : mode_valeur — plus fréquente ; égalité -> 1re alphabétique", {
   env <- tbb_v2_charger()
   expect_equal(env$mode_valeur(c("Achat", "Autre", "Achat")), "Achat")
   # égalité (1 contre 1) -> première en ordre alphabétique
@@ -35,7 +35,7 @@ test_that("v2 intermédiaire : mode_valeur — plus fréquente ; égalité -> 1r
   expect_true(is.na(env$mode_valeur(character(0))))
 })
 
-test_that("v2 intermédiaire : somme_na — NA si tout NA (auxiliaires non-MAP), sinon somme", {
+test_that("v2 intermédiaire : somme_na — NA si tout NA (auxiliaires non-MAP), sinon somme", {
   env <- tbb_v2_charger()
   expect_equal(env$somme_na(c(100, NA, 50)), 150)
   expect_equal(env$somme_na(c(5)), 5)
@@ -65,7 +65,7 @@ map_multi <- function() {
   )
 }
 
-test_that("v2 intermédiaire : granularité (id, année, nature, cfi, eotp) + éclatement pluri-exercices", {
+test_that("v2 intermédiaire : granularité (id, année, nature, cfi, eotp) + éclatement pluri-exercices", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_multi())
   inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
@@ -84,7 +84,7 @@ test_that("v2 intermédiaire : granularité (id, année, nature, cfi, eotp) + é
   # cfi/eOTP repris ; eOTP « - » -> tiret cadratin (facture F1)
   expect_true(all(cmde$cfi == "196R02"))
   fac <- inter[grepl("fact_F1", inter$id), ]
-  expect_equal(fac$eotp, "\u2014") # « - » -> tiret cadratin
+  expect_equal(fac$eotp, "\u2014") # « - » -> tiret cadratin
   expect_equal(fac$cfi, "196CVN")
 
   # à la dépense : min(année) = 2019, sommes conservées (1 seule ligne)
@@ -97,7 +97,7 @@ test_that("v2 intermédiaire : granularité (id, année, nature, cfi, eotp) + é
   expect_equal(cx$engage, 70) # round(150 - 80 - 0, 2)
 })
 
-test_that("v2 intermédiaire : métadonnées — nature RH « Personnel », cfi = eotp = « — », auxiliaires NA", {
+test_that("v2 intermédiaire : métadonnées — nature RH « Personnel », cfi = eotp = « — », auxiliaires NA", {
   env <- tbb_v2_charger()
   pers <- tibble::tibble(id = "p1", annee = 2025, description = "RH",
                          reserve = 100, paye = 50, notes = "")
@@ -121,7 +121,7 @@ test_that("v2 intermédiaire : métadonnées — nature RH « Personnel », cfi 
   expect_true(all(is.na(dep$ae)))
 })
 
-test_that("v2 tableau_agrege : granularité (année, nature, cfi, eotp), perd id/description/note", {
+test_that("v2 tableau_agrege : granularité (année, nature, cfi, eotp), perd id/description/note", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_multi())
   inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
@@ -137,7 +137,7 @@ test_that("v2 tableau_agrege : granularité (année, nature, cfi, eotp), perd id
   expect_equal(sum(agr$montant), sum(dep$montant), tolerance = 1e-8)
 })
 
-test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table NUMÉRIQUE (formatage au rendu), auxiliaires masqués (S1)", {
+test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table NUMÉRIQUE (formatage au rendu), auxiliaires masqués (S1)", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_multi())
   inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
@@ -181,7 +181,7 @@ test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table
   expect_null(env$tableau_conso_exercice_cfi_eotp(NULL))
 })
 
-test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € - CP consommés : Y € » sur « Engagé (non payé) »", {
+test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € - CP consommés : Y € » sur « Engagé (non payé) »", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_multi())
   inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
@@ -199,8 +199,8 @@ test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € -
   expect_equal(span$attribs$class, "description-survol")
   expect_equal(
     span$attribs$title,
-    paste0("AE consommés : ", env$label_euro(tbl$`AE consommés`[i_map]),
-           " - CP consommés : ", env$label_euro(tbl$`CP consommés`[i_map]))
+    paste0("AE consommés : ", env$label_euro(tbl$`AE consommés`[i_map]),
+           " - CP consommés : ", env$label_euro(tbl$`CP consommés`[i_map]))
   )
   expect_false(grepl("\n", span$attribs$title, fixed = TRUE)) # une seule ligne
   expect_equal(span$children[[1]], env$label_euro(engage))
@@ -250,7 +250,7 @@ equiv_jeu <- function(env, fm, fichiers_map) {
   NULL # OK
 }
 
-test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depuis_intermediaire (dotations)", {
+test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depuis_intermediaire (dotations)", {
   d <- d_exemples()
   fm <- file.path(d, "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
   f1 <- file.path(d, "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
@@ -261,7 +261,7 @@ test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depu
   expect_null(equiv_jeu(env, fm, c(f1, f2)))
 })
 
-test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depuis_intermediaire (PRINCESSE, pluri-exercices)", {
+test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depuis_intermediaire (PRINCESSE, pluri-exercices)", {
   d <- d_exemples()
   fm <- file.path(d, "metadonnees_PRINCESSE.xlsx")
   f1 <- file.path(d, "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
@@ -272,7 +272,7 @@ test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depu
 })
 # --- Correction du bug logique (métadonnées à colonnes vides) + SIFAC -------
 
-test_that("v2 intermédiaire : colonnes vides (logiques) des métadonnées coercées en numérique", {
+test_that("v2 intermédiaire : colonnes vides (logiques) des métadonnées coercées en numérique", {
   env <- tbb_v2_charger()
   # Autres dépenses dont reserve/engage/bloque VIDES : readxl les lit comme
   # LOGIQUES (NA). Le replace_na(, 0) les coercerait en FALSE (bug latent —
@@ -302,7 +302,7 @@ test_that("v2 intermédiaire : colonnes vides (logiques) des métadonnées coerc
   expect_false(is.null(env$modale_depense(ddep, "dep_a1", inter, NULL, autr)))
 })
 
-test_that("v2 intermédiaire : branche SIFAC — granularité, auxiliaires, équivalence v1", {
+test_that("v2 intermédiaire : branche SIFAC — granularité, auxiliaires, équivalence v1", {
   env <- tbb_v2_charger()
   sifac <- tibble::tibble(
     `Numéro de flux` = c("F1", "F1", "F2"),
@@ -347,7 +347,7 @@ test_that("v2 intermédiaire : branche SIFAC — granularité, auxiliaires, équ
   expect_equal(d1$nature, "Fonctionnement")
   # description SIFAC (v1) : tiers / libellé du flux / libellé compte général
   expect_equal(d1$description, "T1 / L1 / 601")
-  expect_match(d1$notes, "CFI : H02R196")
+  expect_match(d1$notes, "CFI : H02R196")
 
   # F2 : engagé NÉGATIF (S2) — engage = −50, montant = −50
   d2 <- dep[dep$id == "sifac_F2", ]
@@ -355,7 +355,7 @@ test_that("v2 intermédiaire : branche SIFAC — granularité, auxiliaires, équ
   expect_equal(d2$montant, -50)
 })
 
-test_that("v2 chips : fusionner_sifac — un fichier invalide ne s'exclut que lui-même", {
+test_that("v2 chips : fusionner_sifac — un fichier invalide ne s'exclut que lui-même", {
   env <- tbb_v2_charger()
   t1 <- tibble::tibble(x = 1)
   r <- env$fusionner_sifac(list(a = t1, b = NULL,

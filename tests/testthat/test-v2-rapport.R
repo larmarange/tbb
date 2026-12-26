@@ -50,23 +50,23 @@ rapport_col_engage_simulee <- function()
 
 # --- Sérialisation et YAML --------------------------------------------
 
-test_that("v2 rapport : sérialisation R (dput) — aller-retour", {
+test_that("v2 rapport : sérialisation R (dput) — aller-retour", {
   env <- tbb_v2_charger()
   x <- tibble::tibble(
     a = c(1.5, NA, -3),
-    b = c("accenté — « Test »", NA, "espace insécable :\u00a0x"),
+    b = c("accenté — « Test »", NA, "espace insécable :\u00a0x"),
     c = factor(c("ok", "non", NA))
   )
   y <- eval(parse(text = env$serialiser_objet_r(x)))
   expect_identical(y, x)
 })
 
-test_that("v2 rapport : échappement YAML (guillemets, accents, NULL)", {
+test_that("v2 rapport : échappement YAML (guillemets, accents, NULL)", {
   env <- tbb_v2_charger()
   expect_equal(env$echapper_yaml('il dit "bonjour"'),
                "\"il dit \\\"bonjour\\\"\"")
-  expect_equal(env$echapper_yaml("accenté — « Test »"),
-               "\"accenté — « Test »\"")
+  expect_equal(env$echapper_yaml("accenté — « Test »"),
+               "\"accenté — « Test »\"")
   expect_equal(env$echapper_yaml(NULL), "\"\"")
   # U+00A0 conservé (littéral UTF-8 ou échappé \uXXXX — les deux sont
   # valides dans un scalaire YAML double-quotté).
@@ -74,7 +74,7 @@ test_that("v2 rapport : échappement YAML (guillemets, accents, NULL)", {
   expect_true(grepl("^\"a.*b\"$", s))
 })
 
-test_that("v2 rapport : nom du fichier PDF (convention v1)", {
+test_that("v2 rapport : nom du fichier PDF (convention v1)", {
   env <- tbb_v2_charger()
   expect_equal(env$nom_fichier_rapport(NULL, as.Date("2026-12-26")),
                "tbb_2026-12-26.pdf")
@@ -86,7 +86,7 @@ test_that("v2 rapport : nom du fichier PDF (convention v1)", {
 
 # --- Helpers de formatage / couleur ------------------------------------
 
-test_that("v2 rapport : formatage des montants et proportions", {
+test_that("v2 rapport : formatage des montants et proportions", {
   tab <- tab_rapport()
   expect_equal(tab$formater_euro(c(1234.5, NA, -12.5)),
                c("1 234,50 €", "—", "-12,50 €"))
@@ -94,7 +94,7 @@ test_that("v2 rapport : formatage des montants et proportions", {
                c("45,2%", "—", "120,0%"))
 })
 
-test_that("v2 rapport : pré-formatage montants / textes", {
+test_that("v2 rapport : pré-formatage montants / textes", {
   tab <- tab_rapport()
   tbl <- tibble::tibble(Total = c(1.5, NA), Réservé = c(NA, 2))
   out <- tab$rapport_formater_montants(tbl, c("Total", "Réservé"))
@@ -109,7 +109,7 @@ test_that("v2 rapport : pré-formatage montants / textes", {
   expect_equal(out2$num, 1:4)   # colonnes numériques intactes
 })
 
-test_that("v2 rapport : couleur de la « Part consommée »", {
+test_that("v2 rapport : couleur de la « Part consommée »", {
   tab <- tab_rapport()
   expect_true(is.na(tab$rapport_couleur_part(NA)))
   # Hors [0 ; 100 %] → rouge danger (pas de teinte de sévérité).
@@ -122,7 +122,7 @@ test_that("v2 rapport : couleur de la « Part consommée »", {
 
 # --- Constructeurs gt ---------------------------------------------------
 
-test_that("v2 rapport : constructeurs gt — gardes NULL", {
+test_that("v2 rapport : constructeurs gt — gardes NULL", {
   tab <- tab_rapport()
   expect_null(tab$rapport_gt_2col(NULL))
   expect_null(tab$rapport_gt_conso_budget(NULL))
@@ -131,7 +131,7 @@ test_that("v2 rapport : constructeurs gt — gardes NULL", {
   expect_null(tab$rapport_gt_depenses(NULL))
 })
 
-test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
+test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
   tab <- tab_rapport()
 
   g <- tab$rapport_gt_2col(
@@ -180,7 +180,7 @@ test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
   expect_s3_class(tab$rapport_gt_depenses(dep_rapport()), "gt_tbl")
 })
 
-test_that("v2 rapport : gt_annees — police réduite si >= 5 années (26/12/2026)", {
+test_that("v2 rapport : gt_annees — police réduite si >= 5 années (26/12/2026)", {
   # Retours utilisateur du 26/12/2026 : les tableaux « une colonne par
   # année » se densifient en portrait A4 — px(10) au lieu de px(12) dès
   # 5 années (vérifié via le HTML intermédiaire de gt).
@@ -201,7 +201,7 @@ test_that("v2 rapport : gt_annees — police réduite si >= 5 années (26/12/202
   expect_false(grepl("font-size: 12px", h5, fixed = TRUE))
 })
 
-test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
+test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
   # Retours utilisateur du 26/12/2026 : le pétrole « c'est fort » — fond
   # beige du thème (bg de theme_tbb) + texte noir. Vérifié via le HTML
   # intermédiaire de gt (hex en MAJCUSCULES). NB : rapport_gt_2col ne
@@ -220,7 +220,7 @@ test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
   expect_false(grepl("background-color: #003D4C", html, fixed = TRUE))
 })
 
-test_that("v2 rapport : gt_2col — sans en-tête de colonnes, 1re colonne grasse", {
+test_that("v2 rapport : gt_2col — sans en-tête de colonnes, 1re colonne grasse", {
   # Retour utilisateur du 26/12/2026 (tableau 1.2 « Informations
   # générales ») : ligne d'en-tête des colonnes SUPPRIMÉE
   # (tab_options(column_labels.hidden) — vérifié : plus de <thead> dans
@@ -234,7 +234,7 @@ test_that("v2 rapport : gt_2col — sans en-tête de colonnes, 1re colonne grass
   expect_true(grepl("font-weight: bold", html, fixed = TRUE))
 })
 
-test_that("v2 rapport : tuiles Typst de la Synthèse", {
+test_that("v2 rapport : tuiles Typst de la Synthèse", {
   tab <- tab_rapport()
   expect_identical(tab$rapport_typst_tuiles(NULL), character(0))
 
@@ -270,7 +270,7 @@ test_that("v2 rapport : tuiles Typst de la Synthèse", {
 
 # --- Générateur .qmd ----------------------------------------------------
 
-test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
+test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
   env <- tbb_v2_charger()
   d <- tempfile("qmd_")
   dir.create(d)
@@ -342,7 +342,7 @@ test_that("v2 rapport : générateur .qmd — sections conditionnelles", {
 
 # --- Assemblage des données ---------------------------------------------
 
-test_that("v2 rapport : construire_donnees_rapport — gardes et tables", {
+test_that("v2 rapport : construire_donnees_rapport — gardes et tables", {
   env <- tbb_v2_charger()
 
   # Tout NULL : tables NULL, sous-titre daté.
@@ -376,7 +376,7 @@ test_that("v2 rapport : construire_donnees_rapport — gardes et tables", {
   expect_equal(d3$titre, NULL)   # pas de métadonnées → titre par défaut
 })
 
-test_that("v2 rapport : section Ventilation omise si aucune ventilation définie (26/12/2026)", {
+test_that("v2 rapport : section Ventilation omise si aucune ventilation définie (26/12/2026)", {
   # Bug conceptuel constaté sur le PDF de prod : la section 3 « Ventilation
   # budgétaire » s'affichait même sans que la ventilation ait été touchée —
   # conso_vent() est non NULL dès qu'il y a des dépenses (tout tombe en
@@ -416,7 +416,7 @@ test_that("v2 rapport : section Ventilation omise si aucune ventilation définie
 
 # --- Compilation bout en bout (skip si quarto absent) --------------------
 
-test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH restreint Shiny Server)", {
+test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH restreint Shiny Server)", {
   # Bug de prod du 26/12/2026 : « quarto --version » fonctionnait en
   # terminal mais pas dans l'app — Shiny Server lance l'app via
   # « su --login », dont le PATH vient du profil de CONNEXION et non du
@@ -449,7 +449,7 @@ test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH re
   expect_match(diag, "package quarto", fixed = TRUE)
 })
 
-test_that("v2 rapport : candidats_quarto_details — origine des chemins", {
+test_that("v2 rapport : candidats_quarto_details — origine des chemins", {
   # La liste des chemins candidats pour l'exécutable Quarto porte L'ORIGINE
   # de chaque candidat (option, variable d'environnement, PATH, emplacement
   # courant, gisement) — candidats_quarto_details() est la source unique,
@@ -474,7 +474,7 @@ test_that("v2 rapport : candidats_quarto_details — origine des chemins", {
   expect_equal(d2$origine[1], "option tbb_quarto")
 })
 
-test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
+test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
   env <- tbb_v2_charger()
   skip_if(is.null(env$chemin_quarto()),
           "quarto introuvable (PATH + emplacements courants)")
@@ -496,7 +496,7 @@ test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
   file.copy(file.path(rac, "v2", "www", "brand", "logo.svg"), d)
 
   donnees <- env$construire_donnees_rapport(
-    metas = list(nom = "Projet « Compilation »"),
+    metas = list(nom = "Projet « Compilation »"),
     repartition = tibble::tibble(annee = 2025, type = "Fonctionnement",
                                  montant = 2000),
     depenses = tibble::tibble(
