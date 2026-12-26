@@ -421,6 +421,107 @@ proportion_consomme <- function(dep, repartition) {
   consomme / budget
 }
 
+# --- Couleurs des dépenses (Paul Tol « bright », E1.5) ---------
+# Source unique de vérité (PLAN D.5) : palette Paul Tol bright, rampe
+# froid→chaud réservé→engagé→payé. Remplace le mélange de la v1
+# (couleurs_tbb + echelle_conso, « schémas Tol + couleurs orphelines »).
+# Le thème (theme_tbb) et les légendes dérivent d'ici ; les fonds de
+# cellules de tableaux utiliseront Paul Tol « light » (le cas échéant).
+couleurs_depenses <- list(
+  disponible   = "#228833",  # vert
+  reserve      = "#66CCEE",  # cyan   (réservé)
+  engage       = "#CCBB44",  # jaune  (engagé)
+  paye         = "#EE6677",  # rouge  (payé)
+  bloque       = "#AA3377",  # violet (bloqué)
+  previsionnel = "#4477AA",  # bleu   (prévisionnel)
+  inconnu      = "#BBBBBB"   # gris
+)
+
+# Échelle des graphiques de consommation : les 5 niveaux dans l'ordre des
+# factors de plot_conso_annuelle (prévisionnel, bloqué, réservé, engagé
+# (non payé), payé) — mêmes niveaux que la v1, en Paul Tol bright.
+echelle_conso <- c(
+  couleurs_depenses$previsionnel,  # prévisionnel
+  couleurs_depenses$bloque,        # bloqué
+  couleurs_depenses$reserve,       # réservé
+  couleurs_depenses$engage,        # engagé (non payé)
+  couleurs_depenses$paye           # payé
+)
+
+# --- Helpers de formatage (E1.5) --------------------------------
+# Portés de la v1 : NA-safe, format français. label_euro : « — » pour les
+# valeurs manquantes (A1 — scales::label_dollar plante sur NA) ;
+# label_pourcent : décimale « , » (A6) ; div_protegee : division protégée
+# (A10 — NA si dénominateur absent ou nul).
+label_euro_base <- scales::label_dollar(
+  accuracy = .01,
+  prefix = "",
+  suffix = " €",
+  decimal.mark = ","
+)
+
+label_euro <- function(x) {
+  if (length(x) == 0) return(character(0))
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- label_euro_base(x[ok])
+  out
+}
+
+label_pourcent <- function(x) {
+  out <- rep("—", length(x))
+  ok <- !is.na(x)
+  if (any(ok)) out[ok] <- scales::percent(x[ok], accuracy = .1,
+                                        decimal.mark = ",")
+  out
+}
+
+div_protegee <- function(numerateur, denominateur) {
+  ifelse(
+    is.na(denominateur) | denominateur == 0,
+    NA_real_,
+    numerateur / denominateur
+  )
+}
+
+label_euro_bis <- scales::label_dollar(
+  accuracy = .01,
+  prefix = "",
+  suffix = "&nbsp;€",
+  decimal.mark = ",",
+  big.mark = "&nbsp;"
+)
+
+label_euro_gras <- function(x, prefixe = "") {
+  paste0(
+    if_else(x != 0, "<strong>", ""),
+    prefixe,
+    label_euro(x),
+    if_else(x != 0, "</strong>", "")
+  )
+}
+
+# --- Consommation annuelle (E1.5) --------------------------------
+# Agrégation PURE (extraction du reactive v1) : somme par (année, nature)
+# des quatre composantes + du montant total (consommé). Le reactive v2
+# (E1.6) l'appelle sur depenses() ; le graph et le tableau (affichages)
+# sont construits sur cette agrégation lors de la page « Consommation ».
+consommation_annuelle <- function(dep) {
+  if (is.null(dep))
+    return(NULL)
+
+  dep |>
+    dplyr::group_by(annee, nature) |>
+    dplyr::summarise(
+      reserve = sum(reserve),
+      engage = sum(engage),
+      paye = sum(paye),
+      bloque = sum(bloque),
+      consomme = sum(montant),
+      .groups = "drop"
+    )
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses

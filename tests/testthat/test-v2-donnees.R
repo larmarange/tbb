@@ -388,3 +388,76 @@ test_that("v2 totaux : données réelles — budget_total_hors_fg (dotation_cepe
   expect_equal(env$budget_total_hors_fg(rep),
                sum(rep$montant, na.rm = TRUE))
 })
+
+# --- E1.5 : palette Paul Tol bright, formatage, consommation annuelle -------
+
+test_that("v2 palette dépenses : Paul Tol bright (source unique de vérité)", {
+  env <- tbb_v2_charger()
+  cd <- env$couleurs_depenses
+  expect_equal(cd$disponible, "#228833")
+  expect_equal(cd$reserve, "#66CCEE")
+  expect_equal(cd$engage, "#CCBB44")
+  expect_equal(cd$paye, "#EE6677")
+  expect_equal(cd$bloque, "#AA3377")
+  expect_equal(cd$previsionnel, "#4477AA")
+  expect_equal(cd$inconnu, "#BBBBBB")
+  # échelle conso : 5 niveaux, ordre (prévisionnel, bloqué, réservé, engagé,
+  # payé) — dérivée de couleurs_depenses
+  expect_equal(env$echelle_conso,
+               c("#4477AA", "#AA3377", "#66CCEE", "#CCBB44", "#EE6677"))
+})
+
+test_that("v2 label_euro : format français NA-safe (A1)", {
+  env <- tbb_v2_charger()
+  expect_equal(env$label_euro(NA), "—")
+  expect_equal(env$label_euro(numeric(0)), character(0))   # length 0 conservé
+  d <- env$label_euro(1234.5)
+  expect_match(d, "234,50")     # décimale « , » + groupe de 3
+  expect_match(d, "€")          # suffixe euro
+  lv <- env$label_euro(c(1, NA))  # vecteur : formaté + « — »
+  expect_match(lv[1], "1,00")
+  expect_equal(lv[2], "—")
+})
+
+test_that("v2 label_pourcent : décimale « , » NA-safe (A6)", {
+  env <- tbb_v2_charger()
+  expect_equal(env$label_pourcent(NA), "—")
+  expect_match(env$label_pourcent(0.25), "25,0")
+})
+
+test_that("v2 div_protegee : division protégée (A10)", {
+  env <- tbb_v2_charger()
+  expect_equal(env$div_protegee(10, 2), 5)
+  expect_true(is.na(env$div_protegee(10, 0)))    # dénominateur nul -> NA
+  expect_true(is.na(env$div_protegee(10, NA)))   # dénominateur absent -> NA
+})
+
+test_that("v2 label_euro_gras : <strong> si non nul", {
+  env <- tbb_v2_charger()
+  g <- env$label_euro_gras(50)
+  expect_true(grepl("<strong>", g, fixed = TRUE))
+  expect_match(g, "50,00")
+  g0 <- env$label_euro_gras(0)
+  expect_false(grepl("<strong>", g0, fixed = TRUE))
+})
+
+test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    annee = c(2025, 2025, 2026),
+    nature = c("Fonct.", "Fonct.", "Personnel"),
+    reserve = c(100, 200, 50),
+    engage = c(10, 20, 5),
+    paye = c(5, 5, 5),
+    bloque = c(1, 1, 1),
+    montant = c(116, 226, 61)
+  )
+  conso <- env$consommation_annuelle(dep)
+  expect_equal(nrow(conso), 2)                    # 2025/Fonct. + 2026/Pers.
+  expect_true(all(c("annee", "nature", "reserve", "engage", "paye", "bloque",
+                    "consomme") %in% names(conso)))
+  l25 <- conso |> dplyr::filter(annee == 2025)
+  expect_equal(l25$reserve, 300)                  # 100 + 200
+  expect_equal(l25$consomme, 342)                 # 116 + 226
+  expect_null(env$consommation_annuelle(NULL))
+})
