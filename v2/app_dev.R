@@ -1333,6 +1333,31 @@ creer_cellule_lien_description <- function(tbl) {
   }
 }
 
+# Renderer de cellule « lien » pour la colonne Action de la page
+# d'affectation des dépenses (E4.2) : même mécanisme que
+# creer_cellule_lien_description (Shiny.setInputValue priorité « event »,
+# PAS de href — piège reactR/React documenté plus haut), mais l'input est
+# `affectation_clic` (l'IDENTIFIANT de la dépense cliquée) et le libellé
+# « Affecter » ouvre la modale individuelle d'affectation (rubrique +
+# note libre). `tbl` capturé en ARGUMENT (capture fixe) ; `colonne_id` :
+# nom de la colonne d'identifiant dans `tbl` (« id_depense » sur la
+# table brute, « Identifiant » sur la table d'affichage renommée).
+creer_cellule_lien_affectation <- function(tbl, colonne_id = "id_depense") {
+  force(tbl)
+  function(valeur, index) {
+    id <- tbl[[colonne_id]][index]
+    if (is.na(id))
+      return(as.character(valeur %||% ""))
+    onclick <- paste0(
+      "Shiny.setInputValue('affectation_clic', ",
+      jsonlite::toJSON(as.character(id), auto_unbox = TRUE),
+      ", {priority: 'event'})"
+    )
+    tags$a(class = "description-lien", onclick = onclick,
+           icon("arrow-right-arrow-left"), " Affecter")
+  }
+}
+
 # --- Modale de détail d'une dépense (décision utilisateur du 26/12/2026) --
 # Remplace les pages placeholders « Détails MAP » (E2) et « Détails SIFAC »
 # (E3) — ANNULÉES, absorbées par cette modale (PLAN.md S10) : au lieu d'un
@@ -3298,10 +3323,15 @@ valider_rubrique <- function(id, rubrique, ids_existants = character(),
 # `ligne` : les 5 colonnes du contrat ; `id_modifie` : identifiant
 # d'origine (édition) — la ligne est REMPLACÉE (colonnes du contrat
 # uniquement ; le surplus hors contrat de la ligne existante est
-# conservé), sinon AJOUTÉE. Changer l'identifiant d'une rubrique
-# existante rend orphelines les affectations qui y pointaient
-# (détection E4.5 — aucun nettoyage automatique).
-maj_ligne_config <- function(config, ligne, id_modifie = NULL) {
+# conservé), sinon AJOUTÉE. `index` (1-based) : remplacement PAR INDICE
+# — nécessaire pour éditer une ligne importée SANS identifiant (la
+# sélection de la table porte sur des indices ; sans indice, le
+# remplacement par identifiant NA ne matcherait aucune ligne).
+# Changer l'identifiant d'une rubrique existante rend orphelines les
+# affectations qui y pointaient (détection E4.5 — aucun nettoyage
+# automatique).
+maj_ligne_config <- function(config, ligne, id_modifie = NULL,
+                             index = NULL) {
   config <- config_avec_colonnes(config)
   # Colonnes du contrat absentes de `ligne` (garde défensive — la
   # modale les fournit toutes) : NA typés.
@@ -3325,6 +3355,16 @@ maj_ligne_config <- function(config, ligne, id_modifie = NULL) {
     }
   }
   ligne <- ligne[names(config)]
+  # Remplacement PAR INDICE (prioritaire sur id_modifie) : la ligne
+  # `index` est remplacée, surplus hors contrat conservé.
+  if (!is.null(index)) {
+    idx <- suppressWarnings(as.integer(index))
+    if (length(idx) == 1 && !is.na(idx) && idx >= 1 && idx <= nrow(config)) {
+      for (col in cols_feuille_configuration)
+        config[idx, col] <- ligne[[col]]
+      return(config)
+    }
+  }
   if (!is.null(id_modifie)) {
     idx <- which(as.character(config$id_ventilation) ==
                    as.character(id_modifie))
@@ -3841,6 +3881,289 @@ nom_export_ventilation <- function(projet, extension) {
     paste0("ventilation_budgetaire_", slug_projet(projet), ".", extension)
 }
 
+# --- Ventilation (E4) : auxiliaires UI ---------------------------
+# Fonctions PURES (testables hors session) : ligne de filtres, table
+# HTML de consommation, modales (formulaire rubrique, affectation
+# individuelle, orphelines, confirmation) et bannière d'alerte des
+# orphelines. Les constructeurs de pages (page_vent_*) vivent dans la
+# zone UI ; les observateurs côté serveur.
+
+# Ligne de filtres de la page d'affectation (exercice, nature, rubrique,
+# recherche) — MÊME motif compact que filtres_depenses_ui : RENDU dans
+# un output DÉDIÉ (jamais remonté au changement des valeurs de filtres —
+# piège AGENTS.md). Les choix ne dépendent que des DONNÉES (table
+# d'affectation complète) et de la CONFIGURATION (toutes les rubriques —
+# choix stables). Sentinelles non vides (piège selectize).
+filtres_affectation_ui <- function(dep, config) {
+  if (is.null(dep) || !nrow(dep))
+    return(NULL)
+  sel <- function(id, libelle, choix) {
+    tags$div(
+      class = "filtre-item",
+      tags$span(class = "filtre-label", libelle),
+      selectInput(id, NULL, choix, selected = "__tous__",
+                  selectize = FALSE)
+    )
+  }
+  vals <- function(v) {
+    v <- v[!is.na(v) & nzchar(trimws(as.character(v)))]
+    v <- sort(unique(as.character(v)))
+    setNames(v, v)
+  }
+  cfg <- normaliser_config_ventilation(config)
+  choix_rub <- c(
+    setNames("__tous__", "Toutes"),
+    if (nrow(cfg))
+      setNames(cfg$id_ventilation,
+               noms_ventilation(cfg$id_ventilation, cfg$rubrique))
+    else character(0),
+    setNames("__non_ventilees__", "(non ventilées)")
+  )
+  tags$div(
+    class = "filtres-depenses",
+    sel("filtre_aff_annee", "Exercice", vals(dep$annee)),
+    sel("filtre_aff_nature", "Nature", vals(dep$nature)),
+    sel("filtre_aff_rubrique", "Rubrique", choix_rub),
+    tags$div(
+      class = "filtre-item",
+      tags$span(class = "filtre-label", "Recherche"),
+      textInput("filtre_aff_recherche", NULL, value = "",
+                placeholder = "id ou description…", width = "220px")
+    )
+  )
+}
+
+# Table HTML de la « Consommation par rubrique » (page) : table STATIQUE
+# (pas de reactable — les lignes d'en-tête de groupe sont des lignes de
+# données HTML et le tableau est une synthèse figée ; même rendu que la
+# v1 : renderTable + HTML brut). La première colonne peut contenir du
+# HTML (en-têtes de groupe — .groupe_ventilation) ; les colonnes
+# numériques sont formatées en label_euro (« Part consommée » est déjà
+# une chaîne — label_pourcent).
+table_consommation_ventilation_html <- function(tbl) {
+  if (is.null(tbl) || !nrow(tbl))
+    return(NULL)
+  nms <- names(tbl)
+  cols_euro <- setdiff(nms[-1], "Part consommée")
+  est_html_groupe <- function(v)
+    is.character(v) && length(v) == 1 && !is.na(v) && grepl("^<strong", v)
+  entetes <- tags$tr(lapply(nms, tags$th))
+  corps <- lapply(seq_len(nrow(tbl)), function(i) {
+    groupe <- est_html_groupe(tbl[[1]][i])
+    tags$tr(
+      class = if (groupe) "ligne-groupe-ventilation" else NULL,
+      lapply(nms, function(nm) {
+        v <- tbl[[nm]][i]
+        if (identical(nm, nms[1])) {
+          # Première colonne : HTML pour les en-têtes de groupe, texte
+          # sinon (échappement htmltools — les rubriques peuvent
+          # contenir des caractères spéciaux).
+          if (est_html_groupe(v))
+            tags$td(HTML(v))
+          else
+            tags$td(if (is.na(v)) "—" else as.character(v))
+        } else if (nm %in% cols_euro) {
+          tags$td(class = "num", label_euro(v))
+        } else {
+          tags$td(class = "num",
+                  if (is.na(v)) "—" else as.character(v))
+        }
+      })
+    )
+  })
+  tags$div(
+    class = "table-ventilation-defile",
+    tags$table(
+      class = "table table-sm table-ventilation mb-2",
+      tags$thead(entetes),
+      tags$tbody(corps)
+    )
+  )
+}
+
+# Bouton « Annuler » / « Fermer » COMPACT pour le pied des modales E4 :
+# Bootstrap 5 exige data-bs-dismiss ; modalButton() n'accepte PAS d'argument
+# class (il rend btn btn-default) — même pattern que le bouton de pied de
+# la modale de détail d'une dépense (S10, modale-fermer-bas).
+bouton_fermer_modale <- function(label = "Annuler") {
+  tags$button(
+    type = "button",
+    class = "btn btn-sm btn-outline-secondary",
+    "data-bs-dismiss" = "modal",
+    label
+  )
+}
+
+# Modale « formulaire rubrique » (E4.1 — AJOUT ou ÉDITION) :
+# identifiant (OBLIGATOIRE, UNIQUE), rubrique (obligatoire), groupe,
+# prévisionnel, notes. La validation BLOQUANTE est côté serveur
+# (valider_rubrique — en cas d'échec : notification d'erreur, la modale
+# reste ouverte). `ligne` : ligne courante (édition) ou NULL (ajout).
+# Vrais inputs Shiny (labels intégrés ; « (obligatoire) » dans le
+# libellé — pas de marqueur * custom). Le prévisionnel est un
+# numericInput (champ vide si NA — la colonne est optionnelle).
+modale_rubrique_ui <- function(ligne = NULL) {
+  val <- function(col, defaut = "") {
+    if (is.null(ligne))
+      return(defaut)
+    v <- ligne[[col]]
+    if (is.na(v)) "" else as.character(v)
+  }
+  prev <- if (is.null(ligne) || is.na(ligne$previsionnel)) NULL else
+    as.numeric(ligne$previsionnel)
+  modalDialog(
+    title = tags$span(
+      icon("table"),
+      if (is.null(ligne)) " Ajouter une rubrique" else " Modifier une rubrique"
+    ),
+    textInput("vent_cfg_id", "Identifiant (obligatoire)",
+              value = val("id_ventilation")),
+    textInput("vent_cfg_rubrique", "Rubrique (obligatoire)",
+              value = val("rubrique")),
+    textInput("vent_cfg_groupe", "Groupe",
+              value = val("groupe")),
+    numericInput("vent_cfg_previsionnel", "Prévisionnel",
+                 value = prev, step = 0.01),
+    textInput("vent_cfg_notes", "Notes", value = val("notes")),
+    footer = tags$div(
+      bouton_fermer_modale("Annuler"),
+      actionButton("vent_cfg_sauver", "Enregistrer",
+                   icon = icon("check"), class = "btn btn-sm btn-primary")
+    ),
+    easyClose = TRUE
+  )
+}
+
+# Modale d'affectation INDIVIDUELLE d'une dépense (E4.2) : rubrique
+# (dropdown de la configuration — « [id] rubrique ») + note libre.
+# `iv_actuelle` / `note_actuelle` : valeurs courantes (état). Si la
+# rubrique courante n'existe plus dans la configuration (orpheline —
+# E4.5), une option dédiée la représente (rien n'est perdu à
+# l'enregistrement).
+modale_affectation_ui <- function(id_dep, iv_actuelle = NULL,
+                                  note_actuelle = NULL, config = NULL) {
+  cfg <- normaliser_config_ventilation(config)
+  choix <- c(
+    setNames("__non_ventilees__", "— Non ventilée —"),
+    if (nrow(cfg))
+      setNames(cfg$id_ventilation,
+               noms_ventilation(cfg$id_ventilation, cfg$rubrique))
+    else character(0)
+  )
+  sel_act <- if (is.null(iv_actuelle) ||
+                 !nzchar(trimws(as.character(iv_actuelle))))
+    "__non_ventilees__" else as.character(iv_actuelle)
+  if (!(sel_act %in% names(choix)))
+    choix <- c(choix,
+               setNames(sel_act,
+                        paste0("[", sel_act, "] (rubrique inconnue)")))
+  modalDialog(
+    title = tags$span(icon("arrows-turn-to-dots"), " Affectation — ",
+                      tags$code(id_dep)),
+    selectInput("vent_aff_rubrique", "Rubrique", choix, selected = sel_act),
+    textInput("vent_aff_note", "Note (libre)",
+              value = note_actuelle %||% ""),
+    footer = tags$div(
+      bouton_fermer_modale("Annuler"),
+      actionButton("vent_aff_sauver", "Enregistrer",
+                   icon = icon("check"), class = "btn btn-sm btn-primary")
+    ),
+    easyClose = TRUE
+  )
+}
+
+# Modale de CONSULTATION des affectations orphelines (E4.5) : id,
+# rubrique, notes, raison. Lecture seule — la suppression passe par
+# « Tout supprimer » (bannière, avec confirmation).
+modale_orphelines_ui <- function(orph, config) {
+  cfg <- normaliser_config_ventilation(config)
+  rub <- cfg$rubrique[match(orph$id_ventilation, cfg$id_ventilation)]
+  tbl <- tibble::tibble(
+    id_depense = as.character(orph$id_depense),
+    rubrique = ifelse(is.na(rub) | !nzchar(trimws(as.character(rub))),
+                      "—", as.character(rub)),
+    notes = ifelse(is.na(orph$notes), "", orph$notes),
+    raison = orph$raison
+  )
+  modalDialog(
+    title = tags$span(icon("triangle-exclamation"),
+                      " Affectations orphelines"),
+    tags$p(
+      class = "note-explicative",
+      "Ces affectations référencent une dépense non retrouvée (fichier de ",
+      "dépenses non chargé ?) ou une rubrique supprimée. ELLES NE SONT PAS ",
+      "PERDUES : quand le fichier manquant est chargé, les affectations sont ",
+      "rejouées automatiquement."
+    ),
+    table_modale(tbl),
+    footer = bouton_fermer_modale("Fermer"),
+    easyClose = TRUE
+  )
+}
+
+# Modale de CONFIRMATION de la suppression des orphelines (E4.5 —
+# suppression UNIQUEMENT par action explicite de l'utilisateur).
+modale_confirmation_orphelines_ui <- function(n) {
+  modalDialog(
+    title = tags$span(icon("triangle-exclamation"),
+                      " Supprimer les affectations orphelines"),
+    tags$p(
+      paste0("Supprimer définitivement ", n,
+             " affectation(s) orpheline(s) de l'état ?"),
+      paste0(" Action immédiate et irréversible (le fichier source ",
+             "n'est pas touché — le ré-importer les restaurerait).")
+    ),
+    footer = tags$div(
+      bouton_fermer_modale("Annuler"),
+      actionButton("vent_orph_confirmer", "Confirmer la suppression",
+                   icon = icon("trash"), class = "btn btn-sm btn-danger")
+    ),
+    easyClose = TRUE
+  )
+}
+
+# Bannière d'alerte des orphelines (page d'affectation — E4.5) : compte
+# + boutons « Voir les lignes » et « Tout supprimer ». PAS
+# d'actionButton (la bannière est recréée par renderUI — un actionButton
+# se redéclencherait à chaque recréation ; cf. pièges AGENTS.md) :
+# tags$button + Shiny.setInputValue (priorité « event », nonce
+# Math.random() — même mécanisme que le bouton « Fermer » de
+# « Premiers pas »).
+alerte_orphelines_ui <- function(orph) {
+  if (is.null(orph) || !nrow(orph))
+    return(NULL)
+  n <- nrow(orph)
+  tags$div(
+    class = "alert alert-warning",
+    role = "alert",
+    tags$p(
+      icon("triangle-exclamation"),
+      tags$strong(
+        if (n > 1) paste0(n, " affectations orphelines")
+        else "1 affectation orpheline"),
+      " — dépense non retrouvée (fichier de dépenses non chargé ?) ou ",
+      "rubrique supprimée. Elles sont CONSERVÉES dans l'état et seront ",
+      "rejouées automatiquement quand le fichier manquant sera chargé."
+    ),
+    tags$div(
+      tags$button(
+        class = "btn btn-sm btn-outline-secondary mr-1",
+        type = "button",
+        onclick = paste0("Shiny.setInputValue('vent_orph_voir', ",
+                         "Math.random(), {priority: 'event'});"),
+        icon("eye"), tags$span(" Voir les lignes")
+      ),
+      tags$button(
+        class = "btn btn-sm btn-outline-danger",
+        type = "button",
+        onclick = paste0("Shiny.setInputValue('vent_orph_tout_supprimer', ",
+                         "Math.random(), {priority: 'event'});"),
+        icon("trash"), tags$span(" Tout supprimer")
+      )
+    )
+  )
+}
+
 # --- Thème Ceped (chrome uniquement) --------------------------
 # Palette de marque (décisions D.5) : turquoise, pétrole, gris-teal,
 # cramoisi, orange, tan, crème, charbon. Les couleurs des dépenses
@@ -4010,8 +4333,6 @@ body, .navbar, .btn, .form-control, .form-select {
 /* Items SANS coins arrondis — hover et sélection (décision utilisateur
    du 26/12/2026) */
 .navbar .dropdown-item { border-radius: 0; }
-/* Sections à venir (placeholders E1–E5) */
-.section-avenir { max-width: 46rem; margin-top: 1rem; }
 /* Badges de statut d'import (sidebar) — statiques au socle, dynamiques en E1 */
 .statut-import { font-size: 0.78rem; color: #6b6560; margin: -0.4rem 0 0.7rem; }
 /* Défilement du contenu (fillable = TRUE). page_navbar replie le
@@ -4892,6 +5213,28 @@ body, .navbar, .btn, .form-control, .form-select {
 .depenses-actions strong {
   font-size: 0.8rem;
 }
+/* Sélecteur rendu dans une barre d'actions (.depenses-actions — ex. la
+   rubrique du lot, page d'affectation E4) : largeur contenue, pas de
+   marge de .form-group. */
+.depenses-actions .shiny-input-container {
+  width: auto;
+  margin-bottom: 0;
+}
+/* Ventilation (E4) — consommation par rubrique : table HTML statique,
+   colonnes numériques à droite (nowrap — les montants ne se coupent
+   pas), lignes d'en-tête de groupe en GRAS (même effet que la v1 :
+   tr:has(.groupe_ventilation) td { font-weight: bold }). Défilement
+   horizontal si nombreuses années. */
+.table-ventilation-defile {
+  overflow-x: auto;
+}
+.table-ventilation td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.ligne-groupe-ventilation td {
+  font-weight: bold;
+}
 .modale-table {
   width: 100%;
   border-collapse: collapse;
@@ -4929,26 +5272,6 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-bottom: 0;
 }
 "
-
-# --- Panneaux placeholder --------------------------------------
-# Chaque section sera implémentée à son étape (E1–E5) ; le socle
-# fournit la coque navigable.
-section_a_venir <- function(etape, titre, description = NULL) {
-  card(
-    class = "section-avenir",
-    card_header(tags$span(class = "accent-crimson", titre)),
-    tags$p(
-      tags$strong(paste0("Chantier ", etape)),
-      " — cette section sera implémentée à l'étape ", etape,
-      " du chantier D (refonte bslib)."
-    ),
-    tags$p(
-      class = "text-muted small",
-      description %||%
-        "Le socle D.0 fournit la structure : thème Ceped, navigation, sidebar repliable, tiroir d'aide."
-    )
-  )
-}
 
 # --- Aide contextuelle de champ (tooltip) -----------------------
 # Petite icône « ? » (accent tan #a98d76 — la couleur « aide », cf. bouton
@@ -5290,9 +5613,94 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
         )
       )
     ),
-    "Ventilation budgétaire" = aide_avenir(
-      "Ventilation budgétaire", "E4",
-      "Configuration, affectation des dépenses et consommation par rubrique."
+    "Rubriques (configuration)" = tags$div(
+      tags$h6(icon("table"), " Page « Rubriques (configuration) »"),
+      tags$p(
+        "Rubriques budgétaires de la ventilation : ajout, modification et ",
+        "suppression (l'identifiant est obligatoire et unique). Le groupe ",
+        "forme les lignes de total du tableau de consommation."
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("État en mémoire : "),
+          "les modifications ne vivent que dans votre session — exportez ",
+          "le fichier de ventilation (page « Affectation des dépenses » ou ",
+          "bouton d'export) pour les conserver."
+        ),
+        tags$li(
+          tags$strong("Alertes : "),
+          "budget non ventilé, sur-ventilation (somme des prévisionnels ",
+          "supérieure au budget), lignes sans identifiant, identifiants en ",
+          "doublon."
+        ),
+        tags$li(
+          tags$strong("Suppression : "),
+          "cochez des lignes puis « Supprimer la sélection ». Les ",
+          "affectations qui pointaient vers une rubrique supprimée ",
+          "deviennent orphelines (elles ne sont PAS perdues — cf. page ",
+          "« Affectation des dépenses »)."
+        )
+      )
+    ),
+    "Affectation des dépenses" = tags$div(
+      tags$h6(icon("table-cells-large"),
+              " Page « Affectation des dépenses »"),
+      tags$p(
+        "Affectation des dépenses aux rubriques : filtres (exercice, ",
+        "nature, rubrique, recherche), sélection par cases à cocher et ",
+        "application par lot."
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("Par lot : "),
+          "cochez des lignes puis « Appliquer à la sélection » ; sans ",
+          "sélection, l'application porte sur TOUTES les lignes affichées. ",
+          "Les notes libres ne sont jamais modifiées par le lot."
+        ),
+        tags$li(
+          tags$strong("Individuelle : "),
+          "« Affecter » sur une ligne ouvre une modale (rubrique + note ",
+          "libre)."
+        ),
+        tags$li(
+          tags$strong("Affectations orphelines : "),
+          "dépense non retrouvée (fichier de dépenses non chargé) ou ",
+          "rubrique supprimée — elles sont CONSERVÉES et rejouées ",
+          "automatiquement quand le fichier manquant est chargé ; ",
+          "consultables (« Voir les lignes ») et supprimables ",
+          "uniquement par « Tout supprimer » (avec confirmation)."
+        ),
+        tags$li(
+          tags$strong("Export : "),
+          "l'état en mémoire s'exporte en Excel ou ODS (format figé : ",
+          "feuilles ", tags$code("configuration"), " et ",
+          tags$code("ventilation"), ")."
+        )
+      )
+    ),
+    "Consommation par rubrique" = tags$div(
+      tags$h6(icon("chart-pie"), " Page « Consommation par rubrique »"),
+      tags$p(
+        "Consommation par rubrique (options d'affichage appliquées, comme ",
+        "le tableau des dépenses) face au prévisionnel : barres empilées ",
+        "(une facette par rubrique) et tableau de synthèse."
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("Groupes : "),
+          "ligne de total par groupe (en capitales), puis « NON GROUPÉES » ",
+          "et « Non ventilées »."
+        ),
+        tags$li(
+          tags$strong("Non ventilées : "),
+          "dépenses sans affectation + prévisionnel non ventilé (budget ",
+          "des métadonnées moins la somme des prévisionnels des rubriques)."
+        ),
+        tags$li(
+          tags$strong("Part consommée : "),
+          "« — » quand la rubrique n'a pas de prévisionnel."
+        )
+      )
     ),
     "Aide" = tags$div(
       tags$h6(icon("circle-info"), " Page « Aide »"),
@@ -5691,6 +6099,115 @@ page_depenses <- function() {
   )
 }
 
+# --- Pages « Ventilation » (E4) : trois sous-pages -------------------
+# Menu déroulant « Ventilation » (décision E4.3, 26/12/2026) :
+# « Rubriques (configuration) », « Affectation des dépenses »,
+# « Consommation par rubrique ». Tous les outputs dépendent de l'ÉTAT
+# en mémoire (rv_vent — cf. serveur) ; les boutons STATIQUES de ces
+# pages ne sont jamais recréés (pas de renderUI autour — les
+# actionButton sont stables) ; les compteurs de sélection et bannières
+# (recréés par renderUI) utilisent des outputs TEXTUELS ou des
+# tags$button + setInputValue (pièges AGENTS.md).
+
+page_vent_config <- function() {
+  tags$div(
+    class = "page-vent",
+    card(
+      card_header(icon("table"), "Rubriques de ventilation"),
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Rubriques budgétaires de la ventilation. L'identifiant est ",
+        "obligatoire et unique. Les modifications sont en MÉMOIRE ",
+        "uniquement : exportez le fichier de ventilation pour les ",
+        "conserver."
+      ),
+      # Alertes de configuration (non ventilé, sur-ventilation, lignes
+      # incomplètes, doublons — alertes_config_ventilation) : output
+      # dédié (dépend de l'état + du budget).
+      uiOutput("vent_config_alertes"),
+      # Barre d'actions — boutons STATIQUES (stables) + compteur de
+      # sélection (texte seul, output dédié).
+      tags$div(
+        class = "depenses-actions",
+        actionButton("vent_cfg_ajouter", "Ajouter une rubrique",
+                     icon = icon("plus"), class = "btn-sm btn-primary"),
+        actionButton("vent_cfg_modifier", "Modifier",
+                     icon = icon("pen"),
+                     class = "btn-sm btn-outline-secondary"),
+        actionButton("vent_cfg_supprimer", "Supprimer la sélection",
+                     icon = icon("trash"),
+                     class = "btn-sm btn-outline-danger"),
+        uiOutput("vent_cfg_compteur")
+      ),
+      reactableOutput("vent_cfg_table")
+    )
+  )
+}
+
+page_vent_affectation <- function() {
+  tags$div(
+    class = "page-vent",
+    # Bannière des affectations orphelines (E4.5) — output dédié
+    # (dépend de l'état + des dépenses + configuration) ; contient des
+    # tags$button + Shiny.setInputValue (PAS d'actionButton — bannière
+    # recréée par renderUI).
+    uiOutput("vent_orphelines_alerte"),
+    card(
+      card_header(icon("table-cells-large"), "Affectation des dépenses"),
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Affectez les dépenses aux rubriques : cochez des lignes puis ",
+        "appliquez par lot, ou cliquez sur « Affecter » d'une ligne pour ",
+        "une affectation individuelle (avec note libre). Sans sélection, ",
+        "l'application par lot porte sur TOUTES les lignes affichées."
+      ),
+      # Filtres — output DÉDIÉ (rendu indépendamment de la table : un
+      # select dans le même output que la table filtrée serait remonté
+      # à chaque changement de filtre — piège AGENTS.md).
+      uiOutput("vent_affectation_filtres"),
+      # Barre d'affectation par lot : select (output dédié — choix
+      # dépendant de la CONFIGURATION uniquement, jamais de la
+      # sélection) + boutons STATIQUES + compteur (texte seul).
+      tags$div(
+        class = "depenses-actions",
+        uiOutput("vent_lot_rubrique"),
+        actionButton("vent_lot_appliquer", "Appliquer à la sélection",
+                     icon = icon("check"), class = "btn-sm btn-primary"),
+        actionButton("vent_lot_vidier", "Vider la sélection",
+                     icon = icon("eraser"),
+                     class = "btn-sm btn-outline-secondary"),
+        uiOutput("vent_lot_compteur")
+      ),
+      reactableOutput("vent_affectation_table")
+    )
+  )
+}
+
+page_vent_conso <- function() {
+  tags$div(
+    class = "page-vent",
+    card(
+      card_header(icon("chart-pie"), "Consommation par rubrique"),
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Consommation par rubrique (options d'affichage appliquées, ",
+        "comme le tableau des dépenses) face au prévisionnel. Les ",
+        "dépenses sans affectation et le prévisionnel non ventilé ",
+        "apparaissent dans la ligne « Non ventilées »."
+      ),
+      # Zone graphe : hauteur DYNAMIQUE (une facette par rubrique —
+      # plotOutput construit dans un renderUI dépendant de l'état).
+      uiOutput("vent_conso_plot_zone"),
+      # Table de synthèse HTML (table_consommation_ventilation_html —
+      # lignes d'en-tête de groupe).
+      uiOutput("vent_conso_table")
+    )
+  )
+}
+
 # --- Page « Aide » (référence globale — onboarding O3) --------------
 # Notice utilisateur de la v2 : modèle de métadonnées EMBARQUÉ
 # (v2/www/modele/, décision O3 — liens relatifs, fonctionne hors ligne
@@ -5956,7 +6473,8 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
     conso       = sources_depenses,   # Vue annuelle
     detail      = sources_depenses,   # Dépenses (onglet « Détail des
                                       # dépenses » renommé le 26/12/2026)
-    ventilation = vent_ok || sources_depenses  # Ventilation budgétaire
+    ventilation = vent_ok || sources_depenses  # Menu « Ventilation »
+                                              # (E4 : 3 sous-pages)
   )
 }
 
@@ -6070,7 +6588,9 @@ ui <- tagList(
         var CLES = {
           'Vue annuelle': 'conso',
           'Dépenses': 'detail',
-          'Ventilation budgétaire': 'ventilation'
+          'Rubriques (configuration)': 'ventilation',
+          'Affectation des dépenses': 'ventilation',
+          'Consommation par rubrique': 'ventilation'
         };
         function titre(el) {
           return ((el && el.textContent) || '').replace(/\\s+/g, ' ').trim();
@@ -6157,10 +6677,17 @@ ui <- tagList(
     nav_panel("Vue annuelle", icon = icon("chart-simple"),
               page_conso_annuelle()),
     nav_panel("Dépenses", icon = icon("euro-sign"), page_depenses()),
+    # Menu « Ventilation » (E4.3 — décision du 26/12/2026) : trois
+    # sous-pages (configuration des rubriques, affectation des dépenses,
+    # consommation par rubrique). Les trois titres sont dans le JS CLES
+    # (clé « ventilation » — visibilité commune, nav_dispo_calc).
     nav_menu("Ventilation", icon = icon("chart-pie"),
-             nav_panel("Ventilation budgétaire",
-                       section_a_venir("E4", "Ventilation budgétaire",
-                         "Configuration, affectation des dépenses et consommation par rubrique."))),
+             nav_panel("Rubriques (configuration)",
+                       page_vent_config()),
+             nav_panel("Affectation des dépenses",
+                       page_vent_affectation()),
+             nav_panel("Consommation par rubrique",
+                       page_vent_conso())),
     nav_panel("Aide", page_aide()),
     # Éléments à droite : spacer puis liens.
     # NB : le lien externe n'a PAS la classe « nav-link » (voir css_tbb) —
@@ -7185,6 +7712,530 @@ server <- function(input, output, session) {
     "depenses", tbl_depenses_rv, output,
     function() champ_meta(metas(), "nom")
   )
+
+  # ==================================================================
+  # VENTILATION (E4) — les trois pages
+  # ==================================================================
+  # État en mémoire (rv_vent, cf. plus haut) ; les boutons STATIQUES des
+  # pages ne sont jamais recréés (pas de renderUI autour — les
+  # actionButton sont stables). Sélection des tableaux reactable :
+  # input <outputId>__reactable__selected (indices 1-based dans la table
+  # ENVOYÉE côté serveur — stables face au tri/pagination CLIENT ;
+  # réinitialisée à chaque changement de données par le remontage via
+  # `dataKey`, reactable >= 0.3.0 / issue #110 — d'où la réinitialisation
+  # automatique de la sélection au changement de filtre et après une
+  # application par lot).
+
+  # --- Page « Rubriques (configuration) » (E4.1) -------------------
+
+  # Table des rubriques : état BRUT (lignes incomplètes comprises —
+  # signalées par les alertes), colonnes du contrat uniquement (le
+  # surplus hors contrat d'une feuille importée est conservé en mémoire
+  # mais pas affiché — la modale n'édite que les 5 colonnes du contrat).
+  output$vent_cfg_table <- renderReactable({
+    cfg <- rv_vent$config
+    if (is.null(cfg) || !nrow(cfg))
+      cfg <- config_avec_colonnes(NULL)
+    cols <- intersect(cols_feuille_configuration, names(cfg))
+    tbl <- cfg[, cols, drop = FALSE]
+    names(tbl) <- c("Identifiant", "Rubrique", "Groupe", "Prévisionnel",
+                    "Notes")
+    reactable_std(
+      tbl,
+      colonnes_euro = "Prévisionnel",
+      colonnes_grasses = c("Identifiant", "Rubrique"),
+      colonnes_largeur = c(Identifiant = 120, Rubrique = 220,
+                           Groupe = 140, `Prévisionnel` = 120,
+                           Notes = 200),
+      # Sélection multiple (indices dans la table brute — modification /
+      # suppression ; la réinitialisation après changement de données est
+      # automatique, cf. en-tête du bloc).
+      selection = "multiple",
+      searchable = FALSE,
+      pagination = FALSE
+    )
+  })
+
+  # Indices cochés (table des rubriques).
+  sel_cfg_indices <- reactive({
+    sel <- input$vent_cfg_table__reactable__selected
+    if (is.null(sel) || !length(sel))
+      integer()
+    else
+      as.integer(unlist(sel))
+  })
+
+  output$vent_cfg_compteur <- renderUI({
+    n <- length(sel_cfg_indices())
+    if (!n)
+      return(NULL)
+    tags$span(class = "text-muted small",
+              paste0(n, " ligne(s) sélectionnée(s)"))
+  })
+
+  # Alertes de configuration (port v1, A14 — alertes_config_ventilation) :
+  # budget non ventilé, sur-ventilation, identifiants manquants, doublons.
+  output$vent_config_alertes <- renderUI({
+    al <- alertes_config_ventilation(rv_vent$config, budget_total())
+    alertes <- list()
+    if (!is.null(al$non_ventile)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1",
+        icon("circle-info"),
+        " Budget prévisionnel non ventilé : ",
+        tags$strong(label_euro(al$non_ventile)),
+        " (budget des métadonnées moins la somme des prévisionnels)."
+      )
+    }
+    if (isTRUE(al$sur_ventilation)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1 text-danger",
+        icon("triangle-exclamation"),
+        tags$strong(
+          paste0(" La somme des prévisionnels des rubriques dépasse le ",
+                 "budget prévisionnel total.")
+        )
+      )
+    }
+    if (al$ids_manquants > 0) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1 text-danger",
+        icon("triangle-exclamation"),
+        tags$strong(
+          paste0(al$ids_manquants,
+                 " ligne(s) sans identifiant (rubrique ou prévisionnel ",
+                 "renseigné(s)) — la modale bloque ces lignes à la saisie ",
+                 "; un fichier importé peut en contenir.")
+        )
+      )
+    }
+    if (length(al$doublons)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1 text-danger",
+        icon("triangle-exclamation"),
+        tags$strong(
+          paste0("Identifiant(s) en doublon : ",
+                 paste(al$doublons, collapse = ", "),
+                 " (seule la première ligne est retenue pour l'affichage ",
+                 "et les jointures).")
+        )
+      )
+    }
+    if (!length(alertes))
+      return(NULL)
+    tags$div(class = "alert alert-warning py-2", alertes)
+  })
+
+  # État d'édition de la modale rubrique (NULL = ajout ; indice 1-based
+  # dans l'état brut = édition).
+  rv_cfg_edition <- reactiveValues(index = NULL)
+
+  observeEvent(input$vent_cfg_ajouter, {
+    rv_cfg_edition$index <- NULL
+    showModal(modale_rubrique_ui(NULL))
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$vent_cfg_modifier, {
+    idx <- sel_cfg_indices()
+    if (length(idx) != 1) {
+      showNotification(
+        "Sélectionnez exactement une ligne à modifier.",
+        type = "warning")
+      return()
+    }
+    rv_cfg_edition$index <- idx
+    showModal(modale_rubrique_ui(rv_vent$config[idx, , drop = FALSE]))
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$vent_cfg_supprimer, {
+    idx <- sel_cfg_indices()
+    if (!length(idx)) {
+      showNotification("Aucune ligne sélectionnée.", type = "warning")
+      return()
+    }
+    rv_vent$config <- retirer_lignes_config(rv_vent$config, idx)
+    rv_vent$saisie_locale <- TRUE
+    rv_vent$sel_config <- integer()
+    showNotification(
+      paste0(length(idx), " rubrique(s) supprimée(s). Les affectations ",
+             "qui y pointaient deviennent orphelines (page « Affectation ",
+             "des dépenses »)."),
+      type = "message", duration = 8)
+  }, ignoreInit = TRUE)
+
+  # Enregistrement de la modale rubrique — validation BLOQUANTE
+  # (valider_rubrique : identifiant obligatoire et unique, rubrique
+  # obligatoire) : en cas d'échec, notification d'erreur et la modale
+  # RESTE ouverte.
+  observeEvent(input$vent_cfg_sauver, {
+    id <- input$vent_cfg_id
+    rubrique <- input$vent_cfg_rubrique
+    idx_ed <- rv_cfg_edition$index
+    cfg <- rv_vent$config
+    id_orig <- if (!is.null(idx_ed) && !is.null(cfg) && nrow(cfg) &&
+                   idx_ed <= nrow(cfg))
+      cfg$id_ventilation[idx_ed] else NULL
+    val <- valider_rubrique(
+      id, rubrique,
+      ids_existants = if (!is.null(cfg)) cfg$id_ventilation else character(),
+      id_modifie = id_orig
+    )
+    if (!val$ok) {
+      showNotification(val$raison, type = "error", duration = 10)
+      return()   # la modale reste ouverte
+    }
+    # Normalisation : chaînes vides -> NA ; prévisionnel vide -> NA.
+    vide_na <- function(x) {
+      x <- trimws(as.character(x %||% ""))
+      if (!nzchar(x)) NA_character_ else x
+    }
+    ligne <- tibble::tibble(
+      id_ventilation = trimws(as.character(id)),
+      rubrique = trimws(as.character(rubrique)),
+      groupe = vide_na(input$vent_cfg_groupe),
+      previsionnel = if (is.null(input$vent_cfg_previsionnel)) NA_real_
+        else as.numeric(input$vent_cfg_previsionnel),
+      notes = vide_na(input$vent_cfg_notes)
+    )
+    rv_vent$config <- maj_ligne_config(cfg, ligne,
+                                       id_modifie = id_orig,
+                                       index = idx_ed)
+    rv_vent$saisie_locale <- TRUE
+    removeModal()
+    rv_cfg_edition$index <- NULL
+    showNotification(
+      if (is.null(idx_ed)) "Rubrique ajoutée." else "Rubrique modifiée.",
+      type = "message")
+  }, ignoreInit = TRUE)
+
+  # --- Page « Affectation des dépenses » (E4.2 + E4.5) -------------
+
+  # Table d'affectation COMPLÈTE (dépenses + état en mémoire). La
+  # configuration jointe est la version NORMALISÉE (config_ventilation_etat
+  # : dédupliquée — une feuille importée avec doublons ne dupliquerait
+  # pas les dépenses dans la jointure).
+  tbl_aff <- reactive(
+    table_affectation(depenses(), rv_vent$affectations,
+                      config_ventilation_etat())
+  )
+
+  # Table FILTRÉE (filtres de la page — exercice, nature, rubrique,
+  # recherche). Les selects sont rendus dans un output DÉDIÉ
+  # (vent_affectation_filtres) — jamais dans le même output que la table
+  # (piège du remontage, AGENTS.md).
+  tbl_aff_filtree <- reactive({
+    filtrer_lignes_affectation(
+      tbl_aff(),
+      annee = input$filtre_aff_annee,
+      nature = input$filtre_aff_nature,
+      rubrique = input$filtre_aff_rubrique,
+      recherche = input$filtre_aff_recherche
+    )
+  })
+
+  output$vent_affectation_filtres <- renderUI({
+    filtres_affectation_ui(tbl_aff(), config_ventilation_etat())
+  })
+
+  # Table d'affectation : montants numériques formatés par reactable
+  # (colFormat, locale fr — même convention que le détail des dépenses) ;
+  # colonne « id_ventilation » MASQUÉE (filtrage serveur) ; colonne
+  # « Action » = lien « Affecter » (modale individuelle — le clic envoie
+  # l'identifiant, Shiny.setInputValue priorité « event », PAS de href —
+  # piège reactR documenté plus haut).
+  output$vent_affectation_table <- renderReactable({
+    tbl <- tbl_aff_filtree()
+    if (is.null(tbl) || !nrow(tbl)) {
+      # Table vide (aucune dépense chargée) — même contrat de colonnes.
+      return(reactable_std(
+        tibble::tibble(
+          id_depense = character(), annee = numeric(),
+          nature = character(), description = character(),
+          montant = numeric(), id_ventilation = character(),
+          notes = character(), Ventilation = character(),
+          Action = character()),
+        searchable = FALSE, pagination = FALSE))
+    }
+    aff <- tbl |>
+      dplyr::rename(Identifiant = id_depense, `Année` = annee,
+                    Nature = nature, Description = description,
+                    Montant = montant, `Notes` = notes) |>
+      dplyr::mutate(Action = "")
+    reactable_std(
+      aff,
+      colonnes_euro = "Montant",
+      colonnes_largeur = c(Identifiant = 140, `Année` = 70,
+                           Nature = 110, Montant = 110, `Notes` = 130,
+                           Ventilation = 160, Action = 110),
+      colonnes_cachees = "id_ventilation",
+      selection = "multiple",
+      renderers = list(
+        Action = creer_cellule_lien_affectation(aff, "Identifiant"))
+    )
+  })
+
+  # Indices / identifiants cochés (mapping via la table FILTRÉE — les
+  # indices reactable sont des positions dans la table envoyée).
+  sel_aff_indices <- reactive({
+    sel <- input$vent_affectation_table__reactable__selected
+    if (is.null(sel) || !length(sel))
+      integer()
+    else
+      as.integer(unlist(sel))
+  })
+
+  sel_aff_ids <- reactive({
+    idx <- sel_aff_indices()
+    tbl <- tbl_aff_filtree()
+    if (!length(idx) || is.null(tbl) || !nrow(tbl))
+      return(character())
+    idx <- idx[idx >= 1 & idx <= nrow(tbl)]
+    as.character(tbl$id_depense[idx])
+  })
+
+  # Synchronisation de l'état (rv_vent$sel_affectations) — la sélection
+  # reactable est réinitialisée à chaque changement de données
+  # (remontage) ; l'état suit.
+  observe({
+    rv_vent$sel_affectations <- sel_aff_ids()
+  })
+
+  output$vent_lot_compteur <- renderUI({
+    n <- length(sel_aff_ids())
+    if (!n)
+      return(NULL)
+    tags$span(class = "text-muted small",
+              paste0(n, " ligne(s) sélectionnée(s)"))
+  })
+
+  # Select « rubrique du lot » — output dédié : les choix ne dépendent
+  # que de la CONFIGURATION (jamais de la sélection ni des filtres —
+  # sinon remontage et réinitialisation, piège AGENTS.md).
+  output$vent_lot_rubrique <- renderUI({
+    cfg <- config_ventilation_etat()
+    choix <- c(
+      setNames("__non_ventilees__", "— Non ventilée —"),
+      if (nrow(cfg))
+        setNames(cfg$id_ventilation,
+                 noms_ventilation(cfg$id_ventilation, cfg$rubrique))
+      else character(0)
+    )
+    tags$div(
+      class = "filtre-item",
+      tags$span(class = "filtre-label", "Rubrique du lot"),
+      selectInput("vent_lot_rubrique", NULL, choix,
+                  selected = "__non_ventilees__", selectize = FALSE)
+    )
+  })
+
+  # Application par lot (décision E4.2) : sans sélection, TOUTES les
+  # lignes affichées avec notification explicite. Les notes libres ne
+  # sont JAMAIS modifiées par le lot (id_ventilation seul).
+  observeEvent(input$vent_lot_appliquer, {
+    iv <- input$vent_lot_rubrique
+    iv <- if (is.null(iv) || identical(iv, "__non_ventilees__"))
+      NA_character_ else iv
+    ids <- sel_aff_ids()
+    tbl <- tbl_aff_filtree()
+    if (!length(ids)) {
+      if (is.null(tbl) || !nrow(tbl))
+        return()
+      ids <- as.character(tbl$id_depense)
+      showNotification(
+        paste0("Aucune ligne sélectionnée : l'application a porté sur ",
+               "TOUTES les lignes affichées (", length(ids), ")."),
+        type = "warning", duration = 8)
+    }
+    rv_vent$affectations <- affectations_maj(
+      rv_vent$affectations, ids, id_ventilation = iv)
+    rv_vent$saisie_locale <- TRUE
+    # La table va se re-rendre (données changées → remontage → sélection
+    # réinitialisée) ; updateReactable par sécurité (cas où les données
+    # ne changent pas — ré-application de la même rubrique).
+    updateReactable("vent_affectation_table", selected = integer(0))
+    lib <- if (is.na(iv)) "des dépenses non ventilées"
+      else paste0("la rubrique « ", iv, " »")
+    showNotification(
+      paste0(length(ids), " dépense(s) affectée(s) à ", lib, "."),
+      type = "message")
+  }, ignoreInit = TRUE)
+
+  # Vider la sélection (décision E4.2) : retire l'affectation (notes
+  # CONSERVÉES).
+  observeEvent(input$vent_lot_vidier, {
+    ids <- sel_aff_ids()
+    if (!length(ids)) {
+      showNotification("Aucune ligne sélectionnée.", type = "warning")
+      return()
+    }
+    rv_vent$affectations <- affectations_maj(
+      rv_vent$affectations, ids, id_ventilation = NA_character_)
+    rv_vent$saisie_locale <- TRUE
+    updateReactable("vent_affectation_table", selected = integer(0))
+    showNotification(
+      paste0(length(ids), " dépense(s) désaffectée(s) (notes conservées)."),
+      type = "message")
+  }, ignoreInit = TRUE)
+
+  # Affectation INDIVIDUELLE (modale) : le lien « Affecter » d'une ligne
+  # envoie l'identifiant (input$affectation_clic, priorité « event »).
+  vent_aff_modale <- reactiveValues(id = NULL)
+
+  observeEvent(input$affectation_clic, {
+    id <- input$affectation_clic
+    aff <- rv_vent$affectations
+    ligne <- if (!is.null(aff) && nrow(aff))
+      aff[aff$id_depense == id, , drop = FALSE] else NULL
+    vent_aff_modale$id <- id
+    showModal(modale_affectation_ui(
+      id,
+      iv_actuelle = if (!is.null(ligne)) ligne$id_ventilation[1] else NULL,
+      note_actuelle = if (!is.null(ligne)) ligne$notes[1] else NULL,
+      config = config_ventilation_etat()
+    ))
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$vent_aff_sauver, {
+    id <- vent_aff_modale$id
+    if (is.null(id))
+      return()
+    iv <- input$vent_aff_rubrique
+    iv <- if (is.null(iv) || identical(iv, "__non_ventilees__"))
+      NA_character_ else iv
+    note <- trimws(as.character(input$vent_aff_note %||% ""))
+    note <- if (!nzchar(note)) NA_character_ else note
+    rv_vent$affectations <- affectations_maj(
+      rv_vent$affectations, id, id_ventilation = iv, notes = note)
+    rv_vent$saisie_locale <- TRUE
+    removeModal()
+    vent_aff_modale$id <- NULL
+    # Retirer la ligne de la sélection (décision E4.2) : si les données
+    # ne changent pas (mêmes valeurs), le remontage n'aura pas lieu —
+    # updateReactable rend la soustraction explicite.
+    idx <- sel_aff_indices()
+    tbl <- tbl_aff_filtree()
+    if (length(idx) && !is.null(tbl) && nrow(tbl)) {
+      idx <- idx[idx >= 1 & idx <= nrow(tbl)]
+      garder <- idx[as.character(tbl$id_depense[idx]) != id]
+      updateReactable("vent_affectation_table", selected = garder)
+    }
+    showNotification("Affectation enregistrée.", type = "message")
+  }, ignoreInit = TRUE)
+
+  # Affectations ORPHELINES (E4.5) : dépense non retrouvée (cas A —
+  # fichier de dépenses non chargé) ou rubrique inconnue (cas B —
+  # supprimée). JAMAIS supprimées automatiquement : l'état est clée par
+  # id_depense, les affectations sont rejouées quand le fichier manquant
+  # est chargé. L'alerte n'apparaît que si des dépenses sont chargées
+  # (sinon tout serait en cas A — non informatif).
+  orph_aff <- reactive({
+    dep <- depenses()
+    if (is.null(dep) || !nrow(dep))
+      return(NULL)
+    detecter_affectations_orphelines(
+      rv_vent$affectations,
+      ids_depenses = as.character(dep$id),
+      ids_config = config_ventilation_etat()$id_ventilation
+    )
+  })
+
+  output$vent_orphelines_alerte <- renderUI({
+    alerte_orphelines_ui(orph_aff())
+  })
+
+  observeEvent(input$vent_orph_voir, {
+    orph <- orph_aff()
+    if (is.null(orph) || !nrow(orph))
+      return()
+    showModal(modale_orphelines_ui(orph, config_ventilation_etat()))
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$vent_orph_tout_supprimer, {
+    orph <- orph_aff()
+    if (is.null(orph) || !nrow(orph))
+      return()
+    showModal(modale_confirmation_orphelines_ui(nrow(orph)))
+  }, ignoreInit = TRUE)
+
+  # Suppression des orphelines — UNIQUEMENT par cette action explicite
+  # (décision E4.5), avec confirmation préalable.
+  observeEvent(input$vent_orph_confirmer, {
+    orph <- orph_aff()
+    if (!is.null(orph) && nrow(orph)) {
+      n <- nrow(orph)
+      rv_vent$affectations <- retirer_orphelines(rv_vent$affectations, orph)
+      rv_vent$saisie_locale <- TRUE
+      showNotification(
+        paste0(n, " affectation(s) orpheline(s) supprimée(s)."),
+        type = "message")
+    }
+    removeModal()
+  }, ignoreInit = TRUE)
+
+  # --- Page « Consommation par rubrique » (E4) ---------------------
+
+  # Agrégat de consommation (dépenses jointes à l'état — une affectation
+  # vers une rubrique absente de la configuration tombe en « Non
+  # ventilées », comme la v1).
+  conso_vent <- reactive({
+    consommation_ventilation(
+      depenses_ventilees(depenses(), rv_vent$affectations,
+                         config_ventilation_etat()))
+  })
+
+  # Budget non ventilé — calculé sur la configuration BRUTE (les
+  # prévisionnels des lignes sans identifiant sont compris dans la somme,
+  # comme la v1 : previsionnel_non_ventile). NULL si pas de budget.
+  non_ventile_vent <- reactive(
+    alertes_config_ventilation(rv_vent$config, budget_total())$non_ventile
+  )
+
+  output$vent_conso_plot_zone <- renderUI({
+    conso <- conso_vent()
+    if (is.null(conso)) {
+      return(tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Aucune dépense ventilée à afficher : chargez des dépenses, puis ",
+        "affectez-les à des rubriques (page « Affectation des dépenses »)."
+      ))
+    }
+    # Hauteur DYNAMIQUE : une facette par rubrique (configuration +
+    # consommation), plus une pour « Non ventilées » si prévisionnel non
+    # ventilé — comme la v1 (facet_grid rows = vars(rubrique)).
+    cfg <- config_ventilation_etat()
+    nv <- non_ventile_vent()
+    n_rub <- length(union(
+      cfg$id_ventilation,
+      conso$id_ventilation[!is.na(conso$id_ventilation)]))
+    if (!is.null(nv) && nv != 0)
+      n_rub <- n_rub + 1
+    hauteur <- min(2400, max(260, 130 + 55 * n_rub))
+    plotOutput("vent_conso_plot", height = hauteur)
+  })
+
+  # Graphe STATIQUE (décision D5 — ggplot, pas de plotly).
+  output$vent_conso_plot <- renderPlot({
+    p <- plot_conso_ventilation(conso_vent(), config_ventilation_etat(),
+                                non_ventile_vent())
+    if (is.null(p))
+      return(ggplot2::ggplot() + ggplot2::annotate(
+        "text", x = 0.5, y = 0.5, label = "Aucune donnée à afficher") +
+        ggplot2::theme_void())
+    p
+  })
+
+  # Table de synthèse HTML (lignes d'en-tête de groupe —
+  # table_consommation_ventilation_html ; même rendu que la v1 :
+  # renderTable + HTML brut).
+  output$vent_conso_table <- renderUI({
+    conso <- conso_vent()
+    if (is.null(conso))
+      return(NULL)
+    tbl <- tableau_consommation_ventilation(
+      conso, config_ventilation_etat(), non_ventile_vent())
+    table_consommation_ventilation_html(tbl)
+  })
 
   # --- Page Synthèse : panneau métadonnées (E1.6b) ------------------
   output$meta_panel <- renderUI({

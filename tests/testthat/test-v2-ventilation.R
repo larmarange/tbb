@@ -501,3 +501,493 @@ test_that("v2 ventilation : compter_affectations_eccrasees — ré-import", {
                      notes = NA_character_)),
     0L)
 })
+
+# --- E4 étape 3 : maj_ligne_config par indice --------------------------
+
+test_that("v2 ventilation : maj_ligne_config — remplacement par indice", {
+  env <- tbb_v2_charger()
+  cfg <- tibble::tibble(
+    id_ventilation = c("1", NA, "3"),
+    rubrique = c("A", "B", "C"),
+    groupe = c("g", NA, "g"),
+    previsionnel = c(1, 2, 3),
+    notes = c(NA, NA, NA),
+    extra = c("x", "y", "z")          # colonne hors contrat (feuille
+  )                                    # importée — conservée au remplacement
+  ligne <- tibble::tibble(id_ventilation = "2bis", rubrique = "B2",
+                          groupe = "g2", previsionnel = 20, notes = NA)
+
+  # remplacement PAR INDICE (ligne 2 — sans identifiant d'origine :
+  # le remplacement par identifiant NA ne matcherait aucune ligne)
+  c1 <- env$maj_ligne_config(cfg, ligne, index = 2)
+  expect_equal(nrow(c1), 3)
+  expect_equal(c1$id_ventilation[2], "2bis")
+  expect_equal(c1$rubrique[2], "B2")
+  expect_equal(c1$previsionnel[2], 20)
+  expect_equal(c1$extra[2], "y")        # surplus hors contrat conservé
+
+  # indice hors plage sans id_modifie : AJOUT (garde défensive)
+  c2 <- env$maj_ligne_config(cfg, ligne, index = 99)
+  expect_equal(nrow(c2), 4)
+
+  # l'indice est PRIORITAIRE sur id_modifie
+  c3 <- env$maj_ligne_config(cfg, ligne, id_modifie = "1", index = 3)
+  expect_equal(c3$id_ventilation[3], "2bis")
+  expect_equal(c3$id_ventilation[1], "1")   # ligne 1 intacte
+})
+
+# --- E4 étape 3 : auxiliaires UI (constructeurs HTML) -------------------
+
+test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    id_depense = c("d1", "d2"), annee = c(2024, 2025),
+    nature = c("Fonctionnement", "Personnel"),
+    description = c("A", "B"), montant = c(10, 20),
+    id_ventilation = c("r1", NA), notes = c(NA, NA),
+    Ventilation = c("Rub 1", "—"))
+  cfg <- tibble::tibble(
+    id_ventilation = c("r1", "r2"), rubrique = c("Rub 1", "Rub 2"),
+    groupe = c("g", "g"), previsionnel = c(1, 2), notes = c(NA, NA))
+  h <- paste(as.character(env$filtres_affectation_ui(dep, cfg)),
+             collapse = " ")
+  # les 4 filtres (ids attendus — output dédié côté serveur)
+  expect_match(h, "filtre_aff_annee")
+  expect_match(h, "filtre_aff_nature")
+  expect_match(h, "filtre_aff_rubrique")
+  expect_match(h, "filtre_aff_recherche")
+  # sentinelles non vides (piège selectize, AGENTS.md)
+  expect_match(h, "__tous__")
+  expect_match(h, "__non_ventilees__")
+  # rubriques de la configuration dans le filtre rubrique (libellé
+  # « [id] rubrique » — noms_ventilation)
+  expect_match(h, "\\[r2\\] Rub 2")
+  # dégénéré : pas de dépenses → pas de filtres
+  expect_null(env$filtres_affectation_ui(NULL, cfg))
+  expect_null(env$filtres_affectation_ui(dep[0, ], cfg))
+})
+
+test_that("v2 ventilation E4 : table_consommation_ventilation_html", {
+  env <- tbb_v2_charger()
+  # NULL / 0 ligne
+  expect_null(env$table_consommation_ventilation_html(NULL))
+  expect_null(env$table_consommation_ventilation_html(
+    tibble::tibble(a = character())))
+  # table réaliste : rubrique, ligne de groupe (HTML), « Non ventilées »
+  tbl <- tibble::tibble(
+    `GROUPE / rubrique de ventilation` = c(
+      "Rub 1", "<strong class='groupe_ventilation'>G1</strong>",
+      "Non ventilées"),
+    `2024` = c(100, 150, 50),
+    `Total consommé` = c(100, 150, 50),
+    `Prévisionnel` = c(200, 300, 100),
+    `Part consommée` = c("50,0 %", "50,0 %", "—"),
+    `Disponible` = c(100, 150, 50))
+  h <- paste(as.character(env$table_consommation_ventilation_html(tbl)),
+             collapse = " ")
+  # ligne de groupe : classe de mise en gras + HTML préservé (non échappé)
+  expect_match(h, "ligne-groupe-ventilation")
+  expect_match(h, "groupe_ventilation")
+  # colonnes numériques en label_euro (locale fr)
+  expect_match(h, "100,00 €")
+  # « Part consommée » : chaîne rendue telle quelle (pas reformatée)
+  expect_match(h, "50,0 %")
+  expect_match(h, "Non ventilées")
+})
+
+test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
+  env <- tbb_v2_charger()
+  h_ajout <- paste(as.character(env$modale_rubrique_ui(NULL)),
+                   collapse = " ")
+  expect_match(h_ajout, "Ajouter une rubrique")
+  for (id in c("vent_cfg_id", "vent_cfg_rubrique", "vent_cfg_groupe",
+               "vent_cfg_previsionnel", "vent_cfg_notes",
+               "vent_cfg_sauver"))
+    expect_match(h_ajout, id, fixed = TRUE)
+
+  ligne <- tibble::tibble(id_ventilation = "r1", rubrique = "Rub 1",
+                          groupe = "g", previsionnel = 150.5, notes = "n")
+  h_edit <- paste(as.character(env$modale_rubrique_ui(ligne)),
+                  collapse = " ")
+  expect_match(h_edit, "Modifier une rubrique")
+  # valeurs pré-remplies (champs du formulaire)
+  expect_match(h_edit, "Rub 1")
+  expect_match(h_edit, "150.5")
+  expect_match(h_edit, ">n<|value=\"n\"")
+})
+
+test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", {
+  env <- tbb_v2_charger()
+  cfg <- tibble::tibble(
+    id_ventilation = c("r1", "r2"), rubrique = c("Rub 1", "Rub 2"),
+    groupe = c("g", "g"), previsionnel = c(1, 2), notes = c(NA, NA))
+  # affectation courante existante : libellé dans les choix + note reprise
+  h <- paste(as.character(env$modale_affectation_ui(
+    "d1", iv_actuelle = "r2", note_actuelle = "note X", config = cfg)),
+    collapse = " ")
+  expect_match(h, "d1")
+  expect_match(h, "vent_aff_rubrique")
+  expect_match(h, "vent_aff_note")
+  expect_match(h, "\\[r2\\] Rub 2")
+  expect_match(h, "note X")
+  # rubrique inconnue (orpheline cas B) : option dédiée, rien n'est perdu
+  h2 <- paste(as.character(env$modale_affectation_ui(
+    "d2", iv_actuelle = "rx", config = cfg)), collapse = " ")
+  expect_match(h2, "rubrique inconnue")
+  # sans configuration : seule la sentinelle « non ventilée »
+  h3 <- paste(as.character(env$modale_affectation_ui("d3", config = NULL)),
+              collapse = " ")
+  expect_match(h3, "__non_ventilees__")
+})
+
+test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)", {
+  env <- tbb_v2_charger()
+  orph <- tibble::tibble(
+    id_depense = c("d1", "d2"),
+    id_ventilation = c("r1", "rx"),
+    notes = c(NA, "n"),
+    raison = c("dépense non retrouvée", "rubrique inconnue (supprimée ?)"))
+  cfg <- tibble::tibble(
+    id_ventilation = "r1", rubrique = "Rub 1",
+    groupe = "g", previsionnel = 1, notes = NA)
+  h <- paste(as.character(env$modale_orphelines_ui(orph, cfg)),
+             collapse = " ")
+  expect_match(h, "dépense non retrouvée")
+  expect_match(h, "rubrique inconnue")
+  expect_match(h, "Rub 1")            # rubrique retrouvée pour r1
+  expect_match(h, "NE SONT PAS")      # rappel : les orphelines sont conservées
+
+  hc <- paste(as.character(env$modale_confirmation_orphelines_ui(3)),
+              collapse = " ")
+  expect_match(hc, "3")
+  expect_match(hc, "vent_orph_confirmer")
+})
+
+test_that("v2 ventilation E4 : alerte_orphelines_ui — compte et boutons", {
+  env <- tbb_v2_charger()
+  expect_null(env$alerte_orphelines_ui(NULL))
+  expect_null(env$alerte_orphelines_ui(
+    tibble::tibble(id_depense = character(), id_ventilation = character(),
+                   notes = character(), raison = character())))
+  orph <- tibble::tibble(
+    id_depense = c("d1", "d2"), id_ventilation = c("r1", NA),
+    notes = c(NA, NA), raison = c("x", "y"))
+  h <- paste(as.character(env$alerte_orphelines_ui(orph)), collapse = " ")
+  expect_match(h, "2 affectations orphelines")
+  expect_match(h, "vent_orph_voir")
+  expect_match(h, "vent_orph_tout_supprimer")
+  # une seule orpheline : formulation singulière
+  h1 <- paste(as.character(env$alerte_orphelines_ui(orph[1, ])),
+              collapse = " ")
+  expect_match(h1, "1 affectation orpheline")
+})
+
+test_that("v2 ventilation E4 : creer_cellule_lien_affectation — onclick, pas de href", {
+  env <- tbb_v2_charger()
+  tbl <- tibble::tibble(id_depense = c("d1", NA),
+                        Identifiant = c("d1", NA))
+  f <- env$creer_cellule_lien_affectation(tbl, "Identifiant")
+  expect_true(is.function(f))
+  # id présent : lien avec setInputValue('affectation_clic', …) — PAS de
+  # href (piège reactR/React, cf. app_dev.R)
+  h <- paste(as.character(f("", 1)), collapse = " ")
+  expect_match(h, "affectation_clic")
+  expect_match(h, "d1")
+  expect_match(h, "Affecter")
+  expect_false(grepl("href", h, fixed = TRUE))
+  # id NA : valeur brute (pas de lien)
+  h2 <- paste(as.character(f("", 2)), collapse = " ")
+  expect_false(grepl("affectation_clic", h2, fixed = TRUE))
+})
+
+test_that("v2 ventilation E4 : pages — outputs attendus", {
+  env <- tbb_v2_charger()
+  p1 <- paste(as.character(env$page_vent_config()), collapse = " ")
+  expect_match(p1, "vent_cfg_table")
+  expect_match(p1, "vent_cfg_ajouter")
+  expect_match(p1, "vent_cfg_modifier")
+  expect_match(p1, "vent_cfg_supprimer")
+  expect_match(p1, "vent_config_alertes")
+  expect_match(p1, "vent_cfg_compteur")
+
+  p2 <- paste(as.character(env$page_vent_affectation()), collapse = " ")
+  expect_match(p2, "vent_affectation_filtres")
+  expect_match(p2, "vent_affectation_table")
+  expect_match(p2, "vent_lot_rubrique")
+  expect_match(p2, "vent_lot_appliquer")
+  expect_match(p2, "vent_lot_vidier")
+  expect_match(p2, "vent_lot_compteur")
+  expect_match(p2, "vent_orphelines_alerte")
+
+  p3 <- paste(as.character(env$page_vent_conso()), collapse = " ")
+  expect_match(p3, "vent_conso_plot_zone")
+  expect_match(p3, "vent_conso_table")
+})
+
+# --- E4 étape 3 : intégration serveur (testServer) -----------------------
+#
+# Pattern : échauffement `session$flushReact()` (course « init » des
+# observeEvent — piège AGENTS.md), puis setInputs. L'état (rv_vent) est
+# accessible directement dans le test (testServer évalue dans un clone de
+# l'environnement du serveur — les reactiveValues sont partagées).
+# Lecture des outputs : option shiny.allowoutputreads (cf. test-v2-donnees.R).
+
+lit_output_vent <- function(output, nom) {
+  old <- getOption("shiny.allowoutputreads")
+  options(shiny.allowoutputreads = TRUE)
+  on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+  tryCatch(output[[nom]]$html, error = function(e) NULL)
+}
+
+fil_exemple <- function(f) {
+  data.frame(
+    name = basename(f), size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f, stringsAsFactors = FALSE)
+}
+
+fil_vent_princesse <- function() {
+  f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+  fil_exemple(f)
+}
+
+test_that("v2 serveur E4 : le fichier importé initialise l'état", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()   # échauffement (course « init »)
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # état initialisé depuis le fichier (8 rubriques, 32 affectations)
+    expect_equal(nrow(rv_vent$config), 8)
+    expect_equal(nrow(rv_vent$affectations), 32)
+    expect_false(rv_vent$saisie_locale)
+
+    # smoke test : la table des rubriques se rend (reactableOutput —
+    # table à sélection) et le compteur (NULL sans sélection) ne plante pas
+    w <- local({
+      old <- getOption("shiny.allowoutputreads")
+      options(shiny.allowoutputreads = TRUE)
+      on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+      tryCatch(output[["vent_cfg_table"]], error = function(e) NULL)
+    })
+    expect_false(is.null(w))
+    expect_null(lit_output_vent(output, "vent_cfg_compteur"))
+  })
+})
+
+test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succès", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    n0 <- nrow(rv_vent$config)
+
+    # identifiant déjà existant (« informatique ») → BLOQUANT : l'état ne
+    # change pas (la modale reste ouverte côté client)
+    session$setInputs(
+      vent_cfg_id = "informatique",
+      vent_cfg_rubrique = "Doublon",
+      vent_cfg_groupe = "",
+      vent_cfg_previsionnel = 100,
+      vent_cfg_notes = "",
+      vent_cfg_sauver = 1)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0)
+    expect_false(rv_vent$saisie_locale)
+
+    # identifiant unique → AJOUT (+ saisie locale)
+    session$setInputs(
+      vent_cfg_id = "rub_new",
+      vent_cfg_rubrique = "Nouvelle rubrique",
+      vent_cfg_sauver = 2)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 + 1)
+    expect_true(rv_vent$saisie_locale)
+    expect_true("rub_new" %in% rv_vent$config$id_ventilation)
+
+    # édition PAR INDICE (rv_cfg_edition$index — la modale a été ouverte
+    # sur la ligne 2 de l'état) : remplacement, pas d'ajout
+    rv_cfg_edition$index <- 2
+    session$setInputs(
+      vent_cfg_id = "rub_edit",
+      vent_cfg_rubrique = "Éditée",
+      vent_cfg_sauver = 3)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 + 1)
+    expect_equal(rv_vent$config$rubrique[2], "Éditée")
+    expect_equal(rv_vent$config$id_ventilation[2], "rub_edit")
+    expect_null(rv_cfg_edition$index)
+  })
+})
+
+test_that("v2 serveur E4 : suppression de rubriques par sélection", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    n0 <- nrow(rv_vent$config)
+
+    # sélection des 2 premières lignes (indices reactable 1-based)
+    session$setInputs(`vent_cfg_table__reactable__selected` = c(1, 2))
+    session$flushReact()
+    session$setInputs(vent_cfg_supprimer = 1)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 - 2)
+    expect_true(rv_vent$saisie_locale)
+
+    # sans sélection : l'état ne change pas
+    session$setInputs(`vent_cfg_table__reactable__selected` = list())
+    session$flushReact()
+    session$setInputs(vent_cfg_supprimer = 2)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 - 2)
+  })
+})
+
+test_that("v2 serveur E4 : application par lot (sélection, puis tout-affiché)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_map  <- file.path(d_exemples(),
+                        "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_map), "fichier MAP PRINCESSE absent")
+
+    session$setInputs(
+      metas_ajouter = fil_exemple(f_meta),
+      map_ajouter = fil_exemple(f_map),
+      ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # table d'affectation : les dépenses MAP sont listées
+    ids <- tbl_aff_filtree()$id_depense
+    expect_gt(length(ids), 2)
+    expect_match(lit_output_vent(output, "vent_affectation_filtres"),
+                 "filtre_aff_annee")
+    # select du lot : rubriques de la configuration
+    expect_match(lit_output_vent(output, "vent_lot_rubrique"), "stages")
+
+    # AVEC sélection : les 2 premières lignes affectées à « stages »
+    session$setInputs(`vent_affectation_table__reactable__selected` = c(1, 2))
+    session$flushReact()
+    session$setInputs(vent_lot_rubrique = "stages", vent_lot_appliquer = 1)
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_equal(aff$id_ventilation[match(ids[1], aff$id_depense)], "stages")
+    expect_equal(aff$id_ventilation[match(ids[2], aff$id_depense)], "stages")
+    expect_true(rv_vent$saisie_locale)
+
+    # SANS sélection : TOUTES les lignes affichées (décision E4.2)
+    session$setInputs(`vent_affectation_table__reactable__selected` = list())
+    session$flushReact()
+    session$setInputs(vent_lot_rubrique = "publis", vent_lot_appliquer = 2)
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_true(all(aff$id_ventilation[match(ids, aff$id_depense)] == "publis"))
+
+    # « Vider la sélection » : retire l'affectation (notes conservées)
+    session$setInputs(`vent_affectation_table__reactable__selected` = c(1))
+    session$flushReact()
+    session$setInputs(vent_lot_vidier = 1)
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_true(is.na(aff$id_ventilation[match(ids[1], aff$id_depense)]))
+  })
+})
+
+test_that("v2 serveur E4 : orphelines — bannière puis « Tout supprimer »", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_map  <- file.path(d_exemples(),
+                        "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_map), "fichier MAP PRINCESSE absent")
+
+    session$setInputs(
+      metas_ajouter = fil_exemple(f_meta),
+      map_ajouter = fil_exemple(f_map),
+      ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # aucune orpheline dans l'état initial (toutes les affectations du
+    # fichier pointent vers des dépenses et des rubriques existantes)
+    expect_null(orph_aff())
+    expect_null(lit_output_vent(output, "vent_orphelines_alerte"))
+
+    # simulation d'une dépense non retrouvée (cas A — le fichier de
+    # dépenses a changé depuis l'import) : affectation vers un id inconnu
+    rv_vent$affectations <- env$affectations_maj(
+      rv_vent$affectations, "map_suppime", "informatique")
+    session$flushReact()
+    orph <- orph_aff()
+    expect_equal(nrow(orph), 1)
+    expect_match(orph$raison[1], "dépense non retrouvée")
+    bann <- lit_output_vent(output, "vent_orphelines_alerte")
+    expect_match(bann, "1 affectation orpheline")
+    expect_match(bann, "vent_orph_voir")
+    expect_match(bann, "vent_orph_tout_supprimer")
+
+    # « Tout supprimer » → confirmation → suppression UNIQUEMENT de
+    # l'orpheline (les 32 affectations du fichier sont conservées)
+    session$setInputs(vent_orph_tout_supprimer = 1)
+    session$flushReact()
+    session$setInputs(vent_orph_confirmer = 1)
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_equal(nrow(aff), 32)
+    expect_false("map_suppime" %in% aff$id_depense)
+    expect_null(orph_aff())
+    expect_null(lit_output_vent(output, "vent_orphelines_alerte"))
+  })
+})
+
+test_that("v2 serveur E4 : affectation individuelle (modale) et consommation", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_map  <- file.path(d_exemples(),
+                        "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_map), "fichier MAP PRINCESSE absent")
+
+    session$setInputs(
+      metas_ajouter = fil_exemple(f_meta),
+      map_ajouter = fil_exemple(f_map),
+      ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # --- affectation individuelle : clic « Affecter » → modale → enregistrer
+    id_cible <- tbl_aff_filtree()$id_depense[1]
+    session$setInputs(affectation_clic = id_cible)
+    session$flushReact()
+    expect_equal(vent_aff_modale$id, id_cible)
+    session$setInputs(
+      vent_aff_rubrique = "conf",
+      vent_aff_note = "note individuelle",
+      vent_aff_sauver = 1)
+    session$flushReact()
+    aff <- rv_vent$affectations
+    expect_equal(aff$id_ventilation[match(id_cible, aff$id_depense)], "conf")
+    expect_equal(aff$notes[match(id_cible, aff$id_depense)],
+                 "note individuelle")
+    expect_true(rv_vent$saisie_locale)
+    expect_null(vent_aff_modale$id)
+
+    # --- consommation par rubrique : agrégat + table HTML + zone graphe
+    conso <- conso_vent()
+    expect_false(is.null(conso))
+    expect_gt(nrow(conso), 0)
+    tbl_html <- lit_output_vent(output, "vent_conso_table")
+    expect_match(tbl_html, "Matériel informatique")   # rubrique « informatique »
+    zone <- lit_output_vent(output, "vent_conso_plot_zone")
+    expect_match(zone, "vent_conso_plot")
+  })
+})

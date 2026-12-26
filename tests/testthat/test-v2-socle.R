@@ -66,14 +66,19 @@ test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en l
   expect_match(nav, "fa-house", fixed = TRUE)
   expect_match(nav, "fa-chart-simple", fixed = TRUE)
   expect_match(nav, "fa-euro-sign", fixed = TRUE)
-  # Seul « Ventilation » reste en menu déroulant (entrée unique pour
-  # l'instant — E4, sous-items attendus au prochain chantier). Le toggle
-  # du menu porte une icône entre « > » et le texte : on le cible par son
-  # data-value (propre au toggle — l'entrée du menu porte
-  # « Ventilation budgétaire »).
+  # « Ventilation » reste le seul menu déroulant — avec SES TROIS
+  # sous-pages (décision E4.3 du 26/12/2026 : Rubriques (configuration),
+  # Affectation des dépenses, Consommation par rubrique — l'ancienne
+  # entrée unique « Ventilation budgétaire » (placeholder E4) a été
+  # remplacée). Le toggle du menu porte une icône entre « > » et le
+  # texte : on le cible par son data-value (propre au toggle).
   expect_match(nav, "dropdown", fixed = TRUE)
   expect_match(nav, 'data-value="Ventilation"', fixed = TRUE)
-  expect_match(nav, ">Ventilation budgétaire<", fixed = TRUE)
+  expect_match(nav, 'data-value="Rubriques (configuration)"', fixed = TRUE)
+  expect_match(nav, 'data-value="Affectation des dépenses"', fixed = TRUE)
+  expect_match(nav, 'data-value="Consommation par rubrique"', fixed = TRUE)
+  expect_false(grepl("Ventilation budgétaire", nav, fixed = TRUE),
+               label = "l'ancien placeholder « Ventilation budgétaire » a disparu")
   # « Aide » en lien direct (inchangé, sans icône).
   expect_match(nav, 'data-value="Aide"', fixed = TRUE)
 })
