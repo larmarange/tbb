@@ -518,7 +518,9 @@ rapport_gt_conso_budget <- function(tbl, type_ligne = NULL) {
 # (tableau_consommation_annuelle) et « Consommation annuelle » de la
 # ventilation (tableau_conso_annuelle_rubrique — avec `type_ligne`).
 # La colonne « Total » est en GRAS (colonnes_grasses de l'app) ; négatifs
-# en rouge ; lignes de groupe tan si `type_ligne`.
+# en rouge ; lignes de groupe tan si `type_ligne`. POLICE RÉDUITE
+# (px(10) au lieu de px(12)) si >= 5 années (colonnes) — les tableaux
+# se densifient en portrait A4 (retours utilisateur du 26/12/2026).
 rapport_gt_annees <- function(tbl, type_ligne = NULL) {
   if (is.null(tbl))
     return(NULL)
@@ -530,8 +532,11 @@ rapport_gt_annees <- function(tbl, type_ligne = NULL) {
   col_label <- names(tbl)[1]
   cols_nums <- setdiff(names(tbl), col_label)
 
+  n_annees <- length(setdiff(cols_nums, "Total"))
+  taille <- if (n_annees >= 5) gt::px(10) else gt::px(12)
+
   tbl_fmt <- rapport_formater_montants(tbl, cols_nums)
-  g <- rapport_gt_base(tbl_fmt) |>
+  g <- rapport_gt_base(tbl_fmt, taille = taille) |>
     gt::cols_align(align = "right", columns = unname(cols_nums))
   g <- rapport_largeurs_defaut(g, tbl_fmt, 24)
 

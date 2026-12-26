@@ -368,6 +368,12 @@ consignées dans `PLAN.md`, chantier D).
   axes adouci, **légende en BAS**) +
   **grille claire** `grey90` sur l'axe des valeurs SEUL (axe catégoriel
   éteint) ;
+  **taille du texte GLOBALE du graphe réduite si >= 10 facettes**
+  (`base_size` 9 au lieu de 12 via le helper PUR `taille_base_ggplot` —
+  retours utilisateur du 26/12/2026 ; un bandeau par exercice (graphe
+  annuel) ou par rubrique (graphe ventilation, jusqu'à 33 sur la
+  dotation) ; câblé dans `plot_conso_annuelle` et
+  `plot_conso_ventilation` — app ET rapport) ;
   **couleurs des graphes écartées des composantes** (`echelle_conso`) :
   engagé (non payé) → **cyan `#66CCEE`** (« début du process », plus
   clair — la limite bleu/vert était difficile à distinguer ; le bleu
@@ -867,7 +873,9 @@ consignées dans `PLAN.md`, chantier D).
     texte noir gras — retours utilisateur du 26/12/2026 : le pétrole
     « c'est fort ») —, 6 constructeurs gt (`rapport_gt_2col` — encore
     utilisé par « Informations générales » ; `rapport_gt_conso_budget`,
-    `rapport_gt_annees`, `rapport_gt_conso_exercice` (police px(11),
+    `rapport_gt_annees` (police px(10) si >= 5 années — les tableaux
+    « une colonne par année » se densifient en portrait A4, retours
+    utilisateur du 26/12/2026), `rapport_gt_conso_exercice` (police px(11),
     largeurs mesurées), `rapport_gt_depenses` (11 colonnes, section
     paysage, police px(10) et **Description élargie à 23 %** — retours
     utilisateur du 26/12/2026) + **tuiles** `rapport_typst_tuiles()`
@@ -893,8 +901,10 @@ consignées dans `PLAN.md`, chantier D).
     « Tableau de Bord Budgétaire » (logo TBB + graisse LIGHT** — TTF 300 ;
     logo CANONIQUE `logo.svg` carré pétrole, visible sur fond blanc — la
     variante crème `logo-navbar.svg` est réservée à la navbar pétrole ;
-    agrandi à 1,6 em et centré verticalement sur le texte via
-    `box(baseline:)` — reprise de la marque du bandeau),
+    agrandi à 1,6 em et centré verticalement sur le texte
+    (`grid` avec `align: horizon` — reprise de la marque du bandeau ;
+    `grid` n'a pas de `valign` mais bien `align` — un premier essai via
+    `box(baseline:)` était mal centré, corrigé le jour même),
     titre gras, sous-titre REGULAR plus petit ; **en-tête de page**
     « Tableau de Bord Budgétaire · <projet> », **centré et masqué sur la
     première page** ; **pied de page « x / XX »**
@@ -1363,12 +1373,15 @@ Détails SIFAC, Aide.
     integer ») — utiliser `.first()` (comme le pied de page avec
     `counter(page).final().first()`). Masquer l'en-tête sur la première
     page : `header: context [ #if counter(page).get().first() > 1 [...] ]`.
-  - **`grid` n'a PAS de `valign`** (v2, 26/12/2026 — « unexpected
-    argument ») : pour centrer verticalement logo + texte sur une même
-    ligne (reprise de la marque du bandeau), envelopper l'image dans
-    `box(baseline: -0.42em)` — une image inline colle sinon à la
-    baseline du texte. Les variantes de logo : `logo.svg` (carré pétrole,
-    fond blanc) vs `logo-navbar.svg` (carré crème, navbar pétrole).
+  - **`grid` n'a PAS de `valign` mais BIEN un `align`** (v2, 26/12/2026
+    — « unexpected argument » pour valign) : pour centrer verticalement
+    logo + texte sur une même ligne (reprise de la marque du bandeau),
+    `grid(columns: (auto, auto), align: horizon, …)` — équivalent du
+    flex `align-items: center` de la navbar. Un premier essai via
+    `box(baseline: -0.42em)` était MAL centré (constat utilisateur) —
+    ne pas revenir à l'ancrage baseline. Les variantes de logo :
+    `logo.svg` (carré pétrole, fond blanc) vs `logo-navbar.svg` (carré
+    crème, navbar pétrole).
   - **gt : `tab_options(column_labels.hidden = TRUE)`** supprime
     COMPLÈTEMENT la ligne d'en-tête des colonnes (vérifié via
     `as_raw_html` : plus de `<thead>`) — pour les tableaux label/valeur

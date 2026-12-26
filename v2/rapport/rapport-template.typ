@@ -184,14 +184,21 @@ $endif$
   if title != none or subtitle != none {
     place(top, float: true, scope: "parent", clearance: 4mm, block(below: 1.5em, width: 100%)[
       // Reprise de la marque du bandeau (navbar de l'app) : logo + texte
-      // sur UNE même ligne. Logo CANONIQUE (carré pétrole — visible sur
-      // fond blanc ; la variante crème logo-navbar.svg est réservée à la
-      // navbar pétrole). AGRANDI (1,6 em — ratio du bandeau ≈ 2× la taille
-      // du texte) et centré verticalement sur le texte : `box(baseline:)`
-      // (grid n'a pas de valign — vérifié ; l'image inline colle sinon à
-      // la baseline du texte).
+      // sur UNE même ligne, CENTRÉS VERTICALEMENT l'un sur l'autre
+      // (grid align: horizon — équivalent du flex align-items: center de
+      // la navbar ; grid n'a PAS de valign mais bien align). Logo
+      // CANONIQUE (carré pétrole — visible sur fond blanc ; la variante
+      // crème logo-navbar.svg est réservée à la navbar pétrole). AGRANDI
+      // à 1,6 em (ratio du bandeau ≈ 2× la taille du texte).
       #align(center)[
-        #box(baseline: -0.42em)[#image("logo.svg", height: 1.6em)]#h(0.4em)#text(weight: "light", size: 0.9em, fill: rgb("#55514c"))[Tableau de Bord Budgétaire]
+        #grid(
+          columns: (auto, auto),
+          column-gutter: 0.4em,
+          align: horizon,
+          image("logo.svg", height: 1.6em),
+          text(weight: "light", size: 0.9em,
+               fill: rgb("#55514c"))[Tableau de Bord Budgétaire],
+        )
       ]
       #if title != none {
         [

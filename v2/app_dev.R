@@ -788,6 +788,17 @@ theme_gg_tbb <- function(base_size = 12) {
     )
 }
 
+# Taille de base du texte d'un graphe (paramètre `base_size` de
+# theme_gg_tbb — réduit GLOBALEMENT titre / axes / légende / bandeaux) :
+# RÉDUITE à 9 quand il y a beaucoup de facettes (un bandeau par exercice
+# ou par rubrique), 12 sinon — seuil >= 10 facettes (retours utilisateur
+# du 26/12/2026 : au-delà, le texte complet rend le graphe illisible).
+# PURE (testable) ; consommée par plot_conso_annuelle et
+# plot_conso_ventilation (app ET rapport — mêmes fonctions de tracé).
+taille_base_ggplot <- function(n_facettes) {
+  if (n_facettes >= 10) 9 else 12
+}
+
 # Graphe : barres empilées HORIZONTALES, un bandeau par exercice —
 # prévisionnel
 # (feuille repartition) et composantes consommées. C6 / décision D5 :
@@ -848,6 +859,10 @@ plot_conso_annuelle <- function(conso, rep) {
   conso <- conso |>
     mutate(annee = as.character(annee))
 
+  # Un bandeau par exercice : texte global réduit si >= 10 facettes
+  # (retours utilisateur du 26/12/2026 — cf. taille_base_ggplot).
+  n_facettes <- dplyr::n_distinct(conso$annee)
+
   conso$groupe <- factor(conso$groupe, levels = niveaux_groupe)
   conso$type <- factor(
     conso$type,
@@ -865,7 +880,7 @@ plot_conso_annuelle <- function(conso, rep) {
       drop = FALSE
     ) +
     scale_x_continuous(label = label_euro) +
-    theme_gg_tbb() +
+    theme_gg_tbb(base_size = taille_base_ggplot(n_facettes)) +
     theme(
       # Grille claire sur l'axe des valeurs (x — barres HORIZONTALES)
       # SEULEMENT ; l'axe catégoriel (y) est éteint explicitement (la
@@ -4107,9 +4122,13 @@ plot_conso_ventilation <- function(conso, config, non_ventile) {
   conso_long$type <- factor(
     conso_long$type,
     levels = c("prévisionnel", "bloque", "reserve", "engage", "paye"),
-    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)",
+    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)",
                "payé")
   )
+
+  # Un bandeau par rubrique : texte global réduit si >= 10 facettes
+  # (retours utilisateur du 26/12/2026 — cf. taille_base_ggplot).
+  n_facettes <- nlevels(conso_long$rubrique)
 
   ggplot(conso_long) +
     aes(y = groupe, fill = type, weight = montant) +
@@ -4119,7 +4138,7 @@ plot_conso_ventilation <- function(conso, config, non_ventile) {
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(values = echelle_conso, drop = FALSE) +
     scale_x_continuous(label = label_euro) +
-    theme_gg_tbb() +
+    theme_gg_tbb(base_size = taille_base_ggplot(n_facettes)) +
     theme(
       # Grille claire sur l'axe des valeurs (x — barres HORIZONTALES)
       # SEULEMENT ; l'axe catégoriel (y) est éteint explicitement

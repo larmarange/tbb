@@ -202,6 +202,26 @@ test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure
   expect_identical(p$theme$strip.text.y.left$angle, 0)
 })
 
+test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
+  env <- tbb_v2_charger()
+  # Helper PUR : seuil >= 10 facettes → base_size réduit (9 au lieu de
+  # 12 — retours utilisateur du 26/12/2026).
+  expect_equal(env$taille_base_ggplot(9), 12)
+  expect_equal(env$taille_base_ggplot(10), 9)
+  expect_equal(env$taille_base_ggplot(33), 9)
+
+  # Câblage plot_conso_annuelle : un bandeau par exercice — la taille de
+  # base RÉSOLUE du thème (ggplot_build) reflète le seuil.
+  conso_an <- function(annees)
+    tibble::tibble(annee = annees, nature = "Fonctionnement",
+                   reserve = 0, engage = 100, paye = 50, bloque = 0,
+                   consomme = 150)
+  p10 <- env$plot_conso_annuelle(conso_an(2015:2024), NULL)
+  p9 <- env$plot_conso_annuelle(conso_an(2015:2023), NULL)
+  expect_equal(ggplot2::ggplot_build(p10)$plot$theme$text$size, 9)
+  expect_equal(ggplot2::ggplot_build(p9)$plot$theme$text$size, 12)
+})
+
 test_that("v2 tbl_depenses : sans ventilation ni avec", {
   env <- tbb_v2_charger()
   dep <- dep_syn()

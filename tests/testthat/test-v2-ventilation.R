@@ -532,6 +532,25 @@ test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille c
   expect_identical(p$theme$strip.text.y.left$angle, 0)
 })
 
+test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 facettes (26/12/2026)", {
+  env <- tbb_v2_charger()
+  # Un bandeau par rubrique (jusqu'à 33 sur la dotation CEPED) : au-delà
+  # de 9 rubriques, le texte global du graphe est réduit (base_size 9).
+  mk <- function(n_rub) {
+    ids <- paste0("r", seq_len(n_rub))
+    cfg <- tibble::tibble(id_ventilation = ids,
+                          rubrique = paste("Rubrique", ids),
+                          groupe = "g", previsionnel = 1000,
+                          notes = NA_character_)
+    conso <- tibble::tibble(annee = 2025, id_ventilation = ids,
+                            reserve = 0, engage = 100, paye = 50,
+                            bloque = 0, consomme = 150)
+    env$plot_conso_ventilation(conso, cfg, NULL)
+  }
+  expect_equal(ggplot2::ggplot_build(mk(10))$plot$theme$text$size, 9)
+  expect_equal(ggplot2::ggplot_build(mk(9))$plot$theme$text$size, 12)
+})
+
 test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wrap, 26/12/2026)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(

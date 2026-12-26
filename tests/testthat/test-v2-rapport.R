@@ -180,6 +180,27 @@ test_that("v2 rapport : constructeurs gt — objets gt_tbl", {
   expect_s3_class(tab$rapport_gt_depenses(dep_rapport()), "gt_tbl")
 })
 
+test_that("v2 rapport : gt_annees — police réduite si >= 5 années (26/12/2026)", {
+  # Retours utilisateur du 26/12/2026 : les tableaux « une colonne par
+  # année » se densifient en portrait A4 — px(10) au lieu de px(12) dès
+  # 5 années (vérifié via le HTML intermédiaire de gt).
+  tab <- tab_rapport()
+  annees <- function(n) {
+    yrs <- as.character(2021 + seq_len(n) - 1)
+    cols <- setNames(as.list(rep(1, n)), yrs)
+    c(list(L = c("Fonct", "Total")), cols, list(Total = n * 2)) |>
+      tibble::as_tibble()
+  }
+  h4 <- paste(gt::as_raw_html(tab$rapport_gt_annees(annees(4))),
+              collapse = "")
+  h5 <- paste(gt::as_raw_html(tab$rapport_gt_annees(annees(5))),
+              collapse = "")
+  expect_true(grepl("font-size: 12px", h4, fixed = TRUE))
+  expect_false(grepl("font-size: 10px", h4, fixed = TRUE))
+  expect_true(grepl("font-size: 10px", h5, fixed = TRUE))
+  expect_false(grepl("font-size: 12px", h5, fixed = TRUE))
+})
+
 test_that("v2 rapport : en-têtes de colonnes beige de l'app (ex-pétrole)", {
   # Retours utilisateur du 26/12/2026 : le pétrole « c'est fort » — fond
   # beige du thème (bg de theme_tbb) + texte noir. Vérifié via le HTML
