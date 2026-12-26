@@ -376,6 +376,44 @@ test_that("v2 rapport : construire_donnees_rapport — gardes et tables", {
   expect_equal(d3$titre, NULL)   # pas de métadonnées → titre par défaut
 })
 
+test_that("v2 rapport : section Ventilation omise si aucune ventilation définie (26/12/2026)", {
+  # Bug conceptuel constaté sur le PDF de prod : la section 3 « Ventilation
+  # budgétaire » s'affichait même sans que la ventilation ait été touchée —
+  # conso_vent() est non NULL dès qu'il y a des dépenses (tout tombe en
+  # « Non ventilées »). Helper PUR ventilation_definie() : au moins UNE
+  # rubrique (configuration) OU UNE affectation.
+  env <- tbb_v2_charger()
+
+  expect_false(env$ventilation_definie(NULL, NULL))
+  expect_false(env$ventilation_definie(tibble::tibble(), tibble::tibble()))
+  cfg <- tibble::tibble(id_ventilation = "1", rubrique = "R1")
+  aff <- tibble::tibble(id_depense = "d1", id_ventilation = "1",
+                        notes = NA_character_)
+  expect_true(env$ventilation_definie(cfg, NULL))    # rubriques seules
+  expect_true(env$ventilation_definie(NULL, aff))    # affectations seules
+  expect_true(env$ventilation_definie(cfg, aff))
+
+  # construire_donnees_rapport : conso_vent non NULL MAIS ventilation non
+  # définie → tables NULL → section « Ventilation budgétaire » omise.
+  conso <- tibble::tibble(annee = 2019, id_ventilation = NA_character_,
+                          reserve = 2, engage = 4, paye = 6, bloque = 8,
+                          consomme = 20)
+  d <- env$construire_donnees_rapport(
+    metas = NULL, repartition = NULL, depenses = NULL, tbl_inter = NULL,
+    affectations = NULL, config_vent = NULL, conso_vent = conso,
+    non_ventile = NULL)
+  expect_null(d$vent_conso_budget)
+  expect_null(d$vent_conso_annuelle)
+
+  # ... alors qu'avec une rubrique définie, les tables sont construites.
+  d2 <- env$construire_donnees_rapport(
+    metas = NULL, repartition = NULL, depenses = NULL, tbl_inter = NULL,
+    affectations = aff, config_vent = cfg, conso_vent = conso,
+    non_ventile = NULL)
+  expect_s3_class(d2$vent_conso_budget, "tbl_df")
+  expect_s3_class(d2$vent_conso_annuelle, "tbl_df")
+})
+
 # --- Compilation bout en bout (skip si quarto absent) --------------------
 
 test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH restreint Shiny Server)", {
@@ -411,10 +449,10 @@ test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH re
   expect_match(diag, "package quarto", fixed = TRUE)
 })
 
-test_that("v2 rapport : candidats_quarto_details — origine des chemins (onglet Debug D11)", {
-  # L'onglet « Debug » affiche les chemins candidats AVEC leur origine
-  # (option, variable d'environnement, PATH, emplacement courant,
-  # gisement) — candidats_quarto_details() est la source unique,
+test_that("v2 rapport : candidats_quarto_details — origine des chemins", {
+  # La liste des chemins candidats pour l'exécutable Quarto porte L'ORIGINE
+  # de chaque candidat (option, variable d'environnement, PATH, emplacement
+  # courant, gisement) — candidats_quarto_details() est la source unique,
   # consommée aussi par chemins_quarto_candidats().
   env <- tbb_v2_charger()
   old <- getOption("tbb_quarto")

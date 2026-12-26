@@ -114,6 +114,22 @@ valeur_box_conso_rapport <- function(consomme, prop) {
   paste0(label_euro(consomme), " (", label_pourcent(prop), ")")
 }
 
+# La ventilation est-elle « définie » (section 3 du rapport) ? Au moins
+# UNE rubrique (configuration) OU au moins UNE affectation. Sans l'un ni
+# l'autre, la section « Ventilation budgétaire » est OMISE du rapport
+# (bug conceptuel du 26/12/2026 : une section réduite aux « Non
+# ventilées » s'affichait alors que la ventilation n'avait jamais été
+# touchée — conso_vent() est non NULL dès qu'il y a des dépenses, même
+# sans affectation). PURE (testable) ; consommée par
+# construire_donnees_rapport() et le downloadHandler (graphe de
+# ventilation — v2/rapport.R + v2/app.R, même environnement après
+# source()).
+ventilation_definie <- function(config_vent, affectations) {
+  cfg_ok <- !is.null(config_vent) && nrow(config_vent) > 0
+  aff_ok <- !is.null(affectations) && nrow(affectations) > 0
+  unname(cfg_ok || aff_ok)
+}
+
 construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
                                        affectations = NULL, config_vent = NULL,
                                        conso_vent = NULL, non_ventile = NULL,
@@ -196,9 +212,14 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
     statuts_colonne_total(conso_exercice_tbl) else NULL
 
   # --- Page « Ventilation budgétaire » ---------------------------------
+  # Tables NULL si la ventilation n'est pas définie (aucune rubrique ni
+  # affectation — cf. ventilation_definie : bug du 26/12/2026, la section
+  # « Non ventilées » seule s'affichait sans que la ventilation ait été
+  # touchée) → section omise du rapport.
   vent_conso_budget_tbl <- NULL
   vent_conso_annuelle_tbl <- NULL
-  if (!is.null(conso_vent)) {
+  if (!is.null(conso_vent) &&
+      ventilation_definie(config_vent, affectations)) {
     vent_conso_budget_tbl <-
       tableau_conso_budget_rubrique(conso_vent, config_vent, non_ventile)
     vent_conso_annuelle_tbl <-
@@ -463,7 +484,8 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 # quarto EMBARQUÉ par RStudio Server (/usr/lib/rstudio-server/bin/quarto/,
 # éventuellement versionné).
 # Retourne un data.frame (chemin, origine) — les chemins vides/NA sont
-# écartés (l'origine sert à l'onglet Debug de l'app — D11).
+# écartés. La colonne « origine » documente la PROVENANCE de chaque
+# candidat (utile au diagnostic — cf. diagnostic_quarto()).
 candidats_quarto_details <- function() {
   home <- Sys.getenv("HOME")
   ajoute <- function(origine, chemins) {

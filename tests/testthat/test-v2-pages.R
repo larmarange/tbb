@@ -205,8 +205,10 @@ test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure
 test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
   env <- tbb_v2_charger()
   # Helper PUR : seuil >= 10 facettes → base_size réduit (9 au lieu de
-  # 12 — retours utilisateur du 26/12/2026).
-  expect_equal(env$taille_base_ggplot(9), 12)
+  # 10 — retours utilisateur du 26/12/2026). Défaut initial ramené de 12
+  # à 10 (même retour — texte trop grand, particulièrement dans le
+  # rapport : graphes embarqués en 6,5 in de large).
+  expect_equal(env$taille_base_ggplot(9), 10)
   expect_equal(env$taille_base_ggplot(10), 9)
   expect_equal(env$taille_base_ggplot(33), 9)
 
@@ -219,7 +221,7 @@ test_that("v2 graphes : texte global réduit si >= 10 facettes (26/12/2026)", {
   p10 <- env$plot_conso_annuelle(conso_an(2015:2024), NULL)
   p9 <- env$plot_conso_annuelle(conso_an(2015:2023), NULL)
   expect_equal(ggplot2::ggplot_build(p10)$plot$theme$text$size, 9)
-  expect_equal(ggplot2::ggplot_build(p9)$plot$theme$text$size, 12)
+  expect_equal(ggplot2::ggplot_build(p9)$plot$theme$text$size, 10)
 })
 
 test_that("v2 tbl_depenses : sans ventilation ni avec", {
@@ -1137,48 +1139,4 @@ test_that("v2 pied_modale_depense : bouton Imprimer (impression navigateur) + Fe
   expect_false(grepl("@page", tete, fixed = TRUE),
                label = "pas de règle @page (format non forcé)")
   expect_match(tete, "overflow: visible", fixed = TRUE)
-})
-
-test_that("v2 Debug (D11) : page, onglet navbar et outputs serveur", {
-  # Onglet « Debug » (diagnostic TEMPORAIRE de Quarto sur le serveur —
-  # erreur 500 sur l'export PDF, 26/12/2026) : page construite, onglet
-  # présent dans la navbar (jamais masqué — absent du JS CLES) et outputs
-  # serveur rendus sans erreur.
-  env <- tbb_v2_charger()
-
-  # page_debug() : construction UI sans erreur, avec les trois zones.
-  x <- env$page_debug()
-  expect_s3_class(x, "shiny.tag")
-  html <- as.character(x)
-  expect_match(html, "debug_env", fixed = TRUE)
-  expect_match(html, "debug_recherche", fixed = TRUE)
-  expect_match(html, "debug_tester", fixed = TRUE)
-
-  # L'onglet « Debug » est bien dans la navbar (attribut data-value du
-  # lien d'onglet — présent dans le HTML statique, contrairement à
-  # role="tab" ajouté au runtime).
-  rt <- htmltools::renderTags(env$ui)
-  corps <- paste(rt$html, collapse = "\n")
-  expect_match(corps, 'data-value="Debug"', fixed = TRUE)
-
-  # Outputs serveur : rendu sans erreur ; le bouton de test d'exécution
-  # déclenche l'observateur (test_quarto non NULL — Quarto trouvé ou non,
-  # le résultat est tracé dans tous les cas).
-  shiny::testServer(env$server, {
-    session$flushReact()   # échauffement (course « init »)
-    w <- local({
-      old <- getOption("shiny.allowoutputreads")
-      options(shiny.allowoutputreads = TRUE)
-      on.exit(options(shiny.allowoutputreads = old), add = TRUE)
-      list(
-        e = tryCatch(output[["debug_env"]], error = function(e) NULL),
-        r = tryCatch(output[["debug_recherche"]], error = function(e) NULL)
-      )
-    })
-    expect_false(is.null(w$e))
-    expect_false(is.null(w$r))
-    session$setInputs(debug_tester = 1)
-    session$flushReact()
-    expect_false(is.null(test_quarto()))
-  })
 })

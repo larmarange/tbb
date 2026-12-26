@@ -84,6 +84,24 @@ test_that("v2 ventilation : valider_rubrique — id obligatoire et unique", {
   expect_true(env$valider_rubrique("1", "R", c(NA, ""))$ok)
 })
 
+test_that("v2 ventilation : config_avec_colonnes — colonnes manquantes sur n > 0 (régression 26/12/2026)", {
+  # Bug LATENT : `rep(numeric(), n)` donne numeric(0) QUEL QUE SOIT n
+  # (rep d'un vecteur vide) — l'assignation d'une colonne manquante
+  # (« previsionnel ») ÉCHOUAIT sur une config à n > 0 ligne (« Assigned
+  # data has 0 rows »). En pratique jamais déclenché en prod (configs
+  # importées / modales portant toutes les colonnes du contrat) —
+  # découvert par le test « section Ventilation omise » du rapport
+  # (fixture minimale). Corrigé en rep(NA_real_, n).
+  env <- tbb_v2_charger()
+  partiel <- tibble::tibble(id_ventilation = "1", rubrique = "R1")
+  c <- env$config_avec_colonnes(partiel)
+  expect_equal(nrow(c), 1)
+  expect_type(c$previsionnel, "double")
+  expect_true(is.na(c$previsionnel))
+  expect_type(c$groupe, "character")
+  expect_true(is.na(c$groupe))
+})
+
 test_that("v2 ventilation : maj_ligne_config — ajout, remplacement, surplus hors contrat", {
   env <- tbb_v2_charger()
   c0 <- env$config_avec_colonnes(tibble::tibble())
@@ -535,7 +553,8 @@ test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille c
 test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 facettes (26/12/2026)", {
   env <- tbb_v2_charger()
   # Un bandeau par rubrique (jusqu'à 33 sur la dotation CEPED) : au-delà
-  # de 9 rubriques, le texte global du graphe est réduit (base_size 9).
+  # de 9 rubriques, le texte global du graphe est réduit (base_size 9 ;
+  # défaut 10 — cf. taille_base_ggplot).
   mk <- function(n_rub) {
     ids <- paste0("r", seq_len(n_rub))
     cfg <- tibble::tibble(id_ventilation = ids,
@@ -548,7 +567,7 @@ test_that("v2 ventilation : plot_conso_ventilation — texte réduit si >= 10 fa
     env$plot_conso_ventilation(conso, cfg, NULL)
   }
   expect_equal(ggplot2::ggplot_build(mk(10))$plot$theme$text$size, 9)
-  expect_equal(ggplot2::ggplot_build(mk(9))$plot$theme$text$size, 12)
+  expect_equal(ggplot2::ggplot_build(mk(9))$plot$theme$text$size, 10)
 })
 
 test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wrap, 26/12/2026)", {

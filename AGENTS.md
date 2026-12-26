@@ -372,11 +372,13 @@ consignées dans `PLAN.md`, chantier D).
   axes adouci, **légende en BAS**) +
   **grille claire** `grey90` sur l'axe des valeurs SEUL (axe catégoriel
   éteint) ;
-  **taille du texte GLOBALE du graphe réduite si >= 10 facettes**
-  (`base_size` 9 au lieu de 12 via le helper PUR `taille_base_ggplot` —
-  retours utilisateur du 26/12/2026 ; un bandeau par exercice (graphe
-  annuel) ou par rubrique (graphe ventilation, jusqu'à 33 sur la
-  dotation) ; câblé dans `plot_conso_annuelle` et
+  **taille du texte GLOBALE du graphe réduite**
+  (`base_size` 10 par défaut, 9 si >= 10 facettes — helper PUR
+  `taille_base_ggplot` ; défaut initial 12, ramené à 10 sur retour
+  utilisateur du 26/12/2026 — texte trop grand, particulièrement dans le
+  rapport où les graphes sont embarqués en 6,5 in ; un bandeau par
+  exercice (graphe annuel) ou par rubrique (graphe ventilation, jusqu'à
+  33 sur la dotation) ; câblé dans `plot_conso_annuelle` et
   `plot_conso_ventilation` — app ET rapport) ;
   **couleurs des graphes écartées des composantes** (`echelle_conso`) :
   engagé (non payé) → **cyan `#66CCEE`** (« début du process », plus
@@ -934,25 +936,14 @@ consignées dans `PLAN.md`, chantier D).
   (**tuiles** Budget + Composantes en raw Typst, consommation du budget,
   informations générales), Vue annuelle (graphe, prévisionnel annuel,
   conso annuelle, conso par exercice/CFI/eOTP), Ventilation budgétaire
-  (graphe + 2 tableaux), Détail des dépenses (paysage, toutes les lignes
+  (graphe + 2 tableaux — **section omise si la ventilation n'est pas
+  définie** : aucune rubrique NI aucune affectation, helper PUR
+  `ventilation_definie()` — bug du 26/12/2026 : la section « Non
+  ventilées » seule s'affichait sans que la ventilation ait été touchée),
+  Détail des dépenses (paysage, toutes les lignes
   — Nature/Identifiant/Notes rendus visibles, décision E5). Titre = nom
   du projet (absent sans métadonnées — le surtitre tient lieu de titre),
   sous-titre « Rapport généré le <date> ».
-- **Onglet « Debug » (D11 — TEMPORAIRE, 26/12/2026)** : diagnostic de
-  l'environnement du processus Shiny pour l'export PDF (erreur 500 en
-  prod, logs inaccessibles côté serveur) — `page_debug()` dans `v2/app.R`,
-  affiché DANS LE NAVIGATEUR : environnement du processus (USER, HOME,
-  cwd, R, PATH, état du paquet `quarto`), tableau des chemins candidats
-  pour l'exécutable (origine / existe / exécutable —
-  `candidats_quarto_details()` dans `v2/rapport.R`) et test d'exécution
-  « quarto --version » (bouton → `system2`, résultat tracé). PAS dans le
-  JS `CLES` (visibilité navbar) → jamais masqué. **À RETIRER une fois D11
-  résolu.** Uniquement des variables techniques — aucune donnée du
-  projet (règle absolue RGPD). Traces complémentaires : sonde de
-  démarrage « TBB v2 — Quarto : … » au log + « [TBB] Export PDF — début »
-  en tête du `downloadHandler` (si cette ligne n'apparaît pas au clic, la
-  requête n'atteint pas le handler). Tests : `test-v2-pages.R` (page,
-  onglet navbar, outputs serveur).
 - **Bouton « Imprimer » de la modale de détail (E5.4)** —
   décision utilisateur du 26/12/2026 : **impression navigateur** (PAS de
   compilation serveur ; libellé/icône alignés sur les autres boutons
@@ -1148,14 +1139,16 @@ Détails SIFAC, Aide.
   **cwd des apps sur Shiny Server = le répertoire de l'app** (vérifié par les
   logs : knitr traite `index.Rmd` en chemin relatif) — d'où la résolution de
   chemin `rapport.R` / `v2/rapport.R` du bloc E5 de `v2/app.R`. Le rapport
-  PDF v2 exige en plus **quarto + typst** sur le serveur (D11 — à vérifier
-  au déploiement) ; attention au **PATH restreint** de Shiny Server
+  PDF v2 exige en plus **quarto + typst** sur le serveur (D11 — RÉSOLU
+  le 26/12/2026 sur le serveur Shiny : le quarto EMBARQUÉ par RStudio
+  Server `/usr/lib/rstudio-server/bin/quarto/bin/quarto` est désormais
+  dans les candidats) ; attention au **PATH restreint** de Shiny Server
   (`su --login` — cf. « Pièges connus » : `chemin_quarto()` cherche
   option `tbb_quarto`, variables `TBB_QUARTO`/`QUARTO_PATH`, PATH,
   emplacements courants et gisments versionnés
   `/opt/quarto/<version>/bin/quarto`) ; diagnostic à distance via la
-  sonde de démarrage (log), les traces « [TBB] Export PDF » du
-  downloadHandler et l'onglet « Debug » TEMPORAIRE (D11).
+  sonde de démarrage (log) et les traces « [TBB] Export PDF » du
+  downloadHandler.
 
 ## Pièges connus
 
@@ -1397,8 +1390,8 @@ Détails SIFAC, Aide.
   SOUS-ENSEMBLE des candidats : QUARTO_PATH → PATH ; PAS une dépendance
   forte, `requireNamespace` — le paquet n'est PAS dans
   `install_packages.R`) ; la liste des candidats est construite par
-  `candidats_quarto_details()` (data.frame chemin + ORIGINE — consommée
-  par l'onglet Debug). **Diagnostic à distance** : (1) SONDE DE DÉMARRAGE
+  `candidats_quarto_details()` (data.frame chemin + ORIGINE).
+  **Diagnostic à distance** : (1) SONDE DE DÉMARRAGE
   (bloc E5 de `v2/app.R`, une fois par processus ; ignorée sous le
   harnais testthat — option `tbb_v2_fichier` posée) : le log Shiny trace
   « TBB v2 — Quarto : <chemin> » ou le `diagnostic_quarto()` complet si
@@ -1406,11 +1399,11 @@ Détails SIFAC, Aide.
   `downloadHandler` du rapport trace « [TBB] Export PDF — début (cwd,
   USER) » en tête de `content` — si cette ligne n'apparaît PAS au clic,
   la requête n'atteint pas le handler (proxy amont, app pas redémarrée) ;
-  (3) l'ONGLET « Debug » de la navbar (page `page_debug()` —
-  TEMPORAIRE, D11) affiche dans le NAVIGATEUR (logs inaccessibles côté
-  prod) l'environnement du processus, le tableau des candidats
-  (origine / existe / exécutable) et un test d'exécution
-  « quarto --version » — à retirer une fois D11 résolu. Parer côté
+  (3) `compiler_rapport()` journalise la SORTIE de la compilation Quarto
+  (stdout/stderr) dans le log — avertissements inclus (police non
+  résolue…). Un onglet « Debug » temporaire (environment + candidats +
+  test d'exécution dans le navigateur) a servi au diagnostic du
+  26/12/2026 — RETIRÉ une fois D11 résolu. Parer côté
   serveur : symlinker le binaire dans `/usr/local/bin`, l'ajouter au
   `~/.profile` de l'utilisateur qui lance l'app, ou définir `TBB_QUARTO` /
   `QUARTO_PATH` / l'option `tbb_quarto`. Règle générale : tout binaire
@@ -1421,6 +1414,17 @@ Détails SIFAC, Aide.
   empiriquement, gt 1.4.0 + quarto/typst installés) :
   - **`quarto render --to pdf` force LaTeX** — NE JAMAIS utiliser pour le
     rapport v2 : `--to typst` est obligatoire (sinon LaTeX, absent en prod).
+  - **Quarto ANCIENT peut ignorer `font-paths`** (prod du 26/12/2026) : le
+    quarto EMBARQUÉ par RStudio Server compilait le PDF mais ne résolvait
+    PAS Open Sans (repli Serif par défaut) alors que les TTF sont bien
+    copiés dans `polices/` (YAML : `mainfont: "Open Sans"` +
+    `font-paths: polices`) — avec quarto 1.12 (local), `font-paths` est
+    respecté (Open Sans embarqué, vérifié `pdffonts`). Parade serveur
+    (appliquée) : copier les TTF dans le répertoire polices UTILISATEUR —
+    Typst fouille aussi les répertoires système :
+    `mkdir -p ~/.local/share/fonts && cp …/v2/rapport/polices/*.ttf
+    ~/.local/share/fonts/`. Diagnostic : la trace de compilation de
+    `compiler_rapport()` au log (avertissements Quarto/Typst).
   - **gt : `style = list(...)` pour COMBINER les styles** — `c(style_a,
     style_b)` ne fonctionne pas (un seul style appliqué).
   - **`fmt_number` affiche NA en « NA »** — les montants NA sont

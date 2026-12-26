@@ -811,12 +811,15 @@ theme_gg_tbb <- function(base_size = 12) {
 # Taille de base du texte d'un graphe (paramètre `base_size` de
 # theme_gg_tbb — réduit GLOBALEMENT titre / axes / légende / bandeaux) :
 # RÉDUITE à 9 quand il y a beaucoup de facettes (un bandeau par exercice
-# ou par rubrique), 12 sinon — seuil >= 10 facettes (retours utilisateur
+# ou par rubrique), 10 sinon — seuil >= 10 facettes (retours utilisateur
 # du 26/12/2026 : au-delà, le texte complet rend le graphe illisible).
-# PURE (testable) ; consommée par plot_conso_annuelle et
-# plot_conso_ventilation (app ET rapport — mêmes fonctions de tracé).
+# Défaut initial ramené de 12 à 10 (retour utilisateur du 26/12/2026 —
+# texte trop grand, particulièrement dans le rapport où les graphes sont
+# embarqués en 6,5 in de large). PURE (testable) ; consommée par
+# plot_conso_annuelle et plot_conso_ventilation (app ET rapport — mêmes
+# fonctions de tracé).
 taille_base_ggplot <- function(n_facettes) {
-  if (n_facettes >= 10) 9 else 12
+  if (n_facettes >= 10) 9 else 10
 }
 
 # Graphe : barres empilées HORIZONTALES, un bandeau par exercice —
@@ -3405,6 +3408,12 @@ affectations_vide <- function() {
 # les exige déjà, mais l'état peut aussi venir des modales). NA TYPÉS
 # (character / numeric) : un `NA` nu sur un tibble 0 ligne créerait une
 # colonne LOGIQUE — collision de types dans bind_rows (bug constaté).
+# NB : `rep(NA_real_, n)` et NON `rep(numeric(), n)` — ce dernier donne
+# numeric(0) QUEL QUE SOIT n (rep d'un vecteur vide) et ferait ÉCHOUER
+# l'assignation sur une config à n > 0 ligne (bug latent découvert par
+# le test « section Ventilation omise » du 26/12/2026 — en pratique
+# jamais déclenché : les configs importées/modales portent toutes les
+# colonnes).
 config_avec_colonnes <- function(config) {
   if (is.null(config))
     return(config_ventilation_vide())
@@ -3412,7 +3421,7 @@ config_avec_colonnes <- function(config) {
   for (col in cols_feuille_configuration)
     if (!col %in% names(config))
       config[[col]] <- if (col == "previsionnel")
-        rep(numeric(), n) else rep(NA_character_, n)
+        rep(NA_real_, n) else rep(NA_character_, n)
   config
 }
 
@@ -6016,21 +6025,6 @@ td.cellule-edition-ouverte {
 .modale-defile > .modale-table {
   margin-bottom: 0;
 }
-/* Onglet Debug (D11 — temporaire) : blocs de texte préformaté (env. du
-   processus, résultat du test d'exécution) avec retour à la ligne, et
-   tableau des candidats Quarto. */
-.debug-pre {
-  white-space: pre-wrap;
-  word-break: break-all;
-  background: #f9f7f3;
-  border: 1px solid #e5e0d8;
-  border-radius: 4px;
-  padding: 0.75rem;
-  font-size: 0.8rem;
-}
-.debug-ok { border-left: 4px solid #3b9e95; }
-.debug-ko { border-left: 4px solid #B24C59; }
-.table-debug code { word-break: break-all; }
 "
 
 # --- Aide contextuelle de champ (tooltip) -----------------------
@@ -7395,57 +7389,6 @@ page_aide <- function() {
   )
 }
 
-# --- Debug (D11 — diagnostic TEMPORAIRE de Quarto sur le serveur) -------
-# Page de diagnostic de l'environnement du processus Shiny (export PDF —
-# erreur 500 constatée le 26/12/2026 : « quarto --version » fonctionne en
-# terminal mais pas dans l'app lancée via `su --login`). Affiche les
-# chemins candidats pour l'exécutable (avec origine + état existe /
-# exécutable), l'environnement technique du processus, et permet de
-# TESTER l'exécution de « quarto --version » depuis le navigateur — sans
-# dépendre des logs Shiny Server (inaccessibles / vides côté prod).
-# AUCUNE donnée du projet n'est affichée : uniquement des variables
-# d'environnement serveur (USER, HOME, PATH, cwd) — règle absolue RGPD.
-# L'onglet « Debug » n'est PAS dans le JS CLES (visibilité navbar) →
-# jamais masqué. À RETIRER une fois D11 résolu.
-page_debug <- function() {
-  tags$div(
-    class = "page-aide page-debug",
-    tags$h1("Debug"),
-    tags$p(
-      class = "aide-note",
-      icon("circle-info"),
-      "Diagnostic technique de l'environnement serveur (export PDF — ",
-      "Quarto/Typst). Seules des variables d'environnement sont ",
-      "affichées — aucune donnée du projet."
-    ),
-    card(
-      card_header(tags$span(icon("server"), " Environnement du processus Shiny")),
-      card_body(uiOutput("debug_env"))
-    ),
-    card(
-      card_header(
-        tags$span(icon("folder-tree"), " Recherche de Quarto")
-      ),
-      card_body(uiOutput("debug_recherche"))
-    ),
-    card(
-      card_header(tags$span(icon("play"), " Test d'exécution")),
-      card_body(
-        tags$p(
-          class = "aide-note",
-          "Exécute l'exécutable Quarto retenu ci-dessus avec ",
-          tags$code("--version")
-        ),
-        actionButton(
-          "debug_tester", "Tester « quarto --version »",
-          class = "btn-sm btn-outline-secondary", icon = icon("play")
-        ),
-        uiOutput("debug_test")
-      )
-    )
-  )
-}
-
 # --- Navbar : disponibilité des onglets selon les fichiers chargés ----
 # (décision utilisateur du 26/12/2026) : au démarrage, seuls « Synthèse »
 # et « Aide » sont accessibles ; les autres entrées dépendent des sources
@@ -8155,10 +8098,6 @@ ui <- tagList(
              nav_panel("Consommation par rubrique",
                        page_vent_conso())),
     nav_panel("Aide", page_aide()),
-    # Debug (D11 — diagnostic TEMPORAIRE de Quarto sur le serveur, erreur
-    # 500 sur l'export PDF du 26/12/2026) : PAS dans le JS CLES → jamais
-    # masqué par la logique de visibilité. À retirer une fois D11 résolu.
-    nav_panel("Debug", icon = icon("bug"), page_debug()),
     # Éléments à droite : spacer puis liens.
     # NB : le lien externe n'a PAS la classe « nav-link » (voir css_tbb) —
     # Bootstrap Tab résoudrait son href comme sélecteur de panneau.
@@ -10214,8 +10153,14 @@ server <- function(input, output, session) {
         )
       }
 
-      p_vent <- plot_conso_ventilation(conso_vent(), config_ventilation_etat(),
-                                       non_ventile_vent())
+      # Graphe de ventilation SEULEMENT si la ventilation est définie
+      # (aucune rubrique ni affectation → section 3 omise du rapport —
+      # bug du 26/12/2026, cf. ventilation_definie dans v2/rapport.R).
+      p_vent <- if (ventilation_definie(config_ventilation_etat(),
+                                        rv_vent$affectations))
+        plot_conso_ventilation(conso_vent(), config_ventilation_etat(),
+                               non_ventile_vent())
+      else NULL
       if (!is.null(p_vent)) {
         cfg <- config_ventilation_etat()
         nv <- non_ventile_vent()
@@ -10255,133 +10200,6 @@ server <- function(input, output, session) {
       file.copy(pdf, fichier, overwrite = TRUE)
     }
   )
-
-  # --- Debug (D11 — diagnostic TEMPORAIRE de Quarto, cf. page_debug) ----
-  # Outputs de la page « Debug » : environnement du processus, chemins
-  # candidats pour l'exécutable Quarto (avec origine + état), test
-  # d'exécution « quarto --version ». Uniquement des variables techniques
-  # (aucune donnée du projet — règle absolue AGENTS.md). À retirer une
-  # fois D11 résolu (cf. page_debug).
-
-  output$debug_env <- renderUI({
-    qp <- if (requireNamespace("quarto", quietly = TRUE))
-      tryCatch(quarto::quarto_path(), error = function(e) NULL) else NULL
-    tags$pre(
-      class = "debug-pre",
-      paste0(
-        "USER  : ", Sys.getenv("USER", Sys.getenv("LOGNAME", "?")), "\n",
-        "HOME  : ", Sys.getenv("HOME", "?"), "\n",
-        "cwd   : ", getwd(), "\n",
-        "R     : ", R.version.string, "\n",
-        "PATH  : ", Sys.getenv("PATH", "?"), "\n",
-        "which : '", Sys.which("quarto"), "'\n",
-        "paquet quarto : ",
-        if (requireNamespace("quarto", quietly = TRUE))
-          paste0("installé (", as.character(packageVersion("quarto")), ")")
-        else "non installé",
-        "\nquarto::quarto_path() : ", if (is.null(qp)) "NULL" else qp
-      )
-    )
-  })
-
-  output$debug_recherche <- renderUI({
-    q <- chemin_quarto()
-    det <- candidats_quarto_details()
-    # Premier candidat retenu (mise en avant dans le tableau) — le repli
-    # paquet `quarto` n'est pas un candidat : mention à part s'il tranche.
-    idx_retenu <- if (is.null(q)) integer() else
-      which(det$chemin == q)[1]
-    lignes <- lapply(seq_len(nrow(det)), function(i) {
-      chemin <- det$chemin[i]
-      existe <- file.exists(chemin)
-      exec <- existe && file.access(chemin, 1) == 0L
-      tags$tr(
-        tags$td(
-          if (i %in% idx_retenu)
-            tags$strong(tags$code(chemin)) else tags$code(chemin)
-        ),
-        tags$td(det$origine[i]),
-        tags$td(
-          if (existe) "oui"
-          else tags$span(class = "text-danger", "non")
-        ),
-        tags$td(
-          if (exec) "oui"
-          else tags$span(class = "text-muted", "non")
-        )
-      )
-    })
-    tags$div(
-      tags$p(
-        if (is.null(q))
-          tags$span(class = "text-danger",
-                    tags$strong("Quarto INTROUVABLE — "))
-        else
-          tags$span(tags$strong("Chemin retenu : "),
-                    tags$code(q)),
-        if (!is.null(q) && !(q %in% det$chemin))
-          tags$span(class = "text-warning",
-                    " (trouvé via le repli paquet `quarto`)")
-      ),
-      tags$table(
-        class = "table table-sm table-debug",
-        tags$thead(tags$tr(
-          tags$th("Chemin"),
-          tags$th("Origine"),
-          tags$th("Existe"),
-          tags$th("Exécutable")
-        )),
-        tags$tbody(lignes)
-      ),
-      if (nrow(det) == 0)
-        tags$p(class = "aide-note",
-               "Aucun candidat défini (option et variables vides, PATH sans ",
-               "quarto, emplacements courants et gisments absents).")
-    )
-  })
-
-  test_quarto <- reactiveVal(NULL)
-  observeEvent(input$debug_tester, {
-    q <- chemin_quarto()
-    if (is.null(q)) {
-      test_quarto(list(
-        ok = FALSE,
-        txt = "Quarto introuvable (cf. le tableau ci-dessus).\n"
-      ))
-      return()
-    }
-    res <- tryCatch({
-      out <- system2(q, "--version", stdout = TRUE, stderr = TRUE,
-                     timeout = 60)
-      statut <- attr(out, "status")
-      list(
-        ok = is.null(statut) || statut == 0,
-        txt = paste0(
-          "Cmd    : ", q, " --version\n",
-          "Statut : ", if (is.null(statut)) "0 (succès)" else statut,
-          "\n", paste(out, collapse = "\n")
-        )
-      )
-    }, error = function(e) {
-      list(
-        ok = FALSE,
-        txt = paste0("Cmd : ", q, " --version\nErreur : ",
-                     conditionMessage(e))
-      )
-    })
-    test_quarto(res)
-  })
-
-  output$debug_test <- renderUI({
-    res <- test_quarto()
-    if (is.null(res))
-      return(tags$p(class = "aide-note",
-                    "Cliquez sur le bouton pour tester l'exécution."))
-    tags$pre(
-      class = paste0("debug-pre ", if (res$ok) "debug-ok" else "debug-ko"),
-      res$txt
-    )
-  })
 }
 
 shinyApp(ui, server)
