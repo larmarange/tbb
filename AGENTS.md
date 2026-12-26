@@ -245,6 +245,21 @@ consignées dans `PLAN.md`, chantier D).
   et **Composantes de la dépense** (`vb_composantes` : 4 tuiles —
   réservé / engagé / payé / bloqué, couleurs au sens métier) ne
   s'affichent que si des métadonnées OU des dépenses sont chargées.
+  Tuile **« Consommation du budget »** (décision utilisateur du
+  26/12/2026, `output$tuile_conso_budget` — mêmes gardes) : tableau
+  agrégé par **nature de dépense** (`tableau_conso_budget(dep, rep)`)
+  + une ligne « Total » **en gras** (reactable n'ayant pas de style
+  par ligne, le style est porté par toutes les colonnes et ferme sur
+  les libellés) ; colonnes « Prévisionnel » (feuille `repartition`),
+  « Consommé », « Part consommée » (Consommé / Prévisionnel —
+  **rouge au-delà de 100 %** + **barre horizontale en fond** dont la
+  largeur est le pourcentage **borné à 0–100 %**, teinte claire du feu
+  tricolore — `creer_style_part_consommee` ; pourcentage rendu par
+  `label_pourcent` (renderer), données NUMÉRIQUES pour le tri) et
+  « Disponible » (Prévisionnel − Consommé) ; **négatifs en rouge** ;
+  nature sans prévisionnel → Prévisionnel 0 (sémantique D9) et Part
+  « — » ; sans prévisionnel (rep NULL) → colonnes Prévisionnel / Part
+  / Disponible omises ; sans dépenses → Consommé = 0.
   **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur la
   page **Synthèse** (ex-« Accueil », renommée) — checklist des 4 sources
   avec statut vivant (✔ fichier valide chargé) ; **l'ordre de chargement
@@ -333,22 +348,29 @@ consignées dans `PLAN.md`, chantier D).
   dépenses » implémentées (avant E2). Vue annuelle : graphe
   ggplot **statique** (décision D5 — PNG via `plotOutput`, comme la v1 ;
   libellés de l'axe x tournés à 45° pour éviter le chevauchement ;
-  **pas de colonne « TOTAL »** — la barre TOTAL écrasait les années, la
-  ligne TOTAL reste dans le tableau de synthèse — et **prévisionnel seul
+  **pas de colonne « TOTAL »** — la barre TOTAL écrasait les années —
+  et **prévisionnel seul
   affiché** quand il n'y a pas de dépense mais des métadonnées ;
   décisions utilisateur du 26/12/2026) +
-  tableau de synthèse reactable **transposé** (natures en colonnes ;
-  lignes = années puis total consommé / prévisionnel / part consommée
-  / disponible — décision utilisateur du 26/12/2026) + alerte D9
+  tableau de synthèse reactable (révisé le 26/12/2026 — **orientation
+  NON transposée** : une ligne par nature, **une colonne par année** et
+  colonne « Total » **en gras** ; les indicateurs Prévisionnel / Part
+  consommée / Disponible ont été **retirés** de ce tableau — le
+  prévisionnel par année a la table « **Prévisionnel annuel** »
+  (`tableau_repartition`, même orientation, carte renommée) et la
+  consommation par nature sa tuile « Consommation du budget » sur la
+  Synthèse — ; **négatifs en rouge**) + alerte D9
   (natures consommées sans prévisionnel) ; fonctions pures
-  `tableau_consommation_annuelle(conso, rep)`,
+  `tableau_consommation_annuelle(conso)` (le paramètre `rep` a été
+  supprimé),
   `alertes_natures_sans_previsionnel(conso, rep)`,
   `plot_conso_annuelle(conso, rep)`. Tuile **« Consommation par
   exercice, CFI et eOTP »** (décision du 26/12/2026, PLAN.md S9) :
   tableau agrégé par compte (`tableau_conso_exercice_cfi_eotp`, depuis
   `tableau_agrege(tbl_inter())`) — la nature reste colonne (clé de
   l'agrégat) mais pas du titre ; colonnes Exercice / CFI / eOTP en
-  **largeur réduite**. **Mises en forme IDENTIQUES au détail des
+  **largeur réduite** (Exercice à **90 px** — 70 px coupait l'intitulé,
+  retour utilisateur du 26/12/2026). **Mises en forme IDENTIQUES au détail des
   dépenses (décision du 26/12/2026)** : `tableau_conso_exercice_cfi_eotp`
   est une table **NUMÉRIQUE** (comme `tbl_depenses` — statuts /
   surbrillance / info-bulle calculés depuis les valeurs numériques),

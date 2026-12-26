@@ -655,86 +655,56 @@ consommation_annuelle <- function(dep) {
 # l'agrégation de consommation_annuelle() ; `rep` la feuille
 # `repartition` des métadonnées (NULL si pas de prévisionnel).
 
-# Transposition (lignes ↔ colonnes) des tableaux de synthèse — partagée
-# par tableau_consommation_annuelle et tableau_repartition. Les natures
-# (colonne `Nature des dépenses`) deviennent les en-têtes de colonnes ;
-# les autres colonnes (années, indicateurs, TOTAL) deviennent les lignes.
-# La première colonne porte les libellés de lignes (année ou nom de
-# l'indicateur) ; son en-tête est un ESPACE — un coin visuellement vide.
-# Un nom vide « » casserait reactable : jsonlite (son sérialiseur) convertit
-# un nom de colonne vide en « 1 » (repli positionnel) alors que les
-# définitions de colonnes gardent « », d'où une désynchronisation
-# data/colonnes (tableau non rendu côté client).
-transposer_synthese <- function(tbl) {
-  # dégroupé : select() sur un tibble groupé conserve la variable de
-  # groupement — sans ungroup(), la colonne des natures ne serait pas
-  # retirée avant la transposition.
-  tbl <- tbl |> ungroup()
-  natures <- tbl$`Nature des dépenses`
-  corps <- tbl |> dplyr::select(-`Nature des dépenses`)
-  corps_t <- as.data.frame(t(corps), stringsAsFactors = FALSE)
-  colnames(corps_t) <- natures
-  corps_t <- tibble::rownames_to_column(corps_t, var = "libelle")
-  names(corps_t)[1] <- " "
-  corps_t
-}
-
-# Tableau de synthèse TRANSPOSÉ (décision utilisateur du 26/12/2026) :
-# les natures de dépense (+ TOTAL) sont les EN-TÊTES de colonnes ; les
-# lignes sont les années puis — le cas échéant — les indicateurs
-# (Total consommé, Prévisionnel, Part consommée, Disponible). La
-# première colonne porte les libellés de lignes (année ou nom de
-# l'indicateur), en-tête = un espace (coin visuellement vide ; cf.
-# transposer_synthese). Montants formatés en euros (chaînes). Le calcul
-# sous-jacent (une ligne par nature, une colonne par année) est identique
-# à la v1 ; seule l'orientation d'affichage est transposée.
-tableau_consommation_annuelle <- function(conso, rep) {
+# Tableau de synthèse de la consommation annuelle — orientation NON
+# transposée (décision utilisateur du 26/12/2026) : une ligne par nature
+# de dépense, UNE COLONNE PAR ANNÉE (montant consommé) et une colonne
+# « Total » (somme des années — affichée en GRAS par le rendu,
+# `colonnes_grasses` de reactable_std). Les indicateurs par nature
+# (Prévisionnel, Part consommée, Disponible) ont été RETIRÉS de ce
+# tableau (même décision) : le prévisionnel par année a sa propre table
+# « Prévisionnel annuel » (tableau_repartition) et la consommation par
+# nature sa tuile « Consommation du budget » sur la page Synthèse
+# (tableau_conso_budget). Montants NUMÉRIQUES (décision du 26/12/2026 :
+# tri numérique + détection des non-nuls/négatifs/zéros) — formatage
+# `colFormat` côté rendu (reactable_std) et négatifs en rouge
+# (style_rouge_negatif). L'ancienne version était transposée (natures en
+# colonnes — helper transposer_synthese, supprimé le 26/12/2026).
+# NB : les noms de colonnes ne doivent JAMAIS être vides — jsonlite (le
+# sérialiseur de reactable) convertit un nom de colonne vide en « 1 »
+# (repli positionnel) alors que les définitions de colonnes gardent « »,
+# d'où une désynchronisation data/colonnes (tableau non rendu côté
+# client) — piège hérité de la version transposée.
+tableau_consommation_annuelle <- function(conso) {
   if (is.null(conso))
     return(NULL)
 
+  # arrange(nature, annee) : lignes alphabétiques par nature ; les
+  # colonnes d'années sont réordonnées CROISSANTES après le pivot (les
+  # noms de colonnes produits par pivot_wider sont des chaînes).
+  # group_by/summarise PRÉALABLE indispensable : pivot_wider CONSERVE
+  # les autres colonnes comme identifiants (reserve/engage/paye/bloque
+  # de `conso`) — sans lui, rowSums sommerait aussi ces composantes.
   tbl <- conso |>
-    group_by(nature, annee) |>
-    summarise(consomme = sum(consomme, na.rm = TRUE)) |>
+    dplyr::group_by(nature, annee) |>
+    dplyr::summarise(consomme = sum(consomme, na.rm = TRUE),
+                     .groups = "drop") |>
+    dplyr::arrange(nature, annee) |>
     tidyr::pivot_wider(
       names_from = annee,
       values_from = consomme,
       values_fill = 0
     ) |>
-    mutate(
-      `Total consommé` = sum(c_across(where(is.numeric)))
-    )
+    # Total par ligne (somme des années) — rowSums explicite, indépendant
+    # de l'état du regroupement (cf. tableau_consommation_ventilation).
+    dplyr::mutate(Total = rowSums(across(where(is.numeric))))
 
-  if (!is.null(rep)) {
-    totaux_prevus <- rep |>
-      mutate(nature = type) |>
-      group_by(nature) |>
-      summarise(`Prévisionnel` = sum(montant))
-    tbl <- tbl |>
-      full_join(totaux_prevus, by = "nature") |>
-      mutate(across(where(is.numeric), ~ replace_na(., 0)))
-  }
+  colonnes_annees <- setdiff(names(tbl), c("nature", "Total"))
+  nums <- suppressWarnings(as.numeric(colonnes_annees))
+  if (length(colonnes_annees) && !any(is.na(nums)))
+    colonnes_annees <- colonnes_annees[order(nums)]
 
-  somme <- tbl |>
-    ungroup() |>
-    summarise(across(where(is.numeric), sum)) |>
-    mutate(nature = "TOTAL")
-
-  tbl <- bind_rows(tbl, somme)
-
-  if (!is.null(rep))
-    tbl <- tbl |>
-      mutate(
-        # A10 : « — » quand la nature n'a pas de prévisionnel
-        # (Prévisionnel = 0)
-        `Part consommée` = div_protegee(`Total consommé`, `Prévisionnel`) |>
-          label_pourcent(),
-        `Disponible` = `Prévisionnel` - `Total consommé`
-      )
-
-  tbl |>
-    rename(`Nature des dépenses` = nature) |>
-    mutate(across(where(is.numeric), label_euro)) |>
-    transposer_synthese()
+  tbl[, c("nature", colonnes_annees, "Total")] |>
+    dplyr::rename(`Nature des dépenses` = nature)
 }
 
 # A10 / décision D9 : alerte lorsqu'une nature de dépense présente des
@@ -762,8 +732,7 @@ alertes_natures_sans_previsionnel <- function(conso, rep) {
 # la v1 gelée conserve son ancienne rampe).
 # Deux ajustements (décision utilisateur du 26/12/2026) :
 #   - PAS de colonne « TOTAL » dans le graphe : la barre TOTAL (somme des
-#     exercices) écrasait les colonnes annuelles ; la ligne TOTAL reste
-#     dans le tableau de synthèse (tableau_consommation_annuelle) ;
+#     exercices) écrasait les colonnes annuelles ;
 #   - sans dépense mais avec métadonnées (feuille repartition) : le
 #     graphe affiche SEULEMENT le prévisionnel (un seul groupe).
 plot_conso_annuelle <- function(conso, rep) {
@@ -2248,46 +2217,42 @@ lister_metas <- function(metas, budget_total) {
   lignes
 }
 
-# Répartition budgétaire prévisionnelle (hors frais de gestion) : somme par
-# (type, année), pivot en large (colonnes = années), colonne et ligne TOTAL,
-# montants en euros — puis TRANSPOSÉE (décision utilisateur du
-# 26/12/2026 : natures en colonnes, années + TOTAL en lignes ; cf.
-# transposer_synthese). Déplacée de la page Synthèse vers la page
-# « Vue annuelle ». NULL si pas de répartition.
-# (Portage du reactive v1 `tableau_repartition`, orientation transposée.)
+# Tableau « Prévisionnel annuel » (page « Vue annuelle ») — orientation
+# NON transposée (décision utilisateur du 26/12/2026) : une ligne par
+# nature (feuille `repartition`), UNE COLONNE PAR ANNÉE et une colonne
+# « Total » (somme des années — affichée en GRAS par le rendu,
+# `colonnes_grasses` de reactable_std). Montants NUMÉRIQUES (décision du
+# 26/12/2026 : tri numérique — formatage `colFormat` côté rendu).
+# Déplacée de la page Synthèse vers la page « Vue annuelle » (décision
+# du 26/12/2026). NULL si pas de répartition.
+# (Portage du reactive v1 `tableau_repartition`.)
 tableau_repartition <- function(repartition) {
   if (is.null(repartition))
     return(NULL)
 
+  # arrange(type, annee) : lignes alphabétiques par nature ; les colonnes
+  # d'années sont réordonnées CROISSANTES après le pivot (noms de colonnes
+  # de pivot_wider = chaînes).
   tbl <- repartition |>
-    group_by(type, annee) |>
-    summarise(montant = sum(montant, na.rm = TRUE), .groups = "drop") |>
-    pivot_wider(
+    dplyr::group_by(type, annee) |>
+    dplyr::summarise(montant = sum(montant, na.rm = TRUE), .groups = "drop") |>
+    dplyr::arrange(type, annee) |>
+    tidyr::pivot_wider(
       names_from = annee,
       values_from = montant,
       values_fill = 0
     ) |>
-    # TOTAL par ligne : `sum(c_across(...))` exige rowwise() quand la table
-    # est « plate » — or cette version utilise .groups = "drop" (ci-dessus),
-    # où dplyr (>= 1.2) effondrerait la somme en total général recyclé sur
-    # toutes les lignes sans rowwise(). (La v1 s'en passe : son `summarise`
-    # sans .groups laisse la table groupée par type — une ligne par groupe —
-    # et `sum(c_across(...))` y est déjà exact par groupe.) ungroup() après
-    # pour aplatir avant l'agrégat TOTAL.
-    rowwise() |>
-    mutate(TOTAL = sum(c_across(where(is.numeric)))) |>
-    ungroup()
+    # Total par ligne (somme des années) — rowSums explicite, indépendant
+    # de l'état du regroupement (cf. tableau_consommation_ventilation).
+    dplyr::mutate(Total = rowSums(across(where(is.numeric))))
 
-  somme <- tbl |>
-    ungroup() |>
-    summarise(across(where(is.numeric), sum)) |>
-    mutate(type = "TOTAL")
+  colonnes_annees <- setdiff(names(tbl), c("type", "Total"))
+  nums <- suppressWarnings(as.numeric(colonnes_annees))
+  if (length(colonnes_annees) && !any(is.na(nums)))
+    colonnes_annees <- colonnes_annees[order(nums)]
 
-  tbl |>
-    bind_rows(somme) |>
-    rename(`Nature des dépenses` = type) |>
-    mutate(across(where(is.numeric), label_euro)) |>
-    transposer_synthese()
+  tbl[, c("type", colonnes_annees, "Total")] |>
+    dplyr::rename(`Nature des dépenses` = type)
 }
 
 # --- Dépenses MAP IRD (E2) ------------------------------------
@@ -6036,13 +6001,22 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$p(
         "Vue d'ensemble du budget du projet : value boxes (budget total, ",
         "consommation), les quatre composantes de la dépense (réservé, ",
-        "engagé, payé, bloqué) et, une fois les métadonnées chargées, le ",
-        "panneau « Métadonnées » (informations générales + répartition)."
+        "engagé, payé, bloqué), la tuile « Consommation du budget » ",
+        "(tableau par nature de dépense) et, une fois les métadonnées ",
+        "chargées, le panneau « Métadonnées » (informations générales)."
       ),
       tags$ul(
         tags$li(
           tags$strong("Pour commencer : "),
           "la carte « Premiers pas » liste les fichiers à charger."
+        ),
+        tags$li(
+          tags$strong("Consommation du budget : "),
+          "tableau agrégé par nature de dépense — prévisionnel (feuille ",
+          tags$code("repartition"),
+          "), consommé, part consommée (barre proportionnelle, bornée à ",
+          "100 %) et disponible — avec une ligne Total. Les valeurs ",
+          "supérieures à 100 % sont signalées en rouge."
         ),
         tags$li(
           tags$strong("Mode partiel : "),
@@ -6068,14 +6042,19 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       ),
       tags$ul(
         tags$li(
-          tags$strong("Tableau « Prévisionnel » : "),
-          "répartition budgétaire prévisionnelle par nature et par année ",
-          "(transposée), déplacée de la page Synthèse."
+          tags$strong("Tableau « Prévisionnel annuel » : "),
+          "répartition budgétaire prévisionnelle par nature et par année — ",
+          "une colonne par année et une colonne « Total » en gras ",
+          "(orientation non transposée — décision du 26/12/2026), déplacée ",
+          "de la page Synthèse."
         ),
         tags$li(
-          tags$strong("Tableau « Consommation annuelle » (transposé) : "),
-          "natures de dépense en colonnes ; lignes = chaque année puis ",
-          "total consommé, prévisionnel, part consommée et disponible."
+          tags$strong("Tableau « Consommation annuelle » : "),
+          "une ligne par nature de dépense, une colonne par année et une ",
+          "colonne « Total » en gras ; valeurs négatives en rouge.",
+          " Les indicateurs (prévisionnel, part consommée, disponible) ",
+          "sont dans les tables « Prévisionnel annuel » et « Consommation ",
+          "du budget » (Synthèse)."
         ),
         tags$li(
           tags$strong("Alerte : "),
@@ -6538,6 +6517,114 @@ valeur_box_conso <- function(consomme, prop) {
   paste0(label_euro(consomme), " (", label_pourcent(prop), ")")
 }
 
+# --- Tuile « Consommation du budget » (page Synthèse) -----------------
+# Tableau agrégé par NATURE de dépense + une ligne « Total » (décision
+# utilisateur du 26/12/2026). Colonnes : « Prévisionnel » (somme des
+# montants de la feuille `repartition`), « Consommé » (somme des montants
+# des dépenses), « Part consommée » (Consommé / Prévisionnel —
+# pourcentage) et « Disponible » (Prévisionnel − Consommé). Montants
+# NUMÉRIQUES (décision du 26/12/2026 — tri numérique) : formatage
+# `colFormat` côté rendu (reactable_std), négatifs en rouge, « Part
+# consommée » > 100 % en rouge + barre horizontale en fond
+# (creer_style_part_consommee). Modes partiels : sans dépenses, Consommé
+# = 0 (budget non entamé) ; sans prévisionnel (rep NULL), colonnes
+# Prévisionnel / Part consommée / Disponible omises. Nature consommée
+# sans prévisionnel : Prévisionnel = 0 (sémantique D9 — « leur
+# prévisionnel est considéré comme nul », cf. alerte D9 de la Vue
+# annuelle) et Part consommée = NA (« — » au rendu).
+tableau_conso_budget <- function(dep, rep) {
+  if (is.null(dep) && is.null(rep))
+    return(NULL)
+
+  # Consommé par nature (somme des montants — `dep` applique déjà les
+  # options « exclure les dépenses nulles » / « simplification AE »).
+  # Sans dépense mais avec prévisionnel : Consommé = 0 par nature.
+  consomme_par_nature <- if (!is.null(dep)) {
+    dep |>
+      dplyr::group_by(nature) |>
+      dplyr::summarise(Consommé = sum(montant, na.rm = TRUE),
+                       .groups = "drop")
+  } else {
+    rep |>
+      dplyr::group_by(type) |>
+      dplyr::summarise(Consommé = 0, .groups = "drop") |>
+      dplyr::rename(nature = type)
+  }
+
+  prevu_par_nature <- if (!is.null(rep)) {
+    rep |>
+      dplyr::group_by(nature = type) |>
+      dplyr::summarise(Prévisionnel = sum(montant, na.rm = TRUE),
+                       .groups = "drop")
+  }
+
+  tbl <- if (is.null(prevu_par_nature)) {
+    consomme_par_nature
+  } else {
+    dplyr::full_join(consomme_par_nature, prevu_par_nature, by = "nature")
+  }
+
+  # Nature présente d'un seul côté → montant absent à 0 (D9).
+  tbl <- tbl |>
+    dplyr::mutate(
+      dplyr::across(dplyr::where(is.numeric), ~ replace_na(.x, 0))
+    ) |>
+    dplyr::arrange(nature)
+
+  # Ligne « Total » : sommes des colonnes numériques. Part consommée et
+  # Disponible sont calculés APRÈS bind_rows — la Part du Total est le
+  # ratio des TOTAUX (pas la somme des ratios).
+  total <- tbl |>
+    dplyr::summarise(
+      dplyr::across(dplyr::where(is.numeric), ~ sum(.x, na.rm = TRUE)),
+      .groups = "drop"
+    ) |>
+    dplyr::mutate(nature = "Total")
+
+  tbl <- dplyr::bind_rows(tbl, total)
+
+  if (!is.null(prevu_par_nature)) {
+    tbl <- tbl |>
+      dplyr::mutate(
+        # A10 : NA (rendu « — ») quand la nature n'a pas de prévisionnel
+        `Part consommée` = div_protegee(Consommé, Prévisionnel),
+        Disponible = Prévisionnel - Consommé
+      ) |>
+      dplyr::relocate(Prévisionnel, .before = Consommé)
+  }
+
+  tbl |>
+    dplyr::rename(`Nature des dépenses` = nature)
+}
+
+# Style de la colonne « Part consommée » (tuile « Consommation du
+# budget », décision utilisateur du 26/12/2026) :
+#   - valeurs supérieures à 100 % (ou négatives) en ROUGE (rouge danger
+#     — couleurs_depenses$bloque) ;
+#   - BARRE HORIZONTALE en fond : largeur = pourcentage, bornée entre
+#     0 et 100 % (linear-gradient — teinte claire de la couleur du feu
+#     tricolore de la sévérité, couleur_conso / teinte_cellule : le fond
+#     pastel garde le texte lisible, comme les fonds de cellules des
+#     autres tableaux).
+creer_style_part_consommee <- function() {
+  function(value, rowIndex) {
+    if (!is.numeric(value) || is.na(value))
+      return(NULL)
+    out <- list()
+    if (value > 1 || value < 0)
+      out$color <- unname(couleurs_depenses$bloque)
+    part <- max(0, min(1, value))
+    if (part > 0) {
+      out$background <- sprintf(
+        "linear-gradient(to right, %s %.1f%%, transparent %.1f%%)",
+        teinte_cellule(couleur_conso(value)), part * 100, part * 100)
+    }
+    if (!length(out))
+      return(NULL)
+    out
+  }
+}
+
 page_accueil <- function() {
   tags$div(
     class = "accueil-tbb",
@@ -6560,6 +6647,11 @@ page_accueil <- function() {
     # sinon ; gardes côté serveur dans output$vb_budget / vb_composantes).
     uiOutput("vb_budget"),
     uiOutput("vb_composantes"),
+    # Tuile « Consommation du budget » (tableau agrégé par NATURE de
+    # dépense + ligne « Total » — décision utilisateur du 26/12/2026) :
+    # mêmes gardes que les value boxes Budget/Composantes (output
+    # dédié $tuile_conso_budget).
+    uiOutput("tuile_conso_budget"),
     # Panneau « Métadonnées » (infos générales + répartition budgétaire) —
     # affiché uniquement quand des métadonnées sont chargées (E1.6b).
     uiOutput("meta_panel")
@@ -6568,15 +6660,17 @@ page_accueil <- function() {
 
 # --- Page « Vue annuelle » (E1) -----------------------------------
 # Graphe (ggplot statique — décision D5, carte « Synthèse ») + tableau
-# « Prévisionnel » (répartition budgétaire prévisionnelle transposée,
-# déplacée de la page Synthèse) + tableau de consommation annuelle
-# (transposé) + alerte D9 (natures consommées sans prévisionnel) + tuile
-# « Consommation par exercice, CFI et eOTP » (tableau agrégé par compte,
-# décision du 26/12/2026). L'onglet s'appelait « Prévisionnel &
-# Consommation annuelle » — renommé « Vue annuelle » (même décision).
-# Outputs rendus côté serveur (output$conso_annuelle_plot /
-# repartition_previsionnelle / _alerte / _table / conso_exercice_cfi_eotp)
-# — voir server.
+# « Prévisionnel annuel » (répartition budgétaire prévisionnelle, déplacée
+# de la page Synthèse — décision utilisateur du 26/12/2026) + tableau de
+# consommation annuelle + alerte D9 (natures consommées sans
+# prévisionnel) + tuile « Consommation par exercice, CFI et eOTP »
+# (tableau agrégé par compte, décision du 26/12/2026). Les deux tableaux
+# de synthèse sont en orientation NON transposée (décision utilisateur du
+# 26/12/2026 : une ligne par nature, une colonne par année, colonne
+# « Total » en gras). L'onglet s'appelait « Prévisionnel & Consommation
+# annuelle » — renommé « Vue annuelle » (même décision). Outputs rendus
+# côté serveur (output$conso_annuelle_plot / repartition_previsionnelle /
+# _alerte / _table / conso_exercice_cfi_eotp) — voir server.
 
 page_conso_annuelle <- function() {
   tags$div(
@@ -6586,7 +6680,7 @@ page_conso_annuelle <- function() {
       plotOutput("conso_annuelle_plot", height = "420px")
     ),
     card(
-      card_header(icon("table"), "Prévisionnel"),
+      card_header(icon("table"), "Prévisionnel annuel"),
       uiOutput("repartition_previsionnelle")
     ),
     card(
@@ -8048,6 +8142,80 @@ server <- function(input, output, session) {
     )
   })
 
+  # --- Page Synthèse : tuile « Consommation du budget » ----------------
+  # Tableau agrégé par NATURE de dépense + ligne « Total » (décision
+  # utilisateur du 26/12/2026) : Prévisionnel / Consommé / Part
+  # consommée / Disponible. Mêmes gardes que les value boxes Budget /
+  # Composantes (métadonnées OU dépenses). Montants NUMÉRIQUES (décision
+  # du 26/12/2026 — tri numérique) formatés par reactable ; négatifs en
+  # rouge ; « Part consommée » en rouge au-delà de 100 % + barre
+  # horizontale proportionnelle en fond (creer_style_part_consommee) ;
+  # ligne « Total » en GRAS — reactable n'ayant PAS de style par ligne,
+  # le style est porté par TOUTES les colonnes et ferme sur les libellés
+  # de la table (fixes au rendu — `tbl` n'est pas réaffecté : pas le
+  # piège force() des boucles de reactable_std).
+  output$tuile_conso_budget <- renderUI({
+    if (is.null(metas()) && is.null(depenses()))
+      return(NULL)
+
+    tbl <- tableau_conso_budget(depenses(), repartition())
+    if (is.null(tbl))
+      return(NULL)
+
+    cols_montants <- intersect(
+      c("Prévisionnel", "Consommé", "Disponible"), names(tbl))
+
+    est_total <- function(rowIndex)
+      identical(tbl$`Nature des dépenses`[rowIndex], "Total")
+    style_total <- function(value, rowIndex)
+      if (est_total(rowIndex)) list(fontWeight = "bold")
+
+    # Styles COMPOSÉS par colonne : Total (gras) + négatifs rouges
+    # (montants) / > 100 % rouges + barre (Part consommée).
+    styles <- setNames(lapply(names(tbl), function(col) {
+      base <- NULL
+      if (identical(col, "Part consommée"))
+        base <- creer_style_part_consommee()
+      else if (col %in% cols_montants)
+        base <- style_rouge_negatif()
+      function(value, rowIndex) {
+        out <- style_total(value, rowIndex)
+        if (!is.null(base)) {
+          r <- base(value, rowIndex)
+          if (!is.null(r))
+            out <- c(out, r)
+        }
+        out
+      }
+    }), names(tbl))
+
+    card(
+      card_header(icon("percent"), "Consommation du budget"),
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Consommation par nature de dépense : prévisionnel (feuille ",
+        tags$code("repartition"),
+        " des métadonnées), part consommée (barre proportionnelle, ",
+        "bornée à 100 %) et disponible. Les valeurs supérieures à 100 % ",
+        "sont signalées en rouge."
+      ),
+      reactable_std(
+        tbl,
+        colonnes_euro = cols_montants,
+        # « Part consommée » : pourcentage via le renderer (label_pourcent
+        # — « — » pour NA) ; les DONNÉES restent NUMÉRIQUES (tri + barre
+        # proportionnelle calculée sur la valeur brute — le style reçoit
+        # la valeur brute, indépendamment du renderer).
+        renderers = list(
+          `Part consommée` = function(value, rowIndex)
+            label_pourcent(value)
+        ),
+        styles = styles
+      )
+    )
+  })
+
   # --- Synthèse : sous-titre projet ou note « mode partiel » ---------
   # --- Carte « Premiers pas » (onboarding, décision PLAN.md O2) -------
   # Checklist des 4 sources avec statut vivant. Règles d'affichage
@@ -8211,9 +8379,11 @@ server <- function(input, output, session) {
     p
   })
 
-  # Tableau « Prévisionnel » : répartition budgétaire prévisionnelle
-  # (feuille repartition des métadonnées), transposée — déplacée de la
-  # page Synthèse vers celle-ci (décision utilisateur du 26/12/2026).
+  # Tableau « Prévisionnel annuel » : répartition budgétaire prévisionnelle
+  # (feuille repartition des métadonnées) — une ligne par nature, UNE
+  # COLONNE PAR ANNÉE + « Total » en gras (décision utilisateur du
+  # 26/12/2026 : orientation NON transposée). Déplacée de la page
+  # Synthèse vers celle-ci (décision du 26/12/2026).
   output$repartition_previsionnelle <- renderUI({
     rep <- tableau_repartition(repartition())
     if (is.null(rep))
@@ -8222,7 +8392,11 @@ server <- function(input, output, session) {
         "Aucune répartition budgétaire — chargez un fichier de métadonnées ",
         "(feuille repartition)."
       ))
-    reactable_std(rep)
+    reactable_std(
+      rep,
+      colonnes_euro = setdiff(names(rep), "Nature des dépenses"),
+      colonnes_grasses = "Total"
+    )
   })
 
   # A10 / décision D9 : alerte si une nature a des consommations mais
@@ -8247,10 +8421,21 @@ server <- function(input, output, session) {
   })
 
   output$conso_annuelle_table <- renderUI({
-    tbl <- tableau_consommation_annuelle(conso_annuelle(), repartition())
+    tbl <- tableau_consommation_annuelle(conso_annuelle())
     if (is.null(tbl))
       return(tags$p(class = "text-muted", "Aucune dépense enregistrée."))
-    reactable_std(tbl)
+    cols_montants <- setdiff(names(tbl), "Nature des dépenses")
+    reactable_std(
+      tbl,
+      colonnes_euro = cols_montants,
+      colonnes_grasses = "Total",
+      # Négatifs en rouge (décision utilisateur du 26/12/2026 — reports
+      # d'engagement possibles d'une année à l'autre).
+      styles = setNames(
+        lapply(cols_montants, function(col) style_rouge_negatif()),
+        cols_montants
+      )
+    )
   })
 
   # Tuile « Consommation par exercice, CFI et eOTP » (décision du
@@ -8274,7 +8459,8 @@ server <- function(input, output, session) {
   #   (creer_cellule_survol_ae_cp — « AE consommés : X € - CP consommés :
   #   Y € »).
   # Colonnes Exercice / CFI / eOTP réduites : les autres absorbent
-  # l'espace en flexbox.
+  # l'espace en flexbox. « Exercice » à 90 px (70 coupait l'intitulé —
+  # retour utilisateur du 26/12/2026).
   output$conso_exercice_cfi_eotp <- renderUI({
     tbl <- tableau_conso_exercice_cfi_eotp(tbl_inter())
     if (is.null(tbl))
@@ -8289,7 +8475,7 @@ server <- function(input, output, session) {
       tbl,
       colonnes_euro = cols_conso_exercice_cfi_eotp_euros,
       colonnes_grasses = c("Exercice", "Total"),
-      colonnes_largeur = c(Exercice = 70, CFI = 70, eOTP = 70),
+      colonnes_largeur = c(Exercice = 90, CFI = 70, eOTP = 70),
       # Surbrillance des composantes non nulles (fond clair de leur couleur
       # + gras) — « Total » (déjà gras + tags de statut) non concerné.
       surbrillance_non_nul = c(
@@ -9262,8 +9448,9 @@ server <- function(input, output, session) {
 
     # La carte « Répartition budgétaire prévisionnelle » a été déplacée
     # vers la page « Vue annuelle » (décision utilisateur du 26/12/2026)
-    # — elle y est rendue en reactable (et transposée) sous l'intitulé
-    # « Prévisionnel ».
+    # — elle y est rendue en reactable sous l'intitulé « Prévisionnel
+    # annuel » (une colonne par année, colonne « Total » en gras —
+    # orientation non transposée, décision du 26/12/2026).
     tags$div(class = "meta-panel", infos)
   })
 }

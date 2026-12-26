@@ -812,7 +812,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identit
 
 # --- E1.6b : panneau métadonnées (lister_metas, tableau_repartition) ------
 
-test_that("v2 tableau_repartition : transposé (natures en colonnes), TOTAL, euros", {
+test_that("v2 tableau_repartition : une colonne par année, Total (non transposé)", {
   env <- tbb_v2_charger()
   rep <- tibble::tibble(
     annee = c(2025, 2025, 2026),
@@ -820,18 +820,22 @@ test_that("v2 tableau_repartition : transposé (natures en colonnes), TOTAL, eur
     montant = c(100, 200, 300)
   )
   tbl <- env$tableau_repartition(rep)
-  # natures (+ TOTAL) en en-têtes de colonnes ; coin = espace (pas de nom
-  # vide — cf. transposer_synthese) ; lignes = années puis TOTAL
-  expect_equal(names(tbl), c(" ", "Fonctionnement", "Personnel", "TOTAL"))
-  expect_equal(tbl[[1]], c("2025", "2026", "TOTAL"))
-  # Fonctionnement : 2025 = 300 (100 + 200), 2026 = 0, TOTAL = 300
-  expect_equal(tbl$`Fonctionnement`[1], env$label_euro(300))
-  expect_equal(tbl$`Fonctionnement`[2], env$label_euro(0))
-  expect_equal(tbl$`Fonctionnement`[3], env$label_euro(300))
-  # colonne TOTAL : 2025 = 300, 2026 = 300, TOTAL général = 600 (100+200+300)
-  expect_equal(tbl$TOTAL[1], env$label_euro(300))
-  expect_equal(tbl$TOTAL[2], env$label_euro(300))
-  expect_equal(tbl$TOTAL[3], env$label_euro(600))
+  # Orientation NON transposée (décision utilisateur du 26/12/2026) :
+  # une ligne par nature, UNE colonne par année + « Total » ; montants
+  # NUMÉRIQUES (décision du 26/12/2026 — tri numérique ; formatage
+  # colFormat côté rendu, colonne « Total » en gras).
+  expect_equal(names(tbl),
+               c("Nature des dépenses", "2025", "2026", "Total"))
+  expect_equal(tbl$`Nature des dépenses`, c("Fonctionnement", "Personnel"))
+  expect_type(tbl$`2025`, "double")
+  # Fonctionnement : 2025 = 300 (100 + 200), 2026 = 0, Total = 300
+  expect_equal(tbl$`2025`[1], 300)
+  expect_equal(tbl$`2026`[1], 0)
+  expect_equal(tbl$Total[1], 300)
+  # Personnel : 2025 = 0, 2026 = 300, Total = 300
+  expect_equal(tbl$`2025`[2], 0)
+  expect_equal(tbl$`2026`[2], 300)
+  expect_equal(tbl$Total[2], 300)
 
   expect_null(env$tableau_repartition(NULL))
 })

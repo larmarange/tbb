@@ -41,54 +41,114 @@ test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
   )
 })
 
-test_that("v2 tableau_consommation_annuelle : transposé (natures en colonnes)", {
+test_that("v2 tableau_consommation_annuelle : une colonne par année, Total (non transposé)", {
   env <- tbb_v2_charger()
   conso <- env$consommation_annuelle(dep_syn())
 
-  # Sans prévisionnel : natures en en-têtes de colonnes (coin = espace,
-  # pas de nom vide — cf. commentaire de la fonction), lignes = années
-  # + Total consommé
-  tbl <- env$tableau_consommation_annuelle(conso, NULL)
-  expect_equal(names(tbl), c(" ", "Fonctionnement", "Missions", "TOTAL"))
-  expect_equal(nrow(tbl), 3)
-  expect_equal(tbl[[1]], c("2025", "2026", "Total consommé"))
-  # Montants formatés en euros (chaînes)
-  expect_type(tbl$`Fonctionnement`, "character")
-  # Fonctionnement en 2025 = 1300 ; colonne TOTAL = somme des natures
-  expect_equal(tbl$`Fonctionnement`[1], env$label_euro(1300))
-  expect_equal(tbl$TOTAL[3], env$label_euro(1800))
-  expect_null(env$tableau_consommation_annuelle(NULL, rep_syn()))
-
-  # Avec prévisionnel : + lignes d'indicateurs (Prévisionnel, Part
-  # consommée, Disponible) sous les années
-  tbl2 <- env$tableau_consommation_annuelle(conso, rep_syn())
-  expect_equal(names(tbl2), c(" ", "Fonctionnement", "Missions", "TOTAL"))
-  expect_equal(nrow(tbl2), 6)
-  expect_equal(
-    tbl2[[1]],
-    c("2025", "2026", "Total consommé",
-      "Prévisionnel", "Part consommée", "Disponible")
-  )
-  # Ligne « Part consommée », colonne Fonctionnement (1300 / 2000)
-  idx <- which(tbl2[[1]] == "Part consommée")
-  expect_equal(
-    tbl2$`Fonctionnement`[idx],
-    env$label_pourcent(env$div_protegee(1300, 2000))
-  )
+  # Orientation NON transposée (décision utilisateur du 26/12/2026) :
+  # une ligne par nature, UNE colonne par année + « Total » ; montants
+  # NUMÉRIQUES (décision du 26/12/2026 — tri numérique ; formatage
+  # colFormat côté rendu). Les indicateurs (Prévisionnel, Part
+  # consommée, Disponible) ont été retirés de ce tableau.
+  tbl <- env$tableau_consommation_annuelle(conso)
+  expect_equal(names(tbl),
+               c("Nature des dépenses", "2025", "2026", "Total"))
+  expect_equal(tbl$`Nature des dépenses`, c("Fonctionnement", "Missions"))
+  expect_type(tbl$`2025`, "double")
+  # Fonctionnement : 2025 = 1300, 2026 = 0, Total = 1300
+  expect_equal(tbl$`2025`[1], 1300)
+  expect_equal(tbl$`2026`[1], 0)
+  expect_equal(tbl$Total[1], 1300)
+  # Missions : 2025 = 0, 2026 = 500, Total = 500
+  expect_equal(tbl$`2025`[2], 0)
+  expect_equal(tbl$`2026`[2], 500)
+  expect_equal(tbl$Total[2], 500)
+  expect_null(env$tableau_consommation_annuelle(NULL))
 })
 
-test_that("v2 tableau_consommation_annuelle : « — » sans prévisionnel (A10)", {
+test_that("v2 tableau_conso_budget : agrégé par nature + ligne Total", {
   env <- tbb_v2_charger()
-  conso <- env$consommation_annuelle(dep_syn())
-  # Feuille repartition ne couvrant que Fonctionnement : Missions a un
-  # prévisionnel nul → Part consommée = « — » (div_protegee, A10)
+  tbl <- env$tableau_conso_budget(dep_syn(), rep_syn())
+  expect_equal(
+    names(tbl),
+    c("Nature des dépenses", "Prévisionnel", "Consommé",
+      "Part consommée", "Disponible")
+  )
+  expect_equal(tbl$`Nature des dépenses`,
+               c("Fonctionnement", "Missions", "Total"))
+  # Fonctionnement : prévisionnel 2000, consommé 1300, part 65 %, dispo 700
+  expect_type(tbl$Prévisionnel, "double")
+  expect_equal(tbl$Prévisionnel[1], 2000)
+  expect_equal(tbl$Consommé[1], 1300)
+  expect_equal(tbl$`Part consommée`[1], env$div_protegee(1300, 2000))
+  expect_equal(tbl$Disponible[1], 700)
+  # Missions : consommée 500 > prévisionnel 400 → part > 100 %, dispo < 0
+  expect_equal(tbl$`Part consommée`[2], env$div_protegee(500, 400))
+  expect_equal(tbl$Disponible[2], -100)
+  # Ligne Total : ratio des TOTAUX (1800 / 2400), PAS somme des ratios
+  expect_equal(tbl$Prévisionnel[3], 2400)
+  expect_equal(tbl$Consommé[3], 1800)
+  expect_equal(tbl$`Part consommée`[3], env$div_protegee(1800, 2400))
+  expect_equal(tbl$Disponible[3], 600)
+})
+
+test_that("v2 tableau_conso_budget : modes partiels (sans rep / sans dépenses)", {
+  env <- tbb_v2_charger()
+  # Sans prévisionnel : colonnes Prévisionnel / Part / Disponible omises
+  tbl <- env$tableau_conso_budget(dep_syn(), NULL)
+  expect_equal(names(tbl), c("Nature des dépenses", "Consommé"))
+  expect_equal(tbl$Consommé[3], 1800)  # ligne Total
+  # Sans dépenses mais avec prévisionnel : Consommé = 0 (budget non entamé)
+  tbl2 <- env$tableau_conso_budget(NULL, rep_syn())
+  expect_equal(
+    names(tbl2),
+    c("Nature des dépenses", "Prévisionnel", "Consommé",
+      "Part consommée", "Disponible")
+  )
+  expect_equal(tbl2$Consommé, c(0, 0, 0))
+  expect_equal(tbl2$Disponible, c(2000, 400, 2400))
+  expect_equal(tbl2$`Part consommée`, c(0, 0, 0))
+  # Rien du tout → NULL
+  expect_null(env$tableau_conso_budget(NULL, NULL))
+})
+
+test_that("v2 tableau_conso_budget : nature sans prévisionnel (A10)", {
+  env <- tbb_v2_charger()
+  # Feuille repartition ne couvrant que Fonctionnement : Missions est
+  # consommée sans prévisionnel → Prévisionnel = 0 (sémantique D9),
+  # Part consommée = NA (« — » au rendu), Disponible négatif.
   rep_part <- tibble::tibble(annee = 2025, type = "Fonctionnement", montant = 2000)
-  tbl <- env$tableau_consommation_annuelle(conso, rep_part)
-  # Missions est une colonne ; repérer les lignes d'indicateurs
-  idx_prev <- which(tbl[[1]] == "Prévisionnel")
-  idx_part <- which(tbl[[1]] == "Part consommée")
-  expect_equal(tbl$`Missions`[idx_prev], env$label_euro(0))
-  expect_equal(tbl$`Missions`[idx_part], "—")
+  tbl <- env$tableau_conso_budget(dep_syn(), rep_part)
+  idx <- which(tbl$`Nature des dépenses` == "Missions")
+  expect_equal(tbl$Prévisionnel[idx], 0)
+  expect_true(is.na(tbl$`Part consommée`[idx]))
+  expect_equal(tbl$Disponible[idx], -500)
+})
+
+test_that("v2 creer_style_part_consommee : rouge > 100 % + barre bornée 0–100 %", {
+  env <- tbb_v2_charger()
+  style <- env$creer_style_part_consommee()
+  rouge <- unname(env$couleurs_depenses$bloque)
+
+  # 65 % : barre de 65 %, pas de rouge
+  s65 <- style(0.65, 1)
+  expect_null(s65$color)
+  expect_match(s65$background, "linear-gradient", fixed = TRUE)
+  expect_true(grepl("65.0%", s65$background, fixed = TRUE))
+
+  # 125 % : rouge + barre BORNÉE à 100 %
+  s125 <- style(1.25, 1)
+  expect_equal(s125$color, rouge)
+  expect_true(grepl("100.0%", s125$background, fixed = TRUE))
+
+  # Négatif : rouge, barre à 0 (absente)
+  sneg <- style(-0.1, 1)
+  expect_equal(sneg$color, rouge)
+  expect_null(sneg$background)
+
+  # NA (A10) et 0 : aucun style
+  expect_null(style(NA_real_, 1))
+  expect_null(style(0, 1))
 })
 
 test_that("v2 alertes_natures_sans_previsionnel : D9", {
