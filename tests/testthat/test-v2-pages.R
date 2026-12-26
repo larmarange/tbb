@@ -275,6 +275,9 @@ test_that("v2 reactable_std + boutons_export_std : widgets et boutons", {
   expect_match(html, "export_depenses_xlsx", fixed = TRUE)
   expect_match(html, "export_depenses_ods", fixed = TRUE)
   expect_match(html, "window.print", fixed = TRUE)   # sans cible : page entière
+  # icône d'impression (Font Awesome) dans le bouton « Imprimer »
+  # (décision utilisateur du 26/12/2026)
+  expect_match(html, "fa-print", fixed = TRUE)
 
   # Avec cible : « Imprimer » n'imprime que le tableau (imprimer_tableau).
   # Les quotes du sélecteur sont échappées par htmltools dans l'attribut
@@ -562,36 +565,185 @@ test_that("v2 reactable_std : paramètre styles (composition gras + rouge si né
   expect_equal(st_e[[2]]$color, unname(env$couleurs_depenses$bloque))
 })
 
-test_that("v2 creer_cellule_description : info-bulle sur le descriptif", {
+test_that("v2 creer_cellule_lien_description : lien cliquable vers la modale", {
   env <- tbb_v2_charger()
   tbl <- tibble::tibble(
-    Description = c("Mission Dakar", "Formation"),
-    `Nature de la dépense` = c("Missions", "Fonctionnement"),
-    `Identifiant` = c("map_dplt_251241", "dep_2"),
-    `Notes` = c("note A", NA_character_)
+    Description = c("Mission Dakar", NA_character_),
+    Identifiant = c("map_dplt_251241", "dep_2")
   )
-  colonnes <- c(`Nature de la dépense` = "Nature",
-                `Identifiant` = "Identifiant",
-                `Notes` = "Notes")
-  cellule <- env$creer_cellule_description(tbl, colonnes)
+  cellule <- env$creer_cellule_lien_description(tbl)
 
-  # Tag avec info-bulle native : une ligne par information, libellés courts
+  # Lien <a> SANS href (pas d'action par défaut — reactR/React ignore
+  # `return false`, cf. commentaire du renderer) : classe .description-lien
+  # (curseur pointeur via CSS) + onclick ->
+  # Shiny.setInputValue('depense_clic', <id>, priorité event)
   tag <- cellule("Mission Dakar", 1)
   expect_s3_class(tag, "shiny.tag")
-  expect_equal(tag$attribs$class, "description-survol")
-  expect_equal(tag$attribs$title,
-               "Nature : Missions\nIdentifiant : map_dplt_251241\nNotes : note A")
+  expect_equal(tag$name, "a")
+  expect_equal(tag$attribs$class, "description-lien")
+  expect_null(tag$attribs$href)
+  expect_match(tag$attribs$onclick, "depense_clic")
+  expect_match(tag$attribs$onclick, "map_dplt_251241")
+  expect_match(tag$attribs$onclick, "priority: 'event'")
   expect_equal(as.character(tag$children[[1]]), "Mission Dakar")
 
-  # Note NA ignorée (pas de ligne « Notes : NA »)
-  tag2 <- cellule("Formation", 2)
-  expect_equal(tag2$attribs$title,
-               "Nature : Fonctionnement\nIdentifiant : dep_2")
+  # Description NA -> « — » (lien conservé, l'id existe)
+  tag2 <- cellule(NA, 2)
+  expect_equal(tag2$name, "a")
+  expect_equal(as.character(tag2$children[[1]]), "—")
 
-  # Aucune information disponible (colonne absente / NA) → valeur brute
-  tbl2 <- tibble::tibble(Description = "x", Notes = NA_character_)
-  c2 <- env$creer_cellule_description(tbl2, c(Notes = "Notes"))
-  expect_equal(c2("x", 1), "x")
+  # Identifiant NA -> valeur brute (pas de lien)
+  tbl3 <- tibble::tibble(Description = "x", Identifiant = NA_character_)
+  c3 <- env$creer_cellule_lien_description(tbl3)
+  expect_equal(c3("x", 1), "x")
+
+  # Colonne Identifiant absente -> valeur brute
+  tbl4 <- tibble::tibble(Description = "y")
+  c4 <- env$creer_cellule_lien_description(tbl4)
+  expect_equal(c4("y", 1), "y")
+})
+
+test_that("v2 rubrique_depense : jointure id_depense -> rubrique", {
+  env <- tbb_v2_charger()
+  vent <- tibble::tibble(id_ventilation = c("V1", "V2"),
+                         id_depense = c("map_1", "map_2"),
+                         notes = c("", ""))
+  config <- tibble::tibble(id_ventilation = c("V1", "V2"),
+                           rubrique = c("Rubrique A", "Rubrique B"),
+                           groupe = c("g", "g"),
+                           previsionnel = c(0, 0), notes = c("", ""))
+  expect_equal(env$rubrique_depense("map_1", vent, config), "Rubrique A")
+  expect_equal(env$rubrique_depense("map_2", vent, config), "Rubrique B")
+  # dépense absente de la ventilation -> NULL
+  expect_null(env$rubrique_depense("map_999", vent, config))
+  # pas de fichier de ventilation -> NULL
+  expect_null(env$rubrique_depense("map_1", NULL, config))
+  expect_null(env$rubrique_depense("map_1", vent, NULL))
+  # rubrique vide -> NULL
+  config2 <- config
+  config2$rubrique[1] <- ""
+  expect_null(env$rubrique_depense("map_1", vent, config2))
+})
+
+test_that("v2 modale_depense : sections par source + id inconnu", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    nature = c("Fonctionnement", "Personnel"),
+    annee = c(2020, 2025),
+    id = c("map_251241", "rh_3"),
+    description = c("Mission Dakar", "Salaires"),
+    reserve = c(0, 100), engage = c(-3374, 0), paye = c(0, 50),
+    bloque = c(0, 0),
+    ae = c(-3374, NA_real_), cp = c(0, NA_real_),
+    bf = c(0, NA_real_), sr = c(0, NA_real_),
+    notes = c("", ""), montant = c(-3374, 150)
+  )
+  inter <- tibble::tibble(
+    id = c("map_251241", "map_251241"), annee = c(2020, 2021),
+    nature = c("Fonctionnement", "Fonctionnement"),
+    cfi = c("196CVN", "—"), eotp = c("—", "196CVN"),
+    description = c("", ""), notes = c("", ""),
+    reserve = c(0, 0), engage = c(-3374, 0), paye = c(0, 0), bloque = c(0, 0),
+    ae = c(-3374, 0), cp = c(0, 0), bf = c(0, 0), sr = c(0, 0)
+  )
+  map_brut <- tibble::tibble(
+    id = "251241", Exercice = 2020,
+    `Nature de dépenses` = "Fonctionnement",
+    `AE consommés` = -3374, `CP consommés` = 0,
+    `Solde réservations` = 0, `Blocage de fond` = 0,
+    `Dépl. : N° déplacement` = "DPL1",
+    `Cde achat : Num pièce` = "CDE1", `Résa : Texte` = "résa",
+    `Fact : Num pièce FI` = "FI1"
+  )
+  # MAP : badge source, auxiliaires (une ligne), répartition stylée, lignes
+  # brutes, négatif en rouge, tag de statut Total (solde négatif), croix de
+  # fermeture, ligne de synthèse, mini-tuiles des composantes
+  html <- as.character(env$modale_depense(dep, "map_251241", inter, map_brut))
+  expect_match(html, "modale-badge")
+  expect_match(html, "Auxiliaires \\(valeurs brutes\\)")
+  expect_match(html, "AE consommés")   # auxiliaires sur une ligne
+  expect_match(html, "Répartition par compte")
+  expect_match(html, "Lignes brutes MAP")
+  expect_match(html, "DPL1")           # contenu des lignes brutes MAP
+  expect_match(html, "modale-rouge")   # négatif en rouge
+  expect_match(html, "badge-statut")   # tag de statut Total
+  expect_match(html, "Solde négatif")  # libellé du statut (info-bulle)
+  # Disposition compacte (décision du 26/12/2026)
+  expect_match(html, "modale-fermer-haut")     # croix haut droite
+  expect_match(html, "modale-resume")          # ligne de synthèse
+  expect_match(html, "modale-composantes")     # mini-tuiles composantes
+  expect_match(html, "modale-titre-section")   # titres sous-section (style sidebar)
+  expect_match(html, "modale-brutes")          # lignes brutes compactes
+  # Composantes SANS simplification modifiée -> UNE seule ligne de tuiles
+  expect_equal(lengths(regmatches(html, gregexpr("modale-composantes", html,
+                                                  fixed = TRUE))), 1)
+  # Métadonnées · Personnel : badge + lignes brutes, PAS d'auxiliaires
+  pers <- tibble::tibble(id = "3", annee = 2025, description = "Salaires",
+                         reserve = 100, paye = 50, notes = "")
+  html2 <- as.character(env$modale_depense(dep, "rh_3", NULL, NULL, pers))
+  expect_match(html2, "Métadonnées · Personnel")
+  expect_match(html2, "Lignes brutes — personnel")
+  # Pas d'auxiliaires pour les métadonnées (section + colonnes AE/CP).
+  expect_false(grepl("Auxiliaires", html2, fixed = TRUE))
+  expect_false(grepl("AE consommés", html2, fixed = TRUE))
+  # id inconnu -> NULL (défensif)
+  expect_null(env$modale_depense(dep, "inconnu_999"))
+})
+
+test_that("v2 modale_depense : lignes brutes SIFAC (toutes colonnes) + MAP (hors colonnes internes)", {
+  env <- tbb_v2_charger()
+
+  # SIFAC : la section « Lignes brutes SIFAC » présente TOUTES les colonnes
+  # du fichier importé (y compris une colonne non pipeline), dans le
+  # conteneur défilant.
+  dep <- tibble::tibble(
+    nature = "Fonctionnement", annee = 2025, id = "sifac_F1",
+    description = "T1 / L1 / 601", reserve = 0, engage = 100, paye = 50,
+    bloque = 0, ae = 150, cp = 50, bf = NA_real_, sr = NA_real_,
+    notes = "CFI : H02R196", montant = 150)
+  sifac_brut <- tibble::tibble(
+    `Numéro de flux` = c("F1", "F1"),
+    `Nom du tiers` = c("T1", "T1"),
+    `Montant engagé HTR` = c(100, 50),
+    `Montant payé HTR` = c(30, 20),
+    `Colonne specifique` = c("oui", "non"))
+  html <- as.character(env$modale_depense(dep, "sifac_F1", NULL, NULL, NULL,
+                                          NULL, sifac_brut))
+  expect_match(html, "Lignes brutes SIFAC")
+  expect_match(html, "Colonne specifique")  # toutes les colonnes du fichier
+  expect_match(html, "modale-defile")       # conteneur défilant horizontal
+  expect_match(html, "Montant engagé HTR")
+
+  # MAP : toutes les colonnes du FICHIER, hors colonnes INTERNES ajoutées
+  # par nettoyer_map (clés / champs extraits).
+  dep2 <- tibble::tibble(
+    nature = "Achat", annee = 2020, id = "map_cmde_X",
+    description = "Cde", reserve = 15, engage = 70, paye = 80, bloque = 0,
+    ae = 150, cp = 80, bf = 0, sr = 15, notes = "", montant = 165)
+  map_brut <- tibble::tibble(
+    id = "cmde_X", type_depense = "commande", dplt = "-", cmde = "X",
+    fact = "-", e_matricule = "-", e_nom = "-", e_deplacement = "-",
+    Exercice = 2020, `Nature de dépenses` = "Achat",
+    `AE consommés` = 150, `Colonne fichier` = "brute")
+  html2 <- as.character(env$modale_depense(dep2, "map_cmde_X", NULL, map_brut))
+  expect_match(html2, "Lignes brutes MAP")
+  expect_match(html2, "Colonne fichier")   # colonne du fichier présente
+  expect_false(grepl("type_depense", html2, fixed = TRUE))  # interne exclue
+  expect_false(grepl("e_matricule", html2, fixed = TRUE))   # interne exclue
+})
+
+test_that("v2 table_modale : garde logique (colonnes vides) + conteneur défilant", {
+  env <- tbb_v2_charger()
+  # Colonne logique NA (vide en Excel) : ne doit PAS planter (label_euro)
+  # et doit être enveloppée dans .modale-defile (défilement horizontal).
+  df <- tibble::tibble(Montant = as.logical(NA), Txt = "x")
+  h <- env$table_modale(df, euros = "Montant")
+  expect_s3_class(h, "shiny.tag")
+  expect_equal(h$name, "div")
+  expect_equal(h$attribs$class, "modale-defile")
+  # La table interne est bien présente
+  expect_equal(h$children[[1]]$name, "table")
+  expect_match(as.character(h), "—") # NA logique -> « — »
 })
 
 test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses", {
@@ -609,4 +761,193 @@ test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses",
                c("Totalement payée", "En attente (réservation non soldée)"))
   expect_equal(ts$couleur,
                c(env$couleurs_depenses$paye, env$couleurs_depenses$reserve))
+})
+# --- Filtres globaux + modale compacte (décision du 26/12/2026) -------------
+
+test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / filtrer_tbl_depenses", {
+  env <- tbb_v2_charger()
+
+  # source_depense : préfixe -> source (rh_/dep_ regroupés « Métadonnées »)
+  expect_equal(env$source_depense("map_x"), "MAP")
+  expect_equal(env$source_depense("sifac_x"), "SIFAC")
+  expect_equal(env$source_depense("rh_x"), "Métadonnées")
+  expect_equal(env$source_depense("dep_x"), "Métadonnées")
+  expect_equal(env$source_depense("zzz_x"), "—")
+
+  tbl <- tibble::tibble(
+    `Année` = c(2020, 2021, 2020),
+    Description = c("A", "B", "C"),
+    Total = c(100, 200, 300),
+    `Réservé` = c(0, 0, 0),
+    `Engagé (non payé)` = c(100, 200, 300),
+    `Payé` = c(0, 0, 0),
+    `Bloqué` = c(0, 0, 0),
+    `Nature de la dépense` = c("Fonct.", "Fonct.", "RH"),
+    Identifiant = c("map_1", "sifac_2", "dep_3"),
+    Notes = c("", "", ""),
+    Ventilation = c("Rub1", NA, "Rub1")
+  )
+
+  # ids_cfi_eotp : sentinelle « __tous__ » -> NULL (pas de restriction)
+  inter <- tibble::tibble(id = c("map_1", "sifac_2", "dep_3"),
+                          cfi = c("C1", "C1", "C2"),
+                          eotp = c("E1", "E2", "E2"))
+  expect_null(env$ids_cfi_eotp(inter, "__tous__", "__tous__"))
+  expect_equal(env$ids_cfi_eotp(inter, "C1"), c("map_1", "sifac_2"))
+  expect_equal(env$ids_cfi_eotp(inter, eotp = "E2"), c("sifac_2", "dep_3"))
+  expect_equal(env$ids_cfi_eotp(inter, "C1", "E2"), "sifac_2")
+  expect_null(env$ids_cfi_eotp(NULL, "C1"))
+
+  # filtrer_tbl_depenses : chaque critère + sentinelles
+  f <- function(...) env$filtrer_tbl_depenses(tbl, list(...))
+  expect_equal(nrow(f()), 3)  # liste vide = pas de filtre
+  expect_equal(nrow(f(annee = "2020")), 2)
+  expect_equal(nrow(f(nature = "RH")), 1)
+  expect_equal(nrow(f(source = "SIFAC")), 1)
+  expect_equal(nrow(f(rubrique = "Rub1")), 2)
+  expect_equal(nrow(f(rubrique = "__non_ventilees__")), 1)
+  # statut : les 3 lignes sont « Engagée, non payée » (engage > 0, payé nul)
+  st <- env$statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+                           tbl$`Payé`, tbl$`Bloqué`)
+  expect_equal(st$label[[1]], "Engagée, non payée")
+  expect_equal(nrow(f(statut = "Engagée, non payée")), 3)
+  # restriction par identifiants (CFI/eOTP via ids_cfi_eotp)
+  expect_equal(nrow(env$filtrer_tbl_depenses(tbl, list(), c("map_1"))), 1)
+
+  # UI : un select par critère présent ; la rubrique n'apparaît que si la
+  # colonne Ventilation existe ; option « Tous » présente.
+  ui <- as.character(env$filtres_depenses_ui(tbl, inter))
+  for (id in c("filtre_annee", "filtre_nature", "filtre_cfi", "filtre_eotp",
+               "filtre_statut", "filtre_source", "filtre_rubrique"))
+    expect_match(ui, id, fixed = TRUE)
+  expect_match(ui, "Tous")
+  tbl_sans_vent <- tbl |> dplyr::select(-Ventilation)
+  ui2 <- as.character(env$filtres_depenses_ui(tbl_sans_vent, inter))
+  expect_false(grepl("filtre_rubrique", ui2, fixed = TRUE))
+})
+
+test_that("v2 modale_depense : note de ventilation (style Note, juste après) + deux lignes de tuiles si simplification", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    nature = "Fonctionnement", annee = 2025, id = "map_x",
+    description = "D", reserve = 0, engage = 0, paye = 50, bloque = 0,
+    ae = 100, cp = 50, bf = 0, sr = 0, notes = "Note interne",
+    montant = 50)
+  # AVANT simplification : engage = -100 (report), payé = 150 ; APRÈS :
+  # engage = 0, payé = 50 -> la simplification a corrigé le report.
+  inter <- tibble::tibble(
+    id = "map_x", annee = 2025, nature = "Fonctionnement",
+    cfi = "—", eotp = "—", description = "", notes = "",
+    reserve = 0, engage = -100, paye = 150, bloque = 0,
+    ae = 100, cp = 50, bf = 0, sr = 0)
+  vent <- tibble::tibble(id_ventilation = "V1", id_depense = "map_x",
+                         notes = "Note de ventilation")
+  config <- tibble::tibble(id_ventilation = "V1", rubrique = "Rubrique A",
+                           groupe = "G", previsionnel = 1000, notes = "")
+  html <- as.character(env$modale_depense(dep, "map_x", inter,
+                                          vent = vent, config = config))
+  # Note de ventilation : MÊME style que le champ Note (.note-explicative)
+  # et placée JUSTE APRÈS (décision utilisateur du 26/12/2026).
+  expect_match(html, "Note de ventilation")
+  pos_note <- regexpr("Note interne", html)[1]
+  pos_vent <- regexpr("Note de ventilation", html)[1]
+  expect_gt(pos_note, 0)
+  expect_gt(pos_vent, pos_note)
+  # Rubrique dans la ligne de synthèse
+  expect_match(html, "Rubrique A")
+  # Simplification modifiant des valeurs -> DEUX lignes de tuiles
+  expect_equal(lengths(regmatches(html,
+                                  gregexpr("modale-composantes", html,
+                                           fixed = TRUE))), 2)
+  expect_match(html, "Sans simplification")
+  expect_match(html, "Avec simplification")
+})
+
+test_that("v2 modale_depense : colonnes clés des lignes brutes en premier (MAP / SIFAC)", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    nature = "Fonctionnement", annee = 2025, id = "map_x",
+    description = "D", reserve = 0, engage = 0, paye = 0, bloque = 0,
+    ae = 5, cp = 0, bf = 0, sr = 0, notes = "", montant = 5)
+  map_brut <- tibble::tibble(
+    id = "x", `Résa : Texte` = "r", `Exercice` = 2025,
+    `CF - Code` = "H02R196", `eOTP : Code` = "E1",
+    `AE consommés` = 5, `CP consommés` = 0,
+    `Solde réservations` = 0, `Blocage de fond` = 0)
+  html <- as.character(env$modale_depense(dep, "map_x", NULL, map_brut))
+  # Unique table (lignes brutes) : exercice, CFI, eOTP puis les composantes
+  # brutes en premier (décision du 26/12/2026).
+  entetes <- regmatches(html, gregexpr("<th>[^<]*</th>", html))[[1]]
+  expect_equal(head(entetes, 7),
+               paste0("<th>", c("Exercice", "CF - Code", "eOTP : Code",
+                                "AE consommés", "CP consommés",
+                                "Solde réservations", "Blocage de fond"),
+                      "</th>"))
+
+  dep2 <- tibble::tibble(
+    nature = "Fonctionnement", annee = 2025, id = "sifac_F1",
+    description = "D", reserve = 0, engage = 0, paye = 0, bloque = 0,
+    ae = NA_real_, cp = NA_real_, bf = NA_real_, sr = NA_real_,
+    notes = "", montant = 0)
+  sifac_brut <- tibble::tibble(
+    `Numéro de flux` = "F1", `Nom du tiers` = "T",
+    `Date initiale de l'engagement` = as.POSIXct("2025-03-01", tz = "UTC"),
+    `Centre fin.` = "H02R196", `Elément d'OTP` = NA_character_,
+    `Montant engagé HTR` = 10, `Montant payé HTR` = 0)
+  html2 <- as.character(env$modale_depense(dep2, "sifac_F1", NULL,
+                                           sifac_brut = sifac_brut))
+  entetes2 <- regmatches(html2, gregexpr("<th>[^<]*</th>", html2))[[1]]
+  # Date d'engagement, centre fin., élément d'OTP puis les deux montants.
+  expect_equal(head(entetes2, 5),
+               paste0("<th>", c("Date initiale de l'engagement",
+                                "Centre fin.", "Elément d'OTP",
+                                "Montant engagé HTR", "Montant payé HTR"),
+                      "</th>"))
+})
+
+test_that("v2 modale_depense : répartition par compte — tag Total + fonds colorés + AE/CP (MAP)", {
+  env <- tbb_v2_charger()
+  dep <- tibble::tibble(
+    nature = "Fonctionnement", annee = 2025, id = "map_x",
+    description = "D", reserve = 0, engage = 50, paye = 0, bloque = 0,
+    ae = 50, cp = 0, bf = 0, sr = 0, notes = "", montant = 50)
+  inter <- tibble::tibble(
+    id = "map_x", annee = c(2025, 2025), nature = c("F", "F"),
+    cfi = c("C1", "C2"), eotp = c("—", "—"), description = "", notes = "",
+    reserve = c(0, 0), engage = c(100, -50), paye = c(0, 0), bloque = c(0, 0),
+    ae = c(100, -50), cp = c(0, 0), bf = c(0, 0), sr = c(0, 0))
+  html <- as.character(env$modale_depense(dep, "map_x", inter))
+  # Total : tags de statut (statuts par ligne : « Engagée, non payée » /
+  # « Solde négatif »).
+  expect_match(html, "badge-statut")
+  expect_match(html, "Engagée, non payée")
+  expect_match(html, "Solde négatif")
+  # Composantes non nulles : fond clair de leur couleur (style inline).
+  expect_match(html, "background-color: #")
+  # Colonnes AE / CP consommés ajoutées (source MAP).
+  expect_match(html, "AE consommés")
+  expect_match(html, "CP consommés")
+})
+
+test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
+  env <- tbb_v2_charger()
+  df <- tibble::tibble(
+    Court = c("ab", "cd"),
+    Long = c(strrep("x", 40), "y"),
+    Montant = c(1000, 2000)
+  )
+  h <- as.character(env$table_modale(df, euros = "Montant"))
+  th <- regmatches(h, gregexpr("<th[^>]*>[^<]*</th>", h))[[1]]
+  expect_length(th, 3)
+  # Colonne à texte long (40 car. > seuil) : largeur minimale proportionnelle
+  # (plafonnée à 34ch).
+  expect_match(grep("Long", th, value = TRUE), "min-width: 34ch")
+  # Colonne courte : largeur naturelle (pas de min-width).
+  expect_false(grepl("min-width", grep("Court", th, value = TRUE),
+                     fixed = TRUE))
+  # Colonne en euros : exclue de l'élargissement.
+  expect_false(grepl("min-width", grep("Montant", th, value = TRUE),
+                     fixed = TRUE))
+  # La table reste dans le conteneur défilant.
+  expect_match(h, "modale-defile")
 })

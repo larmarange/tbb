@@ -270,3 +270,97 @@ test_that("v2 intermédiaire : équivalence assembler_depenses ≡ depenses_depu
   env <- tbb_v2_charger()
   expect_null(equiv_jeu(env, fm, f1))
 })
+# --- Correction du bug logique (métadonnées à colonnes vides) + SIFAC -------
+
+test_that("v2 intermédiaire : colonnes vides (logiques) des métadonnées coercées en numérique", {
+  env <- tbb_v2_charger()
+  # Autres dépenses dont reserve/engage/bloque VIDES : readxl les lit comme
+  # LOGIQUES (NA). Le replace_na(, 0) les coercerait en FALSE (bug latent —
+  # la modale de détail plantait : label_euro sur logical). La coercion
+  # as.numeric AVANT replace_na garantit des colonnes numériques.
+  autr <- tibble::tibble(id = "a1", nature = "Fonct.", annee = 2025,
+                         description = "Autre", reserve = NA, engage = NA,
+                         paye = 10, bloque = NA, notes = "")
+  autr$reserve <- as.logical(autr$reserve) # simuler la lecture logical
+  autr$engage  <- as.logical(autr$engage)
+  autr$bloque  <- as.logical(autr$bloque)
+  expect_true(is.logical(autr$reserve))    # précondition : colonne logique
+
+  inter <- env$tableau_intermediaire(NULL, autr, NULL, NULL)
+  dep <- inter[inter$id == "dep_a1", ]
+  # Colonnes NUMÉRIQUES (le bug produisait des logiques FALSE)
+  expect_false(is.logical(dep$reserve))
+  expect_false(is.logical(dep$engage))
+  expect_false(is.logical(dep$bloque))
+  expect_equal(dep$reserve, 0) # NA -> 0 (PAS FALSE)
+  expect_equal(dep$engage, 0)
+  expect_equal(dep$bloque, 0)
+  expect_equal(dep$paye, 10)
+
+  # La modale ne doit plus planter (label_euro sur numeric, pas logical)
+  ddep <- env$depenses_depuis_intermediaire(inter)
+  expect_false(is.null(env$modale_depense(ddep, "dep_a1", inter, NULL, autr)))
+})
+
+test_that("v2 intermédiaire : branche SIFAC — granularité, auxiliaires, équivalence v1", {
+  env <- tbb_v2_charger()
+  sifac <- tibble::tibble(
+    `Numéro de flux` = c("F1", "F1", "F2"),
+    `Libellé du flux` = c("L1", "L1", "L2"),
+    `Date initiale de l'engagement` = as.POSIXct(
+      c("2025-03-01", "2026-06-01", "2025-01-15"), tz = "UTC"),
+    `Nom du tiers` = c("T1", "T1", "T2"),
+    `Libellé Compte général` = c("601", "601", "605"),
+    `Montant engagé HTR` = c(100, 50, -50),
+    `Montant payé HTR` = c(30, 20, 0),
+    `Centre fin.` = c("H02R196", "H02R196", "H02R196"),
+    `Elément d'OTP` = c(NA, NA, NA),
+    `Rubrique de la pièce` = rep("X", 3)
+  )
+  inter <- env$tableau_intermediaire(NULL, NULL, NULL, sifac)
+
+  # ids préfixés sifac_ ; nature Fonctionnement (S5) ; cfi = Centre fin. ;
+  # eOTP = tiret (S7 — Elément d'OTP vide) ; bf = sr = NA (S2–S3)
+  expect_true(all(grepl("^sifac_", inter$id)))
+  expect_true(all(inter$nature == "Fonctionnement"))
+  expect_true(all(inter$cfi == "H02R196"))
+  expect_true(all(inter$eotp == "—"))
+  expect_true(all(is.na(inter$bf)))
+  expect_true(all(is.na(inter$sr)))
+
+  # F1 éclate en 2 exercices (S6 — année par ligne) ; engage = engagé − payé
+  f1 <- inter[inter$id == "sifac_F1", ]
+  expect_equal(nrow(f1), 2L)
+  expect_equal(sort(f1$annee), c(2025, 2026))
+  expect_equal(unname(setNames(f1$engage, f1$annee)[c("2025", "2026")]),
+               c(70, 30))
+
+  # À la dépense : min(année) = 2025, sommes préservées — équivalent v1
+  # (engage = Σ engagé − Σ payé ; montant = Σ engagé).
+  dep <- env$depenses_depuis_intermediaire(inter)
+  d1 <- dep[dep$id == "sifac_F1", ]
+  expect_equal(d1$annee, 2025)
+  expect_equal(d1$ae, 150)     # Σ engagé
+  expect_equal(d1$paye, 50)    # Σ payé
+  expect_equal(d1$engage, 100) # 150 − 50
+  expect_equal(d1$montant, 150)
+  expect_equal(d1$nature, "Fonctionnement")
+  # description SIFAC (v1) : tiers / libellé du flux / libellé compte général
+  expect_equal(d1$description, "T1 / L1 / 601")
+  expect_match(d1$notes, "CFI : H02R196")
+
+  # F2 : engagé NÉGATIF (S2) — engage = −50, montant = −50
+  d2 <- dep[dep$id == "sifac_F2", ]
+  expect_equal(d2$engage, -50)
+  expect_equal(d2$montant, -50)
+})
+
+test_that("v2 chips : fusionner_sifac — un fichier invalide ne s'exclut que lui-même", {
+  env <- tbb_v2_charger()
+  t1 <- tibble::tibble(x = 1)
+  r <- env$fusionner_sifac(list(a = t1, b = NULL,
+                                c = tibble::tibble()))
+  expect_equal(nrow(r), 1)
+  expect_null(env$fusionner_sifac(list(a = NULL, b = tibble::tibble())))
+  expect_null(env$fusionner_sifac(list()))
+})

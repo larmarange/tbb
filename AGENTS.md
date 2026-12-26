@@ -212,7 +212,13 @@ consignées dans `PLAN.md`, chantier D).
   `valider_*` → `list(ok, raison, donnees)` (chip ✔/✖ + pipelines
   partagent la même validation mémoïsée). La lecture/vérification SIFAC
   (`cols_sifac_requises`, `lire_sifac`, `verifier_sifac`) est portée de
-  la v1 (pipeline E3 à venir). **Validation de la ventilation** :
+  la v1 ; **le pipeline de données SIFAC est branché** (fusion
+  `fusionner_sifac` → `depenses_sifac_brutes()` → branche SIFAC de
+  `tableau_intermediaire()` — décisions S2–S7 : `engage` = Σ engagé −
+  Σ payé, `reserve` = `bloque` = 0, nature « Fonctionnement », `ae`/`cp`
+  auxiliaires, `bf` = `sr` = NA, année par ligne + `min` à la dépense) —
+  les dépenses SIFAC alimentent donc le tableau des dépenses, la vue
+  annuelle et la modale de détail. **Validation de la ventilation** :
   `valider_ventilation` vérifie la structure du fichier au chargement
   (feuilles `configuration` et `ventilation`, en-tête en ligne 1,
   colonnes `cols_feuille_configuration` / `cols_feuille_ventilation` —
@@ -271,18 +277,20 @@ consignées dans `PLAN.md`, chantier D).
   « Aide » sont accessibles ; les autres entrées dépendent des sources
   chargées (critère « au moins un fichier valide », celui de la
   checklist « Premiers pas ») — « Vue annuelle » et « Détail
-  des dépenses » : métadonnées OU MAP OU SIFAC ; « Détails MAP » /
-  « Détails SIFAC » : le fichier correspondant ; « Ventilation
+  des dépenses » : métadonnées OU MAP OU SIFAC ; « Ventilation
   budgétaire » : au moins une source chargée (dépenses à affecter, ou
   fichier de ventilation — la configuration peut se construire dans
-  l'app sans fichier importé, E4). Un menu déroulant dont toutes les
-  entrées sont masquées est masqué ; si l'onglet actif est masqué,
-  retour automatique sur « Synthèse ». Calcul en **fonction pure
-  testable** (`nav_dispo_calc`) + reactive `nav_dispo` ; envoi au client
-  par **message personnalisé** `nav_visibilite` ; le JS (dans le
-  `<head>`, clé = TITRE de l'onglet — ids bslib aléatoires) masque les
-  `<li>` et menus, avec un **défaut navbar minimale** avant le premier
-  message (état initial correct sans fichier chargé).
+  l'app sans fichier importé, E4). NB : les onglets « Détails MAP » /
+  « Détails SIFAC » ont été **supprimés** (26/12/2026 — absorbés par la
+  modale de détail d'une dépense, S10 ; cf. plus bas). Un menu
+  déroulant dont toutes les entrées sont masquées est masqué ; si
+  l'onglet actif est masqué, retour automatique sur « Synthèse ».
+  Calcul en **fonction pure testable** (`nav_dispo_calc`) + reactive
+  `nav_dispo` ; envoi au client par **message personnalisé**
+  `nav_visibilite` ; le JS (dans le `<head>`, clé = TITRE de l'onglet —
+  ids bslib aléatoires) masque les `<li>` et menus, avec un **défaut
+  navbar minimale** avant le premier message (état initial correct sans
+  fichier chargé).
   **Pages E1 (26/12/2026)** : « Vue annuelle » (ex-« Prévisionnel &
   Consommation annuelle », renommé le 26/12/2026 — JS de nav et tiroir
   d'aide re-calés sur le nouveau titre) et « Détail des
@@ -362,24 +370,135 @@ consignées dans `PLAN.md`, chantier D).
   26/12/2026). **Colonnes « Nature de la dépense », « Identifiant » et
   « Notes » masquées à l'affichage** (`colonnes_cachees` de
   `reactable_std` → `colDef(show = FALSE)` ; CONSERVÉES dans les exports
-  CSV/Excel/ODS) et **exposées en info-bulle sur la Description**
-  (`creer_cellule_description`, curseur « aide » — décision du
-  26/12/2026) ; la table d'impression reprend le même masquage.
+  CSV/Excel/ODS) et **exposées dans la MODALE de détail** (le clic sur
+  le descriptif ouvre la modale — décision du 26/12/2026, S10 ; cf. le
+  paragraphe « Modale de détail » ci-dessous) ; la table d'impression
+  reprend le même masquage (descriptif en texte brut — le lien vers la
+  modale n'a pas de sens dans une fenêtre d'impression).
+  **Filtres globaux COMPACTS (décision utilisateur du 26/12/2026)** :
+  ligne de selects au-dessus du tableau (`filtres_depenses_ui`, output
+  dédié `$depenses_filtres` — INDÉPENDANT de la table : un select rendu
+  dans le même output que la table (qui dépend des filtres) serait
+  remonté à chaque changement de filtre et sa valeur réinitialisée —
+  piège du remontage, cf. « Pièges connus ») : par **exercice**,
+  **nature**, **CFI**, **eOTP** (choix déduits du tableau intermédiaire
+  `tbl_inter()`), **statut de la dépense** (`statut_depense`, option
+  « (sans statut) » = sentinelle `__aucun__`), **source**
+  (`source_depense` : MAP / SIFAC / Métadonnées — rh_/dep_ regroupés)
+  et — uniquement si un fichier de ventilation valide est chargé —
+  **ventilation** (libellé « Ventilation », sentinelle
+  `__non_ventilees__`). Filtrage par fonctions
+  pures `filtrer_tbl_depenses` + `ids_cfi_eotp` (sentinelles non vides,
+  convention AGENTS) ; la table affichée ET la table d'impression
+  partagent la table filtrée (`tbl_depenses_filtree` — WYSIWYG), les
+  **exports fichiers restent la table complète**. Ligne explicative «
+  Cliquez sur la description d'une dépense pour en afficher les
+  détails » (`.note-explicative`) ; boutons d'export/impression
+  COMPACTS (`.depenses-actions`, statiques dans `page_depenses`, icône
+   d'impression Font Awesome sur « Imprimer ») ;
+  lien Description SANS souligné (`.description-lien` — décision du
+  26/12/2026). Tests : `test-v2-pages.R` (filtres : fonctions pures +
+  UI).
   **« Exclure les dépenses nulles » avec tolérance demi-centime**
   (`est_virtuellement_nul(montant)` — décision du 26/12/2026 : les
   résidus flottants affichés « 0,00 » sont masqués, cohérence avec le
   statut « Dépense nulle » ; infobulle sidebar, glossaire et page Aide
   alignés). Les statuts v1 « exercice précédent » / « remboursement »
-  sont écartés (états compensés par la simplification) ; la page Détails
-  MAP (E2) réutilisera `statut_depense()`. Mécanisme tableaux/exports
+  sont écartés (états compensés par la simplification) ; la **modale de
+  détail** (S10) réutilise `statut_depense()` (tag du Total). Mécanisme
+  tableaux/exports
   porté de la v1 (C5/D4) : `lang_fr`, `reactable_std`,
   `boutons_export_std`, `slug_projet`, `nom_export_tableau(prefixe,
   extension, projet)`, `ecrire_export_tableau`,
   `enregistrer_exports_tableau(id, data, output, nom_projet)` — réutilisé
-  par E2–E4. `ggplot2` et `reactable` chargés en v2 (paquets déjà
+  par E4. `ggplot2` et `reactable` chargés en v2 (paquets déjà
   confirmés). Deux bugs latents de `tbl_depenses` (v1) corrigés en v2
   (PLAN.md A32/A33 : « NA | note » ; Notes effacées pour les dépenses non
   ventillées). Tests : `tests/testthat/test-v2-pages.R`.
+  **Modale de détail d'une dépense (décision PLAN.md S10, 26/12/2026)** :
+  remplace les pages placeholders « Détails MAP » (E2) et « Détails
+  SIFAC » (E3) — **annulées, onglets supprimés** (nav, `nav_dispo_calc`,
+  JS `CLES`, tiroir d'aide). Le **descriptif d'une dépense** du tableau
+  « Détail des dépenses » est un **lien cliquable**
+  (`creer_cellule_lien_description` — remplace l'info-bulle au survol de
+  `creer_cellule_description`, supprimée) qui envoie l'**identifiant** de
+  la dépense (`Shiny.setInputValue('depense_clic', …, priorité event)` —
+  chaque clic déclenche l'observateur serveur, même pour la même dépense ;
+  id échappé via `jsonlite::toJSON`) ; **PAS de `href`** : reactable
+  passe par reactR, qui sérialise le `onclick` en `onClick` React où
+  `return false` N'ANNULE PAS la navigation par défaut — un `<a>` sans
+  href n'a aucune action par défaut (curseur pointeur via CSS
+  `.description-lien`, hover teal de la marque). L'observateur
+  `observeEvent(input$depense_clic)` appelle `showModal()` avec le
+  contenu construit par la fonction PURE `modale_depense(dep, id, inter,
+  map_brut, pers, ad, sifac_brut, vent, config)` depuis les MÊMES
+  réactifs que le tableau (`depenses()`, `tbl_inter()`,
+  `depenses_map_brutes()`, `personnel()`, `autres_depenses()`,
+  `depenses_sifac_brutes()`, `vent_donnees()`). Contenu COMPLET en
+  disposition **COMPACTE** (décision utilisateur du 26/12/2026) :
+  **croix de fermeture** dans le coin haut droit (`.modale-fermer-haut`,
+  `data-bs-dismiss` Bootstrap ; `closebutton = FALSE` sur `modalDialog`
+  pour une seule croix) + bouton de fermeture **compact** en pied de
+  modale (`btn-sm`) ; en-tête (description + **badge source** déduit du
+  préfixe d'id `map_`/`rh_`/`dep_`/`sifac_` + identifiant stylé comme
+  les notes des tuiles — `.note-explicative`) ; **première LIGNE de
+  synthèse** (`.modale-resume`) : Total en **tag de statut**
+  (`statut_depense()`), libellé du statut en clair, nature, année et
+  **rubrique** (`rubrique_depense()` — jointure id_depense →
+  id_ventilation → rubrique) ; **notes de la dépense puis
+  note de ventilation JUSTE APRÈS**, au MÊME style que le champ Note
+  (`.note-explicative` — décision utilisateur du 26/12/2026 ; note de
+  ventilation = colonne « notes » de la feuille ventilation,
+  `note_ventilation()`) ; **composantes en
+  MINI-TUILES** (`.modale-composantes` / `.modale-tuile` — rappel des
+  tuiles « Composantes de la dépense » de la Synthèse, fonds au fond
+  plein des couleurs métier + `fg_lisible`) : UNE ligne, ou DEUX lignes
+  (« Sans simplification » / « Avec simplification ») quand la
+  simplification a corrigé des valeurs négatives — comparaison des
+  sommes AVANT simplification (`inter`) avec les valeurs affichées
+  (`dep`) ; **auxiliaires sur UNE ligne** (`.modale-aux`) : AE
+  consommés + CP consommés pour MAP / SIFAC (les MAP ajoutent blocage
+  de fond + solde réservations — S1 : seule exposition UI hors exports) ;
+  **répartition par compte** (`tbl_inter()` filtré, AVANT simplification)
+  stylée « comme ailleurs » (`table_modale` : colonne Total en **tag de
+  statut** par ligne — `colonne_tag` + `statuts_tag` —, composantes en
+  **fond clair** de leur couleur + gras si non nulles — `surbrillance` ;
+  colonnes AE / CP consommés ajoutées pour MAP / SIFAC) ; **lignes
+  brutes de la source** en style COMPACT (`.modale-brutes` — police
+  réduite, **ligne survolée surlignée** au teal pâle de la marque,
+  **colonnes riches en texte élargies** — `min-width` proportionnelle
+  au contenu le plus long, plafonnée à 34ch, seuil 16 car. — évite des
+  lignes trop hautes ; la table déborde dans `.modale-defile`) avec
+  les **colonnes clés en premier** (MAP : Exercice / CF - Code (CFI) /
+  eOTP : Code (eOTP) / AE consommés / CP consommés / Solde réservations
+  / Blocage de fond ; SIFAC : Date initiale de l'engagement / Centre
+  fin. / Elément d'OTP / Montant engagé HTR / Montant payé HTR) — MAP : **toutes les colonnes du
+  fichier importé**, hors colonnes internes ajoutées par `nettoyer_map`
+  (`cols_map_internes`) ; SIFAC : toutes les colonnes du fichier, du
+  flux ; métadonnées : feuilles `personnel` / `autres_depenses`. Les
+  **titres de sous-sections** de la modale reprennent le style des
+  intertitres de la sidebar (`titre_section_modale` /
+  `.modale-titre-section` — capitales, lettrage, en pétrole sur fond
+  clair). La modale est élargie à
+  **90 % du viewport** (`.modal-dialog { max-width: 90vw }`) et les
+  tables sont enveloppées dans un conteneur **défilant horizontalement**
+  (`.modale-defile`, `overflow-x: auto`) — les tables larges
+  (lignes brutes MAP/SIFAC, nombreuses colonnes) défilent au lieu de
+  déborder (constat utilisateur du 26/12/2026). Les tables de la modale
+  sont en **HTML simple** (`table_modale` — PAS de reactable : vue
+  statique, et un widget reactable injecté dans un contenu `showModal`
+  n'est pas garanti initialisé) ; `table_modale` **coerce les colonnes
+  logiques en numérique** (colonnes vides lues comme logiques par
+  readxl — sinon `label_euro` échoue ; cf. « Pièges connus ») ; CSS
+  `.modale-*` (badge pétrole, tableaux, rouge danger `#B24C59`).
+  Description NA → « — » (lien conservé si l'id existe) ; id introuvable
+  → `NULL` (défensif, pas de modale). Tests : `test-v2-pages.R`
+  (renderer, `rubrique_depense`, `modale_depense` par source + id
+  inconnu + SIFAC/MAP colonnes + ordre des colonnes clés + note de
+  ventilation + deux lignes de tuiles si simplification, `table_modale`
+  garde logique),
+  `test-v2-donnees.R` (`nav_dispo_calc` sans clés map/sifac, tiroir
+  d'aide), `test-v2-intermediaire.R` (branche SIFAC, bug logique).
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
@@ -510,8 +629,11 @@ Auxiliaires MAP `ae`/`cp`/`bf`/`sr` (sommes BRUTES des AE consommés / CP
 consommés / blocages de fond / soldes réservations ; après simplification
 `cp ≠ paye` et `bf ≠ bloque` ; `sr` redondante avec `reserve` — jamais modifiée
 à ce jour — conservée par sécurité et symétrie) : conservées en mémoire
-(`depenses()`) mais **jamais affichées ni exportées** (exclues de `tbl_depenses`,
-cf. `cols_tbl_depenses`) ; NA pour les sources non-MAP — décision du 26/12/2026.
+(`depenses()`) mais **jamais affichées ni exportées dans les tableaux/exports**
+(exclues de `tbl_depenses`, cf. `cols_tbl_depenses`) ; NA pour les sources
+non-MAP — décision du 26/12/2026. **Seule exception UI : la modale de détail
+de la v2 (S10)** — section « Auxiliaires MAP (valeurs brutes) », leur
+première exposition ; les exports fichiers restent inchangés.
 
 Pages du dashboard : Accueil (`#accueil`), Consommation par année (`#conso-annuelle`),
 Prévisionnel RH (`#rh`), Détail des Dépenses (`#depenses`), Ventilation budgétaire
@@ -605,6 +727,13 @@ Détails SIFAC, Aide.
   valeur importée. Et **pas d'`actionButton` dans `renderUI`** (compteur
   réinitialisé à chaque recréation → déclenchement rejoué) : préférer un
   `tags$button` + `onclick="Shiny.setInputValue(..., Math.random())"`.
+  Même famille (filtres globaux du détail des dépenses, 26/12/2026) :
+  un `selectInput` de filtre rendu dans le MÊME output que la table
+  filtrée (donc dépendant des valeurs des filtres) est **remonté à
+  chaque changement de filtre** et sa valeur retombe à son défaut
+  (boucle). Parer avec un **output dédié** aux filtres
+  (`output$depenses_filtres` — ne dépend que des DONNÉES, jamais des
+  valeurs des filtres), la table ayant son propre output.
 - **`testServer` + `observeEvent` : échauffement requis** (vérifié, chips E2).
   Dans le banc de test, le premier flush consomme la course « init » des
   `observeEvent` (`ignoreInit = TRUE`) : sans échauffement, le premier
@@ -625,6 +754,41 @@ Détails SIFAC, Aide.
   gras + rouge) vides ou uniformes sur toutes les colonnes. Test de
   régression : « v2 reactable_std : paramètre styles » (inspecte les
   styles ÉVALUÉS stockés dans `att$columns[[i]]$style`).
+- **reactable + reactR : `onclick` devient `onClick` React, où
+  `return false` ne suffit PAS** (v2, 26/12/2026 — modale de détail) :
+  reactable sérialise les cellules rendues côté serveur via reactR, qui
+  transforme un attribut `onclick` d'un `tags$a` en `onClick` React
+  (`function(_e){(function(event){...}).apply(event.target,[_e])}`).
+  Contrairement à jQuery, **la valeur de retour d'un handler React est
+  ignorée** : un `return false` n'annule PAS la navigation par défaut —
+  un `<a href="#">` déclencherait quand même le saut « # » (remontée en
+  haut de page). Parer en **omettant `href`** : un `<a>` sans href n'a
+  aucune action par défaut (le curseur « pointeur » vient du CSS).
+  Vérifié par inspection de la sérialisation (`reactable:::asReactTag`).
+- **Pas de widget reactable dans un `showModal`** (v2, 26/12/2026 —
+  modale de détail) : un widget reactable injecté dans un contenu généré
+  côté serveur après coup n'est pas garanti initialisé côté client (le
+  binding Shiny ne repasse pas nécessairement sur le contenu de la
+  modale). Pour les vues STATIQUES (ni tri, ni pagination utiles),
+  construire des **tables HTML simples** (`table_modale`) plutôt que
+  `reactable_std`.
+- **`tidyr::replace_na()` sur une colonne LOGIQUE coerce le replace en
+  `FALSE`** (bug v2 du 26/12/2026, métadonnées) : `readxl` lit une
+  colonne **entièrement vide** comme `logical` (NA), pas comme
+  `numeric`. `replace_na(colonne_logique_NA, 0)` ne remplace pas par
+  `0` numérique mais par **`FALSE`** (0 coercé en logique) — la colonne
+  devient logique `FALSE`, et `label_euro(FALSE)` (→ `scales::round_any`)
+  **échoue** (« pas de méthode pour 'round_any' applicable pour un objet
+  de classe logical »). Symptôme : la modale de détail plantait sur les
+  dépenses des métadonnées dont `reserve`/`engage`/`bloque` étaient
+  vides (le tableau des dépenses, lui, sommait via `sum()` qui recoerce
+  en numérique — d'où le plantage seulement dans la modale). Parer en
+  **coercant en numérique AVANT `replace_na`** :
+  `mutate(across(any_of(cols_montants), as.numeric))` (fait dans
+  `tableau_intermediaire`, branches Personnel / Autres dépenses) +
+  garde défensive dans `table_modale` (`if (is.logical(v)) v <-
+  as.numeric(v)`). Test : « v2 intermédiaire : colonnes vides
+  (logiques) des métadonnées coercées en numérique ».
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

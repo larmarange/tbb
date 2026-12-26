@@ -314,13 +314,12 @@ simplifier_depenses <- function(dep) {
 
 # assembler_depenses() : fusion des quatre sources de dépenses en un
 # fichier unique. Extraction PURE du corps du reactive depenses() de la v1
-# (mêmes transformations, même ordre) — le reactive v2 (E1.6) ne fera
-# qu'appeler cette fonction avec les quatre sources + les options :
-#   depenses <- reactive(assembler_depenses(
-#     personnel(), autres_depenses(), depenses_map(), depenses_sifac(),
-#     input$exclure_dep_nulles, input$simplification_ae))
-# Extraire la fusion la rend testable hors session Shiny (les jeux MAP/SIFAC
-# arrivent en E2/E3 ; les sources manquantes sont des tibbles vides).
+# (mêmes transformations, même ordre). Dans la v2 ce chemin de production
+# a été remplacé par tableau_intermediaire() +
+# depenses_depuis_intermediaire() (S7) ; assembler_depenses() est CONSERVÉ
+# comme référence d'équivalence (tests equiv_jeu — jeux dotations et
+# PRINCESSE, « ne casse rien »). Les sources manquantes sont des tibbles
+# vides.
 # Contrat de colonnes (cohérent sur les 4 sources) : nature, annee, id,
 # description, reserve, engage, paye, bloque, notes. Les dépenses MAP
 # portent en plus QUATRE colonnes auxiliaires conservées en mémoire mais
@@ -970,13 +969,13 @@ style_rouge_negatif <- function(gris_si_nul = FALSE) {
 #                      l'affichage (colDef(show = FALSE) — jamais
 #                      rendues) mais CONSERVÉES dans les données (exports
 #                      CSV/Excel/ODS inchangés) ; détail des dépenses :
-#                      Nature / Identifiant / Notes, exposées en
-#                      info-bulle sur la Description (décision utilisateur
-#                      du 26/12/2026).
+#                      Nature / Identifiant / Notes, exposées dans la
+#                      modale de détail (clic sur la Description —
+#                      décision utilisateur du 26/12/2026).
 #   renderers          : liste nommée colonne -> fonction de cellule
-#                      (valeur, index) — renderer personnalisé (ex.
-#                      info-bulle sur la Description, cf.
-#                      creer_cellule_description).
+#                      (valeur, index) — renderer personnalisé (ex. lien
+#                      cliquable sur la Description, cf.
+#                      creer_cellule_lien_description).
 reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
                           colonnes_largeur = NULL,
                           pagination = TRUE, searchable = TRUE,
@@ -1106,7 +1105,7 @@ boutons_export_std <- function(id, cible = NULL) {
       type = "button",
       class = "btn btn-default",
       onclick = onclick_imprimer,
-      "Imprimer"
+      icon("print"), " Imprimer"
     )
   )
 }
@@ -1202,7 +1201,7 @@ enregistrer_exports_tableau <- function(id, data, output, nom_projet) {
 # Retour : list(label, couleur) — vecteurs parallèles (fonction vectorisée).
 # label "" + couleur NA = pas de statut (défensif : total NA, ou répartition
 # atypique type réserve négative). Utilisée par la colonne « Total » du
-# détail des dépenses (tags colorés) et la page Détails MAP (E2).
+# détail des dépenses (tags colorés) et la modale de détail (modale_depense).
 
 tolerance_euros <- 0.005  # demi-centime (voir commentaire ci-dessus)
 
@@ -1287,31 +1286,516 @@ statuts_colonne_total <- function(tbl) {
   list(colonne = "Total", label = st$label, couleur = st$couleur)
 }
 
-# Renderer de cellule « info-bulle » pour la colonne Description du détail
-# des dépenses (décision utilisateur du 26/12/2026) : les colonnes masquées
-# (Nature, Identifiant, Notes) sont exposées en info-bulle native (title,
-# une ligne par information) sur le descriptif de la dépense. `colonnes` =
-# vecteur nommé : noms = colonnes du tableau à exposer, valeurs = libellés
-# de l'info-bulle. Valeurs NA / vides ignorées ; sans aucune information,
-# valeur brute (pas de tag). `tbl` est capturé en ARGUMENT (capture fixe —
-# cf. creer_cellule_statut).
-creer_cellule_description <- function(tbl, colonnes) {
+# Renderer de cellule « lien » pour la colonne Description du détail des
+# dépenses (décision utilisateur du 26/12/2026 — REMPLACE l'info-bulle au
+# survol) : le descriptif devient un LIEN CLIQUABLE qui ouvre la modale de
+# détail de la dépense (modale_depense). Le clic envoie l'IDENTIFIANT de la
+# dépense (Shiny.setInputValue, priorité « event » — chaque clic déclenche
+# l'observateur serveur, même pour la même dépense). L'identifiant est
+# embarqué dans le onclick via jsonlite::toJSON (échappement JS sûr) :
+# stable face à la pagination, le tri et la recherche CLIENT de reactable
+# (l'index de ligne ne l'est pas). PAS de `href` : reactable passe par
+# reactR, qui sérialise le onclick en onClick React — où `return false`
+# N'ANNULE PAS la navigation par défaut (contrairement à jQuery) ; un <a>
+# sans href n'a AUCUNE action par défaut (pas de saut « # », pas de
+# remontée en haut de page) — le curseur « pointeur » vient du CSS
+# (.description-lien). Description NA → « — » (lien conservé si l'id
+# existe) ; Identifiant absent/NA → valeur brute (pas de lien). `tbl` est
+# capturé en ARGUMENT (capture fixe — piège de closure : cf.
+# creer_cellule_statut).
+creer_cellule_lien_description <- function(tbl) {
   force(tbl)
   function(valeur, index) {
-    morceaux <- character(0)
-    for (col in names(colonnes)) {
-      if (!(col %in% names(tbl)))
-        next
-      v <- tbl[[col]][index]
-      if (!is.na(v) && nzchar(trimws(as.character(v))))
-        morceaux <- c(morceaux, paste0(colonnes[[col]], " : ", as.character(v)))
-    }
-    if (!length(morceaux))
-      return(valeur)
-    tags$span(class = "description-survol",
-              title = paste(morceaux, collapse = "\n"),
-              as.character(valeur))
+    texte <- if (is.na(valeur)) "—" else as.character(valeur)
+    if (!("Identifiant" %in% names(tbl)))
+      return(texte)
+    id <- tbl$Identifiant[index]
+    if (is.na(id))
+      return(texte)
+    onclick <- paste0(
+      "Shiny.setInputValue('depense_clic', ",
+      jsonlite::toJSON(as.character(id), auto_unbox = TRUE),
+      ", {priority: 'event'})"
+    )
+    tags$a(class = "description-lien", onclick = onclick, texte)
   }
+}
+
+# --- Modale de détail d'une dépense (décision utilisateur du 26/12/2026) --
+# Remplace les pages placeholders « Détails MAP » (E2) et « Détails SIFAC »
+# (E3) — ANNULÉES, absorbées par cette modale (PLAN.md S10) : au lieu d'un
+# onglet par source, le descriptif d'une dépense du tableau « Détail des
+# dépenses » est cliquable et ouvre une modale détaillée (toutes sources).
+# Contenu COMPLET (décision du 26/12/2026) : infos générales, montants
+# (Total en tag de statut), auxiliaires MAP bruts (ae/cp/bf/sr — leur
+# première exposition UI), répartition par compte (avant simplification) et
+# lignes brutes de la source.
+
+# Rubrique de ventilation d'une dépense — jointure id_depense ->
+# id_ventilation -> rubrique (même contrat que tbl_depenses). NULL si pas
+# de fichier de ventilation, dépense non ventillée ou rubrique vide.
+rubrique_depense <- function(id, vent, config) {
+  if (is.null(vent) || is.null(config))
+    return(NULL)
+  r <- vent |>
+    dplyr::filter(id_depense == id) |>
+    dplyr::left_join(config, by = "id_ventilation") |>
+    dplyr::pull(rubrique)
+  r <- r[!is.na(r) & nzchar(trimws(as.character(r)))]
+  if (!length(r))
+    return(NULL)
+  trimws(as.character(r[1]))
+}
+
+# Note de ventilation d'une dépense — colonne « notes » de la feuille
+# « ventilation » (affectation id_depense), même contrat que
+# tbl_depenses (notes_ventilation). NULL si pas de fichier de ventilation,
+# dépense non affectée ou note vide. Affichée en ITALIQUE dans la modale
+# (décision utilisateur du 26/12/2026).
+note_ventilation <- function(id, vent) {
+  if (is.null(vent))
+    return(NULL)
+  r <- vent |>
+    dplyr::filter(id_depense == id) |>
+    dplyr::pull(notes)
+  r <- r[!is.na(r) & nzchar(trimws(as.character(r)))]
+  if (!length(r))
+    return(NULL)
+  trimws(as.character(r[1]))
+}
+
+# Titre de sous-section de la MODALE : MÊME style que les intertitres de
+# la sidebar (.sidebar-section-titre — capitales, graisse, lettrage ;
+# décision utilisateur du 26/12/2026) mais en pétrole (#003d4c) pour
+# rester lisible sur fond clair (cf. CSS .modale-titre-section).
+titre_section_modale <- function(icone, label) {
+  tags$p(
+    class = "modale-titre-section",
+    icon(icone),
+    tags$span(" ", label)
+  )
+}
+
+# Tableau HTML simple pour la modale — PAS de reactable : la modale est une
+# vue STATIQUE (ni tri, ni pagination, ni recherche utiles) et un widget
+# reactable injecté dans un contenu généré côté serveur (showModal) n'est
+# pas garanti initialisé côté client. `df` : data.frame ; `euros` : colonnes
+# formatées en label_euro (NA → « — ») ; `rouge` : colonnes numériques dont
+# les négatifs (au-delà de tolerance_euros) passent en rouge.
+# Mises en forme « comme ailleurs » (décision utilisateur du 26/12/2026,
+# tuile « Répartition par compte ») : `colonne_tag` + `statuts_tag` rendent
+# la colonne (ex. « Total ») en tag de statut (badge-statut — même rendu
+# que la colonne « Total » du détail des dépenses) ; `surbrillance` (liste
+# nommée colonne -> couleur de composante) met en évidence les valeurs NON
+# nulles avec le fond CLAIR de la couleur (teinte_cellule) + gras.
+# Le tableau est enveloppé dans un conteneur DÉFILANT (.modale-defile) :
+# les tables larges (nombreuses colonnes — lignes brutes MAP/SIFAC)
+# défilent horizontalement au lieu de déborder de la modale (constat
+# utilisateur du 26/12/2026). `classe` : classe additionnelle (ex.
+# « modale-brutes » — style compact des lignes brutes).
+table_modale <- function(df, euros = character(0), rouge = character(0),
+                         colonne_tag = NULL, statuts_tag = NULL,
+                         surbrillance = NULL, classe = NULL) {
+  if (is.null(df) || !nrow(df))
+    return(NULL)
+  # Colonnes riches en texte ÉLARGIES (décision utilisateur du
+  # 26/12/2026) : une colonne dont le contenu le plus long dépasse un
+  # seuil reçoit une largeur MINIMUM proportionnelle à son contenu
+  # (plafonnée) — sinon les cellules à texte long s'effilochent et les
+  # lignes deviennent trop hautes (retours à la ligne dans les cellules
+  # concernées). La table déborde alors horizontalement dans
+  # .modale-defile (défilement existant). Les colonnes en euros sont
+  # exclues (affichages courts et uniformes).
+  lmax <- vapply(names(df), function(nm) {
+    if (nm %in% euros)
+      return(-1)
+    v <- df[[nm]]
+    if (is.logical(v))
+      v <- as.numeric(v)
+    r <- tryCatch(as.character(v), error = function(e) NULL)
+    if (is.null(r))
+      return(-1)
+    r[is.na(r)] <- "—"
+    max(nchar(r), 0)
+  }, numeric(1))
+  seuil <- 16    # en deçà : colonne courte, largeur naturelle
+  plafond <- 34  # au-delà : une seule colonne ne domine pas la table
+  larg <- lapply(lmax, function(m)
+    if (m >= seuil) sprintf("min-width: %ich;", as.integer(pmin(m, plafond)))
+    else NULL)
+  entetes <- tags$tr(lapply(seq_along(df), function(j)
+    tags$th(style = larg[[j]], names(df)[j])))
+  corps <- lapply(seq_len(nrow(df)), function(i) {
+    tags$tr(lapply(names(df), function(nm) {
+      v <- df[[nm]][i]
+      # Colonnes vides en Excel lues comme LOGIQUES (NA) : coercion en
+      # numérique — sinon label_euro échoue (round_any sur logical ; bug
+      # latent des métadonnées, corrigé aussi à la source dans
+      # tableau_intermediaire). as.numeric(NA) -> NA_real_ (→ « — »).
+      if (is.logical(v))
+        v <- as.numeric(v)
+      # Colonne « tag » (Total) : tag de statut au fond de la couleur du
+      # statut de la LIGNE (libellé en info-bulle native) — sans statut :
+      # valeur brute formatée (comme la colonne « Total » du tableau).
+      if (!is.null(colonne_tag) && nm == colonne_tag &&
+          !is.null(statuts_tag)) {
+        txt <- if (is.character(v)) v else label_euro(v)
+        lbl <- statuts_tag$label[i]
+        if (!is.na(lbl) && nzchar(lbl))
+          return(tags$td(tags$span(
+            class = "badge-statut",
+            title = lbl,
+            style = sprintf("background-color: %s; color: %s;",
+                            statuts_tag$couleur[i],
+                            fg_lisible(statuts_tag$couleur[i])),
+            txt
+          )))
+        return(tags$td(txt))
+      }
+      txt <- if (nm %in% euros) {
+        label_euro(v)
+      } else if (is.na(v)) {
+        "—"
+      } else {
+        as.character(v)
+      }
+      cls <- if (nm %in% rouge && is.numeric(v) && !is.na(v) &&
+                 v < -tolerance_euros) "modale-rouge" else NULL
+      # Surbrillance des composantes NON nulles : fond clair de la couleur
+      # de la composante (teinte_cellule) + gras (même convention que
+      # reactable_std — surbrillance_non_nul du détail des dépenses).
+      style <- NULL
+      if (!is.null(surbrillance) && nm %in% names(surbrillance) &&
+          is.numeric(v) && !is.na(v) && abs(v) > tolerance_euros)
+        style <- sprintf("background-color: %s; font-weight: bold;",
+                         teinte_cellule(unname(surbrillance[[nm]])))
+      tags$td(class = cls, style = style, txt)
+    }))
+  })
+  cls <- if (is.null(classe)) "modale-defile"
+         else paste("modale-defile", classe)
+  tags$div(class = cls,
+           tags$table(class = "modale-table",
+                      tags$thead(entetes),
+                      tags$tbody(corps)))
+}
+
+# Contenu de la modale de détail d'une dépense (fonction PURE — testable).
+# `dep` : tableau des dépenses (depenses()) ; `id` : identifiant cliqué ;
+# `inter` : tableau intermédiaire (tbl_inter()) ; `map_brut` / `pers` / `ad`
+# / `sifac_brut` : lignes brutes des sources ; `vent` / `config` : feuilles
+# du fichier de ventilation (rubrique + note de ventilation). Retourne NULL
+# si l'id est introuvable (défensif).
+# Disposition COMPACTE (décision utilisateur du 26/12/2026) : en-tête
+# (description + badge source + identifiant en note explicative) ;
+# PREMIÈRE LIGNE de synthèse (Total en tag de statut + libellé du statut
+# en clair + nature + année + ventilation) ; notes de la dépense puis
+# note de ventilation JUSTE APRÈS (même style que le champ Note) ;
+# composantes en MINI-TUILES (deux lignes — sans / avec
+# simplification — si la simplification a corrigé des valeurs négatives) ;
+# auxiliaires AE/CP sur une seule ligne ; répartition par compte stylée
+# (tag Total + fonds colorés des composantes, AE/CP pour MAP/SIFAC) ;
+# lignes brutes en style compact avec les colonnes clés en premier,
+# colonnes riches en texte élargies (min-width proportionnelle au
+# contenu — évite des lignes trop hautes).
+modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
+                           pers = NULL, ad = NULL, sifac_brut = NULL,
+                           vent = NULL, config = NULL) {
+  if (is.null(dep) || !(id %in% dep$id))
+    return(NULL)
+  d <- dep[dep$id == id, , drop = FALSE]
+
+  # Source déduite du préfixe de l'identifiant (tableau_intermediaire).
+  source <- if (startsWith(id, "map_")) "MAP"
+            else if (startsWith(id, "rh_")) "Métadonnées · Personnel"
+            else if (startsWith(id, "dep_")) "Métadonnées · Autres dépenses"
+            else if (startsWith(id, "sifac_")) "SIFAC"
+            else "—"
+
+  sections <- list()
+
+  # 0. Croix de fermeture — coin HAUT DROIT (data-bs-dismiss Bootstrap
+  #    natif ; le bouton par défaut de modalDialog est désactivé côté
+  #    appel — closebutton = FALSE — pour une seule croix).
+  fermer_haut <- tags$button(
+    type = "button",
+    class = "modale-fermer-haut",
+    "data-bs-dismiss" = "modal",
+    "aria-label" = "Fermer",
+    icon("xmark")
+  )
+
+  # 1. En-tête : description + badge source + identifiant (style des
+  #    notes explicatives des tuiles — .note-explicative).
+  sections[[length(sections) + 1]] <- tags$div(
+    class = "modale-entete",
+    fermer_haut,
+    tags$h5(if (is.na(d$description[1])) "—" else d$description[1]),
+    tags$span(class = "modale-badge", source),
+    tags$p(class = "note-explicative", paste0("Identifiant : ", id))
+  )
+
+  # 2. Première LIGNE de synthèse : Total (tag de statut), libellé du
+  #    statut en clair, nature, année, ventilation (présentation compacte
+  #    des premières informations — décision du 26/12/2026).
+  st <- statut_depense(d$reserve[1], d$engage[1], d$paye[1], d$bloque[1])
+  badge_total <- creer_cellule_statut(
+    list(label = st$label, couleur = st$couleur))(d$montant[1], 1)
+  rubrique <- rubrique_depense(id, vent, config)
+  champ <- function(libelle, valeur) {
+    # NULL (rubrique absente) ou NA/vide -> champ omis de la ligne.
+    if (length(valeur) == 0 || is.na(valeur) ||
+        !nzchar(trimws(as.character(valeur))))
+      return(NULL)
+    tags$span(
+      tags$span(class = "modale-champ-libelle", paste0(libelle, " : ")),
+      as.character(valeur)
+    )
+  }
+  resume <- Filter(Negate(is.null), list(
+    badge_total,
+    if (!is.na(st$label) && nzchar(st$label))
+      tags$span(class = "modale-statut", st$label),
+    champ("Nature", d$nature[1]),
+    champ("Année", if (is.na(d$annee[1])) NA_character_
+                   else as.character(d$annee[1])),
+    champ("Ventilation", rubrique)
+  ))
+  sections[[length(sections) + 1]] <-
+    tags$div(class = "modale-resume", resume)
+
+  # 3. Notes — note de la dépense puis, JUSTE APRÈS, la note de
+  #    ventilation (feuille « ventilation », affectation de la dépense —
+  #    `note_ventilation()`), au MÊME style que le champ Note
+  #    (.note-explicative — décision utilisateur du 26/12/2026).
+  if (!is.na(d$notes[1]) && nzchar(trimws(as.character(d$notes[1]))))
+    sections[[length(sections) + 1]] <- tags$p(
+      class = "note-explicative",
+      icon("note-sticky"),
+      paste0(" ", d$notes[1])
+    )
+  note_v <- note_ventilation(id, vent)
+  if (!is.null(note_v))
+    sections[[length(sections) + 1]] <- tags$p(
+      class = "note-explicative",
+      icon("note-sticky"),
+      paste0(" Note de ventilation : ", note_v)
+    )
+
+  # 5. Composantes de la dépense — MINI-TUILES (rappel des tuiles de la
+  #    page Synthèse « Composantes de la dépense » — décision utilisateur
+  #    du 26/12/2026) : UNE ligne (valeurs affichées, APRÈS simplification) ;
+  #    DEUX lignes (sans / avec simplification) si la simplification a
+  #    corrigé des valeurs négatives (reports d'engagement) — comparaison
+  #    avec les sommes AVANT simplification des lignes intermédiaires.
+  tuile <- function(titre, valeur, couleur) {
+    tags$div(
+      class = "modale-tuile",
+      style = sprintf("background-color: %s; color: %s;",
+                      couleur, fg_lisible(couleur)),
+      tags$div(class = "modale-tuile-titre", titre),
+      tags$div(class = "modale-tuile-valeur", label_euro(valeur))
+    )
+  }
+  lig_composantes <- function(reserve, engage, paye, bloque) {
+    tags$div(
+      class = "modale-composantes",
+      tuile("Réservé", reserve, couleurs_depenses$reserve),
+      tuile("Engagé (non payé)", engage, couleurs_depenses$engage),
+      tuile("Payé", paye, couleurs_depenses$paye),
+      tuile("Bloqué", bloque, couleurs_depenses$bloque)
+    )
+  }
+  # Composantes AVANT simplification (sommes des lignes intermédiaires).
+  avant <- NULL
+  if (!is.null(inter) && nrow(inter)) {
+    lg <- inter[inter$id == id, , drop = FALSE]
+    if (nrow(lg))
+      avant <- list(
+        reserve = sum(lg$reserve, na.rm = TRUE),
+        engage = sum(lg$engage, na.rm = TRUE),
+        paye = sum(lg$paye, na.rm = TRUE),
+        bloque = sum(lg$bloque, na.rm = TRUE)
+      )
+  }
+  modifiee <- !is.null(avant) && (
+    abs(avant$reserve - d$reserve[1]) > tolerance_euros ||
+    abs(avant$engage - d$engage[1]) > tolerance_euros ||
+    abs(avant$paye - d$paye[1]) > tolerance_euros ||
+    abs(avant$bloque - d$bloque[1]) > tolerance_euros
+  )
+  sections[[length(sections) + 1]] <- tags$div(
+    titre_section_modale("euro-sign", "Composantes de la dépense"),
+    if (modifiee) {
+      tagList(
+        tags$div(class = "modale-tuile-legende", "Sans simplification"),
+        lig_composantes(avant$reserve, avant$engage, avant$paye,
+                        avant$bloque),
+        tags$div(class = "modale-tuile-legende", "Avec simplification"),
+        lig_composantes(d$reserve[1], d$engage[1], d$paye[1],
+                        d$bloque[1])
+      )
+    } else {
+      lig_composantes(d$reserve[1], d$engage[1], d$paye[1], d$bloque[1])
+    }
+  )
+
+  # 6. Auxiliaires (valeurs brutes) — UNE LIGNE compacte (décision
+  #    utilisateur du 26/12/2026) : AE consommés + CP consommés pour les
+  #    dépenses MAP / SIFAC ; les MAP ajoutent blocage de fond et solde
+  #    réservations (S1 : leur seule exposition UI hors exports fichiers).
+  if (source %in% c("MAP", "SIFAC") && all(c("ae", "cp") %in% names(d))) {
+    aux <- list(
+      tags$span(tags$strong("AE consommés : "), label_euro(d$ae[1])),
+      tags$span(tags$strong("CP consommés : "), label_euro(d$cp[1]))
+    )
+    if (source == "MAP")
+      aux <- c(aux, list(
+        tags$span(tags$strong("Blocage de fond : "), label_euro(d$bf[1])),
+        tags$span(tags$strong("Solde réservations : "), label_euro(d$sr[1]))
+      ))
+    sections[[length(sections) + 1]] <- tags$div(
+      titre_section_modale("circle-info", "Auxiliaires (valeurs brutes)"),
+      tags$div(class = "modale-aux", aux)
+    )
+  }
+
+  # 7. Répartition par compte (lignes intermédiaires de la dépense, AVANT
+  #    simplification — les reports d'engagement négatifs restent visibles).
+  #    Mises en forme « comme ailleurs » (décision du 26/12/2026) : Total
+  #    en tag de statut (couleur du statut de la ligne), composantes en
+  #    fond clair de leur couleur + gras si non nulles ; colonnes AE / CP
+  #    consommés ajoutées pour MAP / SIFAC.
+  if (!is.null(inter) && nrow(inter)) {
+    lignes <- inter[inter$id == id, , drop = FALSE]
+    if (nrow(lignes)) {
+      euros_rep <- c("Total", "Réservé", "Engagé (non payé)", "Payé",
+                     "Bloqué", "AE consommés", "CP consommés")
+      rep_df <- tibble::tibble(
+        Année = lignes$annee,
+        `Nature de la dépense` = lignes$nature,
+        CFI = lignes$cfi,
+        eOTP = lignes$eotp,
+        Total = lignes$reserve + lignes$engage + lignes$paye + lignes$bloque,
+        `Réservé` = lignes$reserve,
+        `Engagé (non payé)` = lignes$engage,
+        `Payé` = lignes$paye,
+        `Bloqué` = lignes$bloque
+      )
+      if (source %in% c("MAP", "SIFAC")) {
+        rep_df$`AE consommés` <- lignes$ae
+        rep_df$`CP consommés` <- lignes$cp
+      }
+      st_rep <- statut_depense(lignes$reserve, lignes$engage,
+                               lignes$paye, lignes$bloque)
+      sections[[length(sections) + 1]] <- tags$div(
+        titre_section_modale(
+          "layer-group",
+          "Répartition par compte (avant simplification)"),
+        table_modale(
+          rep_df, euros = euros_rep, rouge = euros_rep,
+          colonne_tag = "Total", statuts_tag = st_rep,
+          surbrillance = list(
+            `Réservé` = couleurs_depenses$reserve,
+            `Engagé (non payé)` = couleurs_depenses$engage,
+            `Payé` = couleurs_depenses$paye,
+            `Bloqué` = couleurs_depenses$bloque
+          )
+        )
+      )
+    }
+  }
+
+  # 8. Lignes BRUTES de la source (équivalent du « Détails MAP » v1 /
+  #    feuilles métadonnées, pour cette dépense seule) — style COMPACT
+  #    (.modale-brutes) et colonnes CLÉS en premier (décision utilisateur
+  #    du 26/12/2026).
+  brut <- NULL
+  if (source == "MAP" && !is.null(map_brut) && nrow(map_brut)) {
+    b <- map_brut[map_brut$id == sub("^map_", "", id), , drop = FALSE]
+    # TOUTES les colonnes du fichier importé (requises + optionnelles),
+    # hors colonnes INTERNES ajoutées par nettoyer_map (clés et champs
+    # extraits — décision du 26/12/2026) ; les colonnes clés EN PREMIER
+    # (décision utilisateur du 26/12/2026) : exercice, CFI (CF - Code),
+    # eOTP (eOTP : Code), puis les composantes brutes.
+    cols <- setdiff(names(b), cols_map_internes)
+    cles <- intersect(c("Exercice", "CF - Code", "eOTP : Code",
+                        "AE consommés", "CP consommés",
+                        "Solde réservations", "Blocage de fond"), cols)
+    cols <- c(cles, setdiff(cols, cles))
+    if (nrow(b) && length(cols))
+      brut <- list(
+        titre = "Lignes brutes MAP",
+        icone = "table",
+        df = b[, cols, drop = FALSE],
+        euros = intersect(c("AE consommés", "CP consommés",
+                            "Solde réservations", "Blocage de fond"), cols),
+        rouge = intersect(c("AE consommés", "CP consommés",
+                            "Solde réservations", "Blocage de fond"), cols)
+      )
+  } else if (source == "Métadonnées · Personnel" &&
+             !is.null(pers) && nrow(pers)) {
+    b <- pers[pers$id == sub("^rh_", "", id), , drop = FALSE]
+    if (nrow(b))
+      brut <- list(
+        titre = "Lignes brutes — personnel",
+        icone = "table",
+        df = tibble::tibble(Identifiant = b$id, Année = b$annee,
+                            Description = b$description,
+                            Réservé = b$reserve, Payé = b$paye,
+                            Notes = b$notes),
+        euros = c("Réservé", "Payé"),
+        rouge = c("Réservé", "Payé")
+      )
+  } else if (source == "Métadonnées · Autres dépenses" &&
+             !is.null(ad) && nrow(ad)) {
+    b <- ad[ad$id == sub("^dep_", "", id), , drop = FALSE]
+    if (nrow(b))
+      brut <- list(
+        titre = "Lignes brutes — autres dépenses",
+        icone = "table",
+        df = tibble::tibble(Identifiant = b$id, Nature = b$nature,
+                            Année = b$annee, Description = b$description,
+                            Réservé = b$reserve, Engagé = b$engage,
+                            Payé = b$paye, Bloqué = b$bloque,
+                            Notes = b$notes),
+        euros = c("Réservé", "Engagé", "Payé", "Bloqué"),
+        rouge = c("Réservé", "Engagé", "Payé", "Bloqué")
+      )
+  } else if (source == "SIFAC" && !is.null(sifac_brut) && nrow(sifac_brut)) {
+    # Lignes brutes du FLUX (toutes les colonnes du fichier importé —
+    # pipeline SIFAC branché, S2–S7) ; les colonnes clés EN PREMIER
+    # (décision utilisateur du 26/12/2026) : date initiale de
+    # l'engagement, centre fin., élément d'OTP, puis les deux montants du
+    # pipeline. Les montants sont formatés en euros ; les autres colonnes
+    # sont présentées en brut.
+    b <- sifac_brut[sifac_brut[["Numéro de flux"]] == sub("^sifac_", "", id),
+                    , drop = FALSE]
+    if (nrow(b)) {
+      cles <- intersect(c("Date initiale de l'engagement", "Centre fin.",
+                          "Elément d'OTP",
+                          "Montant engagé HTR", "Montant payé HTR"),
+                        names(b))
+      b <- b[, c(cles, setdiff(names(b), cles)), drop = FALSE]
+      brut <- list(
+        titre = "Lignes brutes SIFAC",
+        icone = "table",
+        df = b,
+        euros = intersect(c("Montant engagé HTR", "Montant payé HTR"),
+                          names(b)),
+        rouge = intersect(c("Montant engagé HTR", "Montant payé HTR"),
+                          names(b))
+      )
+    }
+  }
+  if (!is.null(brut))
+    sections[[length(sections) + 1]] <- tags$div(
+      titre_section_modale(brut$icone, brut$titre),
+      table_modale(brut$df, euros = brut$euros, rouge = brut$rouge,
+                   classe = "modale-brutes")
+    )
+
+  do.call(tags$div, c(list(class = "modale-contenu"), sections))
 }
 
 # Renderer de cellule « info-bulle » pour la colonne « Engagé (non payé) »
@@ -1416,6 +1900,154 @@ tbl_depenses <- function(dep, vent = NULL, config = NULL) {
     # Exclusion des colonnes auxiliaires (ae/cp/bf/sr des MAP) — cf.
     # cols_tbl_depenses ; « Ventilation » en suffixe (ordre actuel).
     select(any_of(c(cols_tbl_depenses, "Ventilation")))
+}
+
+# --- Filtres globaux du « Détail des dépenses » (décision du 26/12/2026) --
+# Ligne de filtres COMPACTS au-dessus du tableau : exercice, nature, CFI,
+# eOTP, statut de la dépense, source (MAP / SIFAC / Métadonnées) et — si un
+# fichier de ventilation valide est chargé — rubrique de ventilation.
+# SENTINELLES non vides (« __tous__ », « __aucun__ », « __non_ventilees__ »
+# — cf. piège selectize / valeur vide, AGENTS.md) ; selectInput natif
+# (selectize = FALSE) pour la compacité.
+
+# Source d'une dépense d'après le préfixe de l'identifiant (les deux
+# préfixes des métadonnées rh_/dep_ forment « Métadonnées » — le badge de
+# la modale, lui, détaille rh_ / dep_).
+source_depense <- function(id) {
+  if (startsWith(id, "map_")) "MAP"
+  else if (startsWith(id, "sifac_")) "SIFAC"
+  else if (startsWith(id, "rh_") || startsWith(id, "dep_")) "Métadonnées"
+  else "\u2014"
+}
+
+# Identifiants des dépenses ayant au moins un compte (ligne intermédiaire)
+# avec le CFI / eOTP donné. SENTINELLE « __tous__ » = pas de restriction ;
+# NULL si aucun filtre CFI/eOTP actif (ou pas d'intermédiaire) — la table
+# des dépenses n'est alors pas restreinte.
+ids_cfi_eotp <- function(inter, cfi = NULL, eotp = NULL) {
+  vide <- function(v) is.null(v) || identical(v, "__tous__")
+  if (vide(cfi) && vide(eotp))
+    return(NULL)
+  if (is.null(inter) || !nrow(inter))
+    return(NULL)
+  keep <- rep(TRUE, nrow(inter))
+  if (!vide(cfi)) keep <- keep & inter$cfi == cfi
+  if (!vide(eotp)) keep <- keep & inter$eotp == eotp
+  unique(inter$id[keep])
+}
+
+# Filtrage de la table des dépenses (colonnes françaises de tbl_depenses).
+# `filtres` : liste nommée (annee, nature, source, statut, rubrique) —
+# valeurs « __tous__ » / NULL = pas de restriction. `ids` : restriction
+# optionnelle par identifiant (CFI/eOTP, via ids_cfi_eotp). Le filtre
+# « statut » recalcule les statuts sur la table COMPLÈTE (indépendants
+# des autres filtres). Les exports fichiers ne passent PAS par ici
+# (table complète — décision du 26/12/2026).
+filtrer_tbl_depenses <- function(tbl, filtres = list(), ids = NULL) {
+  if (is.null(tbl) || !nrow(tbl))
+    return(tbl)
+  keep <- rep(TRUE, nrow(tbl))
+  f <- filtres
+  tous <- function(v) is.null(v) || identical(v, "__tous__")
+  if (!tous(f$annee) && "Année" %in% names(tbl))
+    keep <- keep & as.character(tbl$`Année`) == f$annee
+  if (!tous(f$nature) && "Nature de la dépense" %in% names(tbl))
+    keep <- keep & tbl$`Nature de la dépense` == f$nature
+  if (!tous(f$source) && "Identifiant" %in% names(tbl))
+    keep <- keep &
+      vapply(tbl$Identifiant, source_depense, character(1)) == f$source
+  if (!tous(f$statut)) {
+    st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+                         tbl$`Payé`, tbl$`Bloqué`)
+    lbl <- ifelse(is.na(st$label) | !nzchar(st$label), "__aucun__", st$label)
+    keep <- keep & lbl == f$statut
+  }
+  if (!tous(f$rubrique) && "Ventilation" %in% names(tbl)) {
+    rv <- tbl$Ventilation
+    rv <- ifelse(is.na(rv) | !nzchar(trimws(rv)), "__non_ventilees__", rv)
+    keep <- keep & rv == f$rubrique
+  }
+  if (!is.null(ids))
+    keep <- keep & tbl$Identifiant %in% ids
+  tbl[keep, , drop = FALSE]
+}
+
+# Ligne de filtres (UI) — un select natif COMPACT par critère. Les choix
+# sont déduits des DONNÉES affichées (table + intermédiaire) : seuls les
+# critères présents dans les données proposent des valeurs. RENDU dans un
+# output DÉDIÉ (output$depenses_filtres) : un selectInput rendu dans le
+# même output que la table (qui dépend des filtres) serait remonté à
+# chaque changement de filtre et verrait sa valeur réinitialisée (piège
+# du remontage — AGENTS.md). `inter` : tableau intermédiaire (choix CFI /
+# eOTP) ; la rubrique n'est proposée que si la colonne « Ventilation »
+# existe (fichier de ventilation valide chargé).
+filtres_depenses_ui <- function(tbl, inter = NULL) {
+  if (is.null(tbl) || !nrow(tbl))
+    return(NULL)
+
+  sel <- function(id, libelle, choix) {
+    # Option « Tous » par défaut (absente des choix déduits des données —
+    # présente d'office pour statut / rubrique, construits ci-dessous).
+    if (!("__tous__" %in% names(choix)))
+      choix <- c(setNames("__tous__", "Tous"), choix)
+    tags$div(
+      class = "filtre-item",
+      tags$span(class = "filtre-label", libelle),
+      selectInput(id, NULL, choix, selected = "__tous__",
+                  selectize = FALSE)
+    )
+  }
+  vals <- function(v) {
+    v <- v[!is.na(v) & nzchar(trimws(as.character(v)))]
+    setNames(sort(unique(as.character(v))), sort(unique(as.character(v))))
+  }
+
+  items <- list()
+  if ("Année" %in% names(tbl))
+    items[[length(items) + 1]] <-
+      sel("filtre_annee", "Exercice", vals(tbl$`Année`))
+  if ("Nature de la dépense" %in% names(tbl))
+    items[[length(items) + 1]] <-
+      sel("filtre_nature", "Nature", vals(tbl$`Nature de la dépense`))
+  if (!is.null(inter) && nrow(inter)) {
+    items[[length(items) + 1]] <- sel("filtre_cfi", "CFI", vals(inter$cfi))
+    items[[length(items) + 1]] <-
+      sel("filtre_eotp", "eOTP", vals(inter$eotp))
+  }
+  # Statut de la dépense (mêmes règles que la colonne « Total » —
+  # statuts calculés sur la table COMPLÈTE).
+  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+                       tbl$`Payé`, tbl$`Bloqué`)
+  lbls <- st$label
+  statuts <- sort(unique(lbls[!is.na(lbls) & nzchar(lbls)]))
+  choix_statut <- c(
+    setNames("__tous__", "Tous"),
+    setNames(statuts, statuts),
+    if (any(is.na(lbls) | !nzchar(lbls)))
+      setNames("__aucun__", "(sans statut)")
+  )
+  items[[length(items) + 1]] <-
+    sel("filtre_statut", "Statut", choix_statut)
+  if ("Identifiant" %in% names(tbl))
+    items[[length(items) + 1]] <- sel(
+      "filtre_source", "Source",
+      vals(vapply(tbl$Identifiant, source_depense, character(1))))
+  # Rubrique de ventilation — uniquement si le fichier est chargé.
+  if ("Ventilation" %in% names(tbl)) {
+    rv <- tbl$Ventilation
+    choix_rub <- c(
+      setNames("__tous__", "Toutes"),
+      vals(rv),
+      if (any(is.na(rv) | !nzchar(trimws(rv))))
+        setNames("__non_ventilees__", "(non ventillée)")
+    )
+    items[[length(items) + 1]] <-
+      sel("filtre_rubrique", "Ventilation", choix_rub)
+  }
+
+  if (!length(items))
+    return(NULL)
+  tags$div(class = "filtres-depenses", items)
 }
 
 # --- Métadonnées : infos générales + répartition (E1.6b) ---------
@@ -1576,6 +2208,14 @@ cols_map_dates_optionnelles <- c(
   "Cde achat : Date création",
   "Fact : Date création"
 )
+
+# Colonnes INTERNES ajoutées par nettoyer_map() (clés de regroupement et
+# champs extraits de « Résa : Texte ») : elles ne proviennent PAS du
+# fichier importé — exclues de la présentation « lignes brutes » de la
+# modale de détail (décision du 26/12/2026 : présenter les colonnes du
+# FICHIER).
+cols_map_internes <- c("id", "type_depense", "dplt", "cmde", "fact",
+                       "e_matricule", "e_nom", "e_deplacement")
 
 # Liste complète (optionnelles texte + dates), triée — source de vérité pour
 # la page Aide (colonnes MAP attendues).
@@ -1807,6 +2447,12 @@ description_cmde <- function(date, fournisseur, texte_correspondance, poste, fac
   )
 }
 
+# Valeurs uniques d'un champ, concaténées (« a, b ») — utilisé pour la
+# description SIFAC (portage de la v1 : resume_champ).
+resume_champ <- function(champ) {
+  paste(unique(champ), collapse = ", ")
+}
+
 notes_map <- function(cfi, eotp) {
   "CFI : " %p% paste(unique(cfi), collapse = ",") %p% ", eOTP : " %p% paste(unique(eotp), collapse = ",")
 }
@@ -2016,10 +2662,10 @@ somme_na <- function(x) {
 }
 
 # Tableau intermédiaire : agrégation des lignes brutes des sources par
-# (id, année, nature, cfi, eotp) ; ids PRÉFIXÉS par la source (rh_/dep_/map_).
-# Champs numériques sommés : reserve, engage, paye, bloque + auxiliaires
-# ae/cp/bf/sr (MAP : sommes brutes des composantes ; SIFAC : ae=engagé,
-# cp=payé, bf=sr=NA — E3 ; métadonnées : NA). `description` et `notes` —
+# (id, année, nature, cfi, eotp) ; ids PRÉFIXÉS par la source (rh_/dep_/
+# map_/sifac_). Champs numériques sommés : reserve, engage, paye, bloque
+# + auxiliaires ae/cp/bf/sr (MAP : sommes brutes des composantes ; SIFAC :
+# ae = Σ engagé, cp = Σ payé, bf = sr = NA — S2–S3 ; métadonnées : NA). `description` et `notes` —
 # unitaires par dépense — sont rattachées AU NIVEAU DE LA DÉPENSE : pour MAP,
 # calcul_depenses_map() construit la description depuis la première ligne de
 # chaque dépense (les champs varient dans un id — ex. « Fact : Texte en-tête »),
@@ -2036,6 +2682,11 @@ tableau_intermediaire <- function(dep_p, dep_ad, dep_map_brut,
     t <- dep_p |>
       mutate(id = paste0("rh_", id), nature = "Personnel",
              annee = as.numeric(annee), cfi = "\u2014", eotp = "\u2014",
+             # Colonnes vides en Excel lues comme LOGIQUES (NA) : coercion
+             # en numérique AVANT replace_na — sinon 0 est coercé en FALSE
+             # (bug latent : colonnes logiques FALSE dans l'intermédiaire,
+             # révélé par la modale de détail — label_euro sur FALSE).
+             across(any_of(c("reserve", "paye")), as.numeric),
              engage = 0, bloque = 0) |>
       tidyr::replace_na(list(reserve = 0, paye = 0))
     for (v in vides_na) t[[v]] <- NA_real_
@@ -2048,7 +2699,10 @@ tableau_intermediaire <- function(dep_p, dep_ad, dep_map_brut,
   } else {
     t <- dep_ad |>
       mutate(id = paste0("dep_", id), annee = as.numeric(annee),
-             cfi = "\u2014", eotp = "\u2014") |>
+             cfi = "\u2014", eotp = "\u2014",
+             # Coercion numérique avant replace_na — cf. branche Personnel.
+             across(any_of(c("reserve", "engage", "paye", "bloque")),
+                    as.numeric)) |>
       tidyr::replace_na(list(reserve = 0, engage = 0, paye = 0, bloque = 0))
     for (v in vides_na) t[[v]] <- NA_real_
     t |> select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
@@ -2083,11 +2737,53 @@ tableau_intermediaire <- function(dep_p, dep_ad, dep_map_brut,
       select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
   }
 
-  # SIFAC (E3) : dep_sifac_brut encore NULL — nature « Fonctionnement »,
-  # ae = engagé, cp = payé, bf = sr = NA, cfi = Centre fin., eotp = « — »,
-  # année = year(Date initiale de l'engagement) par ligne (S5–S6).
+  # SIFAC : agrégat fin (id, année) depuis les lignes brutes — nature
+  # « Fonctionnement » (S5), année = year(Date initiale de l'engagement)
+  # PAR LIGNE (S6 — le min(année) au niveau dépense est pris par
+  # depenses_depuis_intermediaire), cfi = Centre fin. / eOTP = tiret si
+  # vide (S7 — Elément d'OTP vide en SIFAC), engage = Σ « Montant engagé
+  # HTR » − Σ « Montant payé HTR » (S2), reserve = bloque = 0 ;
+  # auxiliaires ae = Σ engagé, cp = Σ payé, bf = sr = NA (S2–S3).
+  # Description/notes rattachées au niveau dépense (id), comme MAP —
+  # même construction que la v1 (resume_champ : valeurs uniques de
+  # chaque champ, concaténées).
+  sf <- if (is.null(dep_sifac_brut) || nrow(dep_sifac_brut) == 0) {
+    tibble::tibble()
+  } else {
+    fin <- dep_sifac_brut |>
+      mutate(annee = as.numeric(lubridate::year(`Date initiale de l'engagement`)),
+             nature = "Fonctionnement",
+             cfi = tiret_si_vide(`Centre fin.`),
+             eotp = tiret_si_vide(`Elément d'OTP`),
+             id = `Numéro de flux`) |>
+      group_by(id, annee, nature, cfi, eotp) |>
+      summarise(reserve = 0,
+                ae = sum(`Montant engagé HTR`, na.rm = TRUE),
+                paye = sum(`Montant payé HTR`, na.rm = TRUE),
+                bloque = 0,
+                .groups = "drop") |>
+      mutate(engage = ae - paye,   # v1 : engage = engagé − payé
+             cp = paye,
+             bf = NA_real_,        # S3 : pas de blocage de fonds en SIFAC
+             sr = NA_real_)        # S2 : pas de réservation en SIFAC
+    dn <- dep_sifac_brut |>
+      group_by(`Numéro de flux`) |>
+      summarise(
+        description = paste(resume_champ(`Nom du tiers`),
+                            resume_champ(`Libellé du flux`),
+                            resume_champ(`Libellé Compte général`),
+                            sep = " / "),
+        notes = notes_map(`Centre fin.`, `Elément d'OTP`),
+        .groups = "drop") |>
+      mutate(id = `Numéro de flux`) |>
+      select(id, description, notes)
+    fin |>
+      left_join(dn, by = "id") |>
+      mutate(id = paste0("sifac_", id)) |>
+      select(id, annee, nature, cfi, eotp, description, notes, all_of(vides))
+  }
 
-  out <- bind_rows(p, a, mp)
+  out <- bind_rows(p, a, mp, sf)
   if (nrow(out) == 0)
     return(NULL)
   out
@@ -2278,13 +2974,27 @@ fusionner_map <- function(res) {
   bind_rows(res)
 }
 
-# --- Dépenses SIFAC (E3 — lecture et vérification seulement) ----------
+# Fusion des fichiers SIFAC valides (un élément par puce) : un fichier
+# invalide (NULL — illisible — ou vide) ne s'exclut que LUI-MÈME du calcul
+# (même principe que fusionner_map, C4 assoupli). Retourne NULL si aucun
+# fichier valide. Pas d'harmonisation de type nécessaire : les exports
+# SIFAC sont homogènes (Numéro de flux en character, dates en POSIXct,
+# montants en numeric — vérifié sur le jeu dotations).
+fusionner_sifac <- function(res) {
+  res <- Filter(function(x) !is.null(x) && nrow(x) > 0, res)
+  if (length(res) == 0)
+    return(NULL)
+  bind_rows(res)
+}
+
+# --- Dépenses SIFAC (E3 — lecture, vérification, pipeline données) -----
 # Portage fidèle de la lecture SIFAC de la v1 (contrat figé, AGENTS.md) :
-# colonnes requises + lecture brute protégée. Le nettoyage et le calcul
-# (nettoyer_sifac / calcul_depenses_sifac) et le câblage dans depenses()
-# arrivent en E3 ; pour l'instant (harmonisation onboarding), les puces
-# SIFAC s'appuient sur la lecture + la vérification des colonnes pour le
-# statut et les erreurs par fichier.
+# colonnes requises + lecture brute protégée. Le calcul des dépenses
+# s'appuie sur le tableau INTERMÉDIAIRE (branche SIFAC de
+# tableau_intermediaire — décisions S2–S7) plutôt que sur l'ancien
+# calcul_depenses_sifac() de la v1 : même sémantique (engage = engagé −
+# payé, reserve = bloque = 0, nature « Fonctionnement »), plus les
+# auxiliaires ae/cp (S2) et bf/sr = NA (S2–S3).
 
 cols_sifac_requises <- c(
   "Numéro de flux",
@@ -2361,7 +3071,8 @@ valider_sifac <- function(fichier) {
       donnees = NULL
     ))
   }
-  # nettoyage + calcul : E3 — `donnees` n'est pas encore versé depenses()
+  # `donnees` = lignes validées, versées au pipeline (fusionner_sifac →
+  # depenses_sifac_brutes → tableau_intermediaire, branche SIFAC).
   list(ok = TRUE, raison = NULL, donnees = s)
 }
 
@@ -3287,9 +3998,238 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 /* Descriptif de dépense avec info-bulle (colonnes masquées Nature /
    Identifiant / Notes exposées au survol — décision du 26/12/2026) :
-   curseur « aide » pour signaler l'info-bulle. */
+   curseur « aide » pour signaler l'info-bulle. Utilisée par l'info-bulle
+   AE/CP de la tuile « Consommation par exercice » (creer_cellule_survol_ae_cp). */
 .description-survol {
   cursor: help;
+}
+/* Descriptif CLIQUABLE du détail des dépenses (décision du 26/12/2026 —
+   remplace l'info-bulle au survol) : curseur « pointeur », teal de la
+   marque au survol — PAS de souligné (décision utilisateur du
+   26/12/2026 : le texte reste naturel, le clic est signalé par le
+   curseur et la modale). Ouvre la modale de détail (modale_depense). */
+.description-lien {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.description-lien:hover {
+  color: #3b9e95;
+}
+/* Modale de détail d'une dépense (modale_depense) */
+.modale-entete {
+  margin-bottom: 12px;
+}
+.modale-entete h5 {
+  display: inline;
+  margin-right: 8px;
+}
+.modale-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 0.35rem;
+  background-color: #003d4c; /* pétrole */
+  color: #ffffff;
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+/* Titre de sous-section de la modale : MÊME style que les intertitres de
+   la sidebar (.sidebar-section-titre — capitales, graisse, lettrage) mais
+   en pétrole pour rester lisible sur fond clair (décision utilisateur du
+   26/12/2026). */
+.modale-titre-section {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 14px 0 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #003d4c; /* pétrole */
+}
+/* Croix de fermeture — coin haut droit de la modale (la croix par défaut
+   de modalDialog est désactivée : closebutton = FALSE). Positionnée
+   relativement à .modal-content (position: relative en Bootstrap 5). */
+.modale-fermer-haut {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 1;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: #6c757d;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.modale-fermer-haut:hover {
+  color: #003d4c; /* pétrole */
+  background-color: #f5f3ef;
+}
+/* Première ligne de synthèse de la modale : Total (tag de statut),
+   libellé du statut en clair, nature, année, ventilation — une seule
+   ligne qui passe à la ligne si l'espace manque (flex-wrap). */
+.modale-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 8px 0 4px;
+  font-size: 0.9rem;
+}
+.modale-champ-libelle {
+  color: #6c665f;
+  font-weight: 600;
+}
+.modale-statut {
+  color: #6c665f;
+}
+/* Composantes de la dépense — mini-tuiles (rappel des tuiles « Composantes
+   de la dépense » de la page Synthèse ; décision du 26/12/2026) : fond au
+   fond PLEIN de la couleur de la composante, texte lisible (fg_lisible,
+   couleur en inline dans modale_depense). Deux lignes (sans / avec
+   simplification) avec légende quand la simplification a modifié des
+   valeurs. */
+.modale-composantes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.modale-tuile {
+  flex: 1 1 130px;
+  min-width: 115px;
+  padding: 6px 10px;
+  border-radius: 0.4rem;
+}
+.modale-tuile-titre {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+}
+.modale-tuile-valeur {
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.modale-tuile-legende {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6c665f;
+  margin: 6px 0 2px;
+}
+/* Auxiliaires bruts (AE/CP, + blocage/solde pour MAP) — UNE ligne compacte. */
+.modale-aux {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 0.9rem;
+  margin-bottom: 8px;
+}
+/* Lignes brutes de la source — style COMPACT (police réduite, padding
+   resserré ; décision utilisateur du 26/12/2026). */
+.modale-brutes .modale-table {
+  font-size: 0.78rem;
+}
+.modale-brutes .modale-table th,
+.modale-brutes .modale-table td {
+  padding: 2px 6px;
+}
+/* Surbrillance de la ligne survolée dans les tables de lignes brutes
+   (décision utilisateur du 26/12/2026) : teal pâle de la marque. */
+.modale-brutes .modale-table tbody tr:hover {
+  background-color: #e8f3f2;
+}
+/* Filtres globaux du « Détail des dépenses » — ligne compacte (décision
+   du 26/12/2026) : libellé minuscule au-dessus d'un select natif étroit. */
+.filtres-depenses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+.filtres-depenses .filtre-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 0; /* annule la marge du .form-group shiny-input-container */
+}
+/* Conteneurs rendus par selectInput (bslib/shiny) : largeur contenue. */
+.filtres-depenses .shiny-input-container {
+  width: auto;
+  margin-bottom: 0;
+}
+.filtres-depenses .filtre-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9a938c;
+}
+.filtres-depenses .form-select {
+  font-size: 0.8rem;
+  padding: 0.15rem 1.7rem 0.15rem 0.5rem;
+  width: auto;
+  max-width: 200px;
+}
+/* Boutons d'export / impression du « Détail des dépenses » — compacts
+   (décision utilisateur du 26/12/2026). */
+.depenses-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.depenses-actions .btn,
+.depenses-actions .shiny-download-link {
+  padding: 0.15rem 0.55rem;
+  font-size: 0.8rem;
+}
+.depenses-actions strong {
+  font-size: 0.8rem;
+}
+.modale-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+}
+.modale-table th,
+.modale-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #e3e0da;
+  text-align: left;
+}
+.modale-table th {
+  background-color: #f5f3ef;
+}
+.modale-rouge {
+  color: #B24C59; /* rouge danger — négatifs */
+}
+/* Modale de détail élargie à 90 % de la largeur du viewport (constat
+   utilisateur du 26/12/2026 — le tableau des lignes brutes MAP débordait
+   de la modale de taille « l »). S'applique aux .modal-dialog de l'app ;
+   la taille Bootstrap reste le repli si ce CSS ne charge pas. */
+.modal-dialog {
+  max-width: 90vw;
+}
+/* Conteneur défilant des tables de la modale : une table plus large que
+   la modale (nombreuses colonnes — lignes brutes MAP/SIFAC) défile
+   horizontalement au lieu de déborder. overflow-x: auto suffit — la
+   hauteur s'adapte au contenu (pas de défilement vertical ici). */
+.modale-defile {
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+.modale-defile > .modale-table {
+  margin-bottom: 0;
 }
 "
 
@@ -3636,21 +4576,20 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
           "(mission, commande de fin d'année), l'engagement et le paiement ",
           "peuvent tomber sur des exercices différents — ici tout est ",
           "regroupé sur l'année où la dépense a été initialement engagée. ",
-          "Voir l'onglet dédié pour le détail."
+          "Cliquez sur le descriptif de la dépense pour en voir le détail."
+        ),
+        tags$li(
+          tags$strong("Détail par clic : "),
+          "cliquez sur le descriptif d'une dépense pour ouvrir une modale ",
+          "détaillée (montants et statut, auxiliaires MAP bruts, répartition ",
+          "par compte, lignes brutes de la source). Les colonnes masquées ",
+          "(nature, identifiant, notes) y sont exposées."
         ),
         tags$li(
           tags$strong("Exports : "),
           "CSV, Excel, ODS ; « Imprimer » n'imprime que le tableau."
         )
       )
-    ),
-    "Détails MAP" = aide_avenir(
-      "Détails MAP", "E2",
-      "Détail des dépenses MAP IRD (fichiers multiples, chips)."
-    ),
-    "Détails SIFAC" = aide_avenir(
-      "Détails SIFAC", "E3",
-      "Détail des dépenses SIFAC (plusieurs lignes par n° de flux)."
     ),
     "Ventilation budgétaire" = aide_avenir(
       "Ventilation budgétaire", "E4",
@@ -4015,6 +4954,25 @@ page_depenses <- function() {
     class = "page-depenses",
     card(
       card_header(icon("table"), "Détail des dépenses"),
+      # Ligne explicative (décision utilisateur du 26/12/2026) : le
+      # descriptif est cliquable et ouvre la modale de détail.
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " Cliquez sur la description d'une dépense pour en afficher les ",
+        "détails."
+      ),
+      # Filtres globaux COMPACTS (output dédié — les selects sont rendus
+      # INDÉPENDAMMENT de la table pour ne pas être remontés à chaque
+      # changement de filtre : cf. filtres_depenses_ui).
+      uiOutput("depenses_filtres"),
+      # Boutons d'export / impression — STATIQUES (indépendants des
+      # données et des filtres), style compact (.depenses-actions).
+      tags$div(
+        class = "depenses-actions",
+        boutons_export_std("depenses",
+                           cible = "#depenses_table_impression")
+      ),
       uiOutput("depenses_table")
     ),
     # Table COMPLÈTE pour l'impression : toutes les lignes (pagination
@@ -4170,8 +5128,10 @@ page_aide <- function() {
       card_body(
         tags$p(
           "Exports de flux SIFAC (un ou plusieurs fichiers .xlsx ; plusieurs ",
-          "lignes par n° de flux). Le nettoyage et le calcul des dépenses ",
-          "SIFAC arrivent à l'étape E3."
+          "lignes par n° de flux). Les dépenses SIFAC sont calculées (engagé ",
+          "et payé ; « Montant engagé HTR » / « Montant payé HTR ») et ",
+          "présentées dans le détail des dépenses — cliquez sur un descriptif ",
+          "pour en voir le détail (lignes du flux)."
         ),
         tags$h6("Colonnes requises"),
         liste_colonnes(cols_sifac_requises)
@@ -4296,8 +5256,6 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
   c(
     conso       = sources_depenses,   # Vue annuelle
     detail      = sources_depenses,   # Détail des dépenses
-    map         = map_ok,             # Détails MAP
-    sifac       = sifac_ok,           # Détails SIFAC
     ventilation = vent_ok || sources_depenses  # Ventilation budgétaire
   )
 }
@@ -4412,8 +5370,6 @@ ui <- tagList(
         var CLES = {
           'Vue annuelle': 'conso',
           'Détail des dépenses': 'detail',
-          'Détails MAP': 'map',
-          'Détails SIFAC': 'sifac',
           'Ventilation budgétaire': 'ventilation'
         };
         function titre(el) {
@@ -4494,13 +5450,7 @@ ui <- tagList(
                        page_conso_annuelle())),
     nav_menu("Dépenses", icon = icon("euro-sign"),
              nav_panel("Détail des dépenses",
-                       page_depenses()),
-             nav_panel("Détails MAP",
-                       section_a_venir("E2", "Détails MAP",
-                         "Détail des dépenses MAP IRD (fichiers multiples, chips).")),
-             nav_panel("Détails SIFAC",
-                       section_a_venir("E3", "Détails SIFAC",
-                         "Détail des dépenses SIFAC (plusieurs lignes par n° de flux)."))),
+                       page_depenses())),
     nav_menu("Ventilation", icon = icon("chart-pie"),
              nav_panel("Ventilation budgétaire",
                        section_a_venir("E4", "Ventilation budgétaire",
@@ -4575,7 +5525,10 @@ server <- function(input, output, session) {
       rv$nonce
       fileInput(
         paste0(id, "_ajouter"), NULL, multiple = multiple, accept = accept,
-        buttonLabel = bouton
+        buttonLabel = bouton,
+        # Traduction du placeholder par défaut de shiny::fileInput
+        # (« No file selected » — décision utilisateur du 26/12/2026).
+        placeholder = "Aucun fichier sélectionné"
       )
     })
 
@@ -4687,19 +5640,30 @@ server <- function(input, output, session) {
 
   depenses_map <- reactive(depenses_map_brutes() |> calcul_depenses_map())
 
-  # SIFAC (E3) et ventilation (E4) : puces + statuts câblés, mais
-  # pipelines (nettoyage, calcul, affectation) pas encore branchés.
+  # --- Dépenses SIFAC (pipeline données, E3) -------------------------------
+  # Fusion des fichiers VALIDES uniquement (fusionner_sifac : un invalide
+  # s'exclut lui-même — C4 assoupli) ; les `donnees` validées viennent des
+  # puces (chips_sifac$verifs()). Le calcul des dépenses passe par le
+  # tableau INTERMÉDIAIRE (branche SIFAC de tableau_intermediaire — S2–S7),
+  # comme MAP et les métadonnées.
+  depenses_sifac_brutes <- reactive(
+    fusionner_sifac(lapply(chips_sifac$verifs(), function(v) v$donnees))
+  )
+
+  # Ventilation (E4) : puces + statuts câblés, mais pipeline (affectation,
+  # consommation par rubrique) pas encore branché.
 
   # Tableau INTERMÉDIAIRE (S7) : socle commun du tableau des dépenses ET de
   # la vue agrégée par compte (tuile « Consommation par exercice, CFI et
   # eOTP » — page « Vue annuelle »). Granularité (id, année, nature, cfi,
-  # eotp), AVANT simplification. SIFAC (E3) reste absent (NULL).
+  # eotp), AVANT simplification. Les 4 sources y contribuent (SIFAC :
+  # branche dédiée — S2–S7).
   tbl_inter <- reactive(
     tableau_intermediaire(
       dep_p = personnel(),
       dep_ad = autres_depenses(),
       dep_map_brut = depenses_map_brutes(),
-      dep_sifac_brut = NULL      # E3
+      dep_sifac_brut = depenses_sifac_brutes()
     )
   )
 
@@ -4838,15 +5802,15 @@ server <- function(input, output, session) {
         "✖ Aucun fichier SIFAC valide (voir l'erreur ci-dessous)."
       ))
 
-    tagList(
-      tags$div(
-        class = "statut-import statut-ok",
-        paste0("✔ ", n_ok, " fichier(s) SIFAC chargé(s).")
-      ),
-      tags$div(
-        class = "statut-import",
-        "Calcul et détail des dépenses : étape E3."
-      )
+    # Nombre de dépenses = nombre de flux distincts (pipeline branché :
+    # fusion -> tableau_intermediaire, branche SIFAC — décisions S2–S7).
+    n_dep <- depenses_sifac_brutes() |>
+      dplyr::distinct(`Numéro de flux`) |>
+      nrow()
+    tags$div(
+      class = "statut-import statut-ok",
+      paste0("✔ ", n_ok, " fichier(s) SIFAC chargé(s) — ",
+             n_dep, " dépense(s) (flux).")
     )
   })
 
@@ -5231,6 +6195,22 @@ server <- function(input, output, session) {
     tbl_depenses(depenses(), vent_donnees()$ventilation, vent_donnees()$configuration)
   )
 
+  # Table des dépenses FILTRÉE (filtres globaux — décision du
+  # 26/12/2026) : table affichée ET table d'impression (WYSIWYG). Les
+  # exports fichiers ne passent PAS par le filtrage (table complète).
+  tbl_depenses_filtree <- reactive({
+    ids <- ids_cfi_eotp(tbl_inter(), input$filtre_cfi, input$filtre_eotp)
+    filtrer_tbl_depenses(
+      tbl_depenses_rv(),
+      list(annee = input$filtre_annee,
+           nature = input$filtre_nature,
+           source = input$filtre_source,
+           statut = input$filtre_statut,
+           rubrique = input$filtre_rubrique),
+      ids
+    )
+  })
+
   # Les explications (sémantique des composantes de la dépense, note de
   # simplification MAP) ont été déplacées dans l'aide contextuelle du
   # tiroir « ? » (output$aide_contextuelle, décision utilisateur du
@@ -5279,53 +6259,51 @@ server <- function(input, output, session) {
     `Bloqué`           = couleurs_depenses$bloque
   )
   # Colonnes masquées à l'affichage mais CONSERVÉES dans les exports
-  # (CSV/Excel/ODS) et exposées en info-bulle sur la Description (décision
-  # utilisateur du 26/12/2026) : le survol du descriptif révèle la nature,
-  # l'identifiant et les notes (curseur « aide », cf. .description-survol).
+  # (CSV/Excel/ODS) et exposées dans la MODALE de détail (décision
+  # utilisateur du 26/12/2026) : le clic sur le descriptif ouvre la modale
+  # (modale_depense) qui révèle la nature, l'identifiant, les notes et le
+  # détail complet de la dépense (cf. .description-lien).
   # La table d'impression reprend le même masquage (WYSIWYG) — les données
   # complètes restent dans les exports fichiers.
   depenses_cachees <- c("Nature de la dépense", "Identifiant", "Notes")
-  depenses_survol <- c(
-    `Nature de la dépense` = "Nature",
-    `Identifiant` = "Identifiant",
-    `Notes` = "Notes"
-  )
+
+  # Filtres globaux (rendu DÉDIÉ — cf. filtres_depenses_ui : les selects
+  # ne doivent PAS dépendre des valeurs des filtres, sinon remontage et
+  # réinitialisation à chaque changement — piège du remontage, AGENTS.md).
+  output$depenses_filtres <- renderUI({
+    filtres_depenses_ui(tbl_depenses_rv(), tbl_inter())
+  })
 
   output$depenses_table <- renderUI({
-    tbl <- tbl_depenses_rv()
+    tbl <- tbl_depenses_filtree()
     if (is.null(tbl))
       return(NULL)
     # Montants NUMÉRIQUES (tri numérique, statuts, surbrillance, rouge
     # des négatifs, exports fichiers) ; reactable les formate (colFormat,
     # locale fr — décision du 26/12/2026). Seul le tag statut « Total »
     # (renderer) est formaté en label_euro.
-    tagList(
-      tags$div(style = "margin-bottom: 10px;",
-               boutons_export_std("depenses",
-                                  cible = "#depenses_table_impression")),
-      reactable_std(
-        tbl,
-        colonnes_euro = depenses_euro,
-        colonnes_grasses = depenses_grasses,
-        colonnes_largeur = depenses_largeur,
-        surbrillance_non_nul = depenses_surbrillance,
-        # Montants négatifs en rouge (reports d'engagement quand la
-        # simplification est désactivée — décision du 26/12/2026, même
-        # traitement que la tuile « Consommation par exercice »).
-        styles = list(
-          Total = style_rouge_negatif(),
-          `Réservé` = style_rouge_negatif(),
-          `Engagé (non payé)` = style_rouge_negatif(),
-          `Payé` = style_rouge_negatif(),
-          `Bloqué` = style_rouge_negatif()
-        ),
-        tags_statut = statuts_colonne_total(tbl),
-        show_page_size = TRUE,
-        colonnes_cachees = depenses_cachees,
-        renderers = list(Description = creer_cellule_description(
-          tbl, depenses_survol
-        ))
-      )
+    reactable_std(
+      tbl,
+      colonnes_euro = depenses_euro,
+      colonnes_grasses = depenses_grasses,
+      colonnes_largeur = depenses_largeur,
+      surbrillance_non_nul = depenses_surbrillance,
+      # Montants négatifs en rouge (reports d'engagement quand la
+      # simplification est désactivée — décision du 26/12/2026, même
+      # traitement que la tuile « Consommation par exercice »).
+      styles = list(
+        Total = style_rouge_negatif(),
+        `Réservé` = style_rouge_negatif(),
+        `Engagé (non payé)` = style_rouge_negatif(),
+        `Payé` = style_rouge_negatif(),
+        `Bloqué` = style_rouge_negatif()
+      ),
+      tags_statut = statuts_colonne_total(tbl),
+      show_page_size = TRUE,
+      colonnes_cachees = depenses_cachees,
+      # Descriptif CLIQUABLE (modale de détail — décision du 26/12/2026) :
+      # le clic envoie l'identifiant (input$depense_clic → observeEvent).
+      renderers = list(Description = creer_cellule_lien_description(tbl))
     )
   })
 
@@ -5337,10 +6315,12 @@ server <- function(input, output, session) {
   # `height: 0` — JAMAIS `display: none`, qui empêcherait l'initialisation
   # de reactable (0 ligne rendue).
   output$depenses_table_impression <- renderReactable({
-    tbl <- tbl_depenses_rv()
+    tbl <- tbl_depenses_filtree()
     if (is.null(tbl))
       return(NULL)
-    # Même table numérique + colFormat que la table affichée (WYSIWYG).
+    # Même table numérique + colFormat que la table affichée (WYSIWYG —
+    # y compris le FILTRAGE global : l'impression reprend la vue
+    # affichée, décision du 26/12/2026).
     reactable_std(
       tbl,
       colonnes_euro = depenses_euro,
@@ -5357,13 +6337,50 @@ server <- function(input, output, session) {
       ),
       tags_statut = statuts_colonne_total(tbl),
       colonnes_cachees = depenses_cachees,
-      renderers = list(Description = creer_cellule_description(
-        tbl, depenses_survol
-      )),
+      # Descriptif en TEXTE BRUT à l'impression (le lien vers la modale
+      # n'a pas de sens dans la fenêtre d'impression).
       pagination = FALSE,
       searchable = FALSE
     )
   })
+
+  # --- Modale de détail d'une dépense (clic sur le descriptif) -----------
+  # Le renderer `creer_cellule_lien_description` envoie l'identifiant de la
+  # dépense (Shiny.setInputValue 'depense_clic', priorité « event » — chaque
+  # clic déclenche cet observateur, même pour la même dépense). Le contenu
+  # est construit par la fonction PURE `modale_depense` depuis les MÊMES
+  # réactifs que le tableau des dépenses, puis affiché dans une modale.
+  observeEvent(input$depense_clic, {
+    id <- input$depense_clic
+    contenu <- modale_depense(
+      dep = depenses(),
+      id = id,
+      inter = tbl_inter(),
+      map_brut = depenses_map_brutes(),
+      pers = personnel(),
+      ad = autres_depenses(),
+      sifac_brut = depenses_sifac_brutes(),
+      vent = vent_donnees()$ventilation,
+      config = vent_donnees()$configuration
+    )
+    if (is.null(contenu))
+      return()
+    # closebutton = FALSE : la croix de fermeture est rendue DANS le
+    # contenu (modale-fermer-haut, coin haut droit) ; le bouton de pied
+    # est COMPACT (btn-sm — décision utilisateur du 26/12/2026).
+    showModal(modalDialog(
+      contenu,
+      footer = tags$button(
+        type = "button",
+        class = "btn btn-sm btn-outline-secondary modale-fermer-bas",
+        "data-bs-dismiss" = "modal",
+        "Fermer"
+      ),
+      size = "l",
+      easyClose = TRUE,
+      closebutton = FALSE
+    ))
+  }, ignoreInit = TRUE)
 
   # Handlers d'export serveur (csv/xlsx/ods) du tableau des dépenses.
   enregistrer_exports_tableau(

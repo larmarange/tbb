@@ -649,31 +649,27 @@ test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées"
   env <- tbb_v2_charger()
   f <- env$nav_dispo_calc
   # Rien chargé : aucun onglet additionnel (Synthèse et Aide non concernés —
-  # toujours visibles, gérés côté JS)
+  # toujours visibles, gérés côté JS). NB : les pages « Détails MAP » /
+  # « Détails SIFAC » ont été supprimées (absorbées par la modale de détail
+  # — décision du 26/12/2026) ; les clés map/sifac n'existent plus.
   expect_equal(f(FALSE, FALSE, FALSE, FALSE),
-               c(conso = FALSE, detail = FALSE, map = FALSE, sifac = FALSE,
-                 ventilation = FALSE))
+               c(conso = FALSE, detail = FALSE, ventilation = FALSE))
   # Métadonnées seules : consommation, détail, ventilation
   expect_equal(f(TRUE, FALSE, FALSE, FALSE),
-               c(conso = TRUE, detail = TRUE, map = FALSE, sifac = FALSE,
-                 ventilation = TRUE))
-  # MAP seule : + Détails MAP
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
+  # MAP seule : consommation, détail, ventilation (pas d'onglet dédié)
   expect_equal(f(FALSE, TRUE, FALSE, FALSE),
-               c(conso = TRUE, detail = TRUE, map = TRUE, sifac = FALSE,
-                 ventilation = TRUE))
-  # SIFAC seul : + Détails SIFAC
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
+  # SIFAC seul : consommation, détail, ventilation
   expect_equal(f(FALSE, FALSE, TRUE, FALSE),
-               c(conso = TRUE, detail = TRUE, map = FALSE, sifac = TRUE,
-                 ventilation = TRUE))
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
   # Ventilation seule : onglet ventilation (configuration des rubriques),
   # pas de dépenses à afficher ailleurs
   expect_equal(f(FALSE, FALSE, FALSE, TRUE),
-               c(conso = FALSE, detail = FALSE, map = FALSE, sifac = FALSE,
-                 ventilation = TRUE))
+               c(conso = FALSE, detail = FALSE, ventilation = TRUE))
   # Tout chargé
   expect_equal(f(TRUE, TRUE, TRUE, TRUE),
-               c(conso = TRUE, detail = TRUE, map = TRUE, sifac = TRUE,
-                 ventilation = TRUE))
+               c(conso = TRUE, detail = TRUE, ventilation = TRUE))
 })
 
 test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
@@ -1513,10 +1509,12 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   # L'ancien libellé « Accueil » ne doit plus correspondre à une page réelle
   expect_match(to_html("Accueil"), "L'aide de la page affichée", fixed = TRUE)
 
-  # Page placeholder (Détails MAP, E2) : note brève + étape
-  h_map <- to_html("Détails MAP")
-  expect_match(h_map, "Page « Détails MAP »", fixed = TRUE)
-  expect_match(h_map, "étape E2", fixed = TRUE)
+  # Onglets « Détails MAP » / « Détails SIFAC » supprimés (absorbés par la
+  # modale de détail — décision du 26/12/2026) : repli sur l'aide neutre.
+  expect_match(to_html("Détails MAP"), "L'aide de la page affichée",
+               fixed = TRUE)
+  expect_match(to_html("Détails SIFAC"), "L'aide de la page affichée",
+               fixed = TRUE)
 
   # Onglet « Aide » : référence globale
   h_aide <- to_html("Aide")
@@ -1528,6 +1526,9 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   expect_match(h_dep, "blocage de fonds", fixed = TRUE)
   expect_match(h_dep, "réservation de crédits", fixed = TRUE)
   expect_match(h_dep, "Imprimer", fixed = TRUE)
+  # Détail par clic (modale de détail — décision du 26/12/2026)
+  expect_match(h_dep, "Détail par clic", fixed = TRUE)
+  expect_match(h_dep, "modale", fixed = TRUE)
   # Note de simplification MAP : absente par défaut, présente si map_charge
   expect_false(grepl("outil MAP de l'IRD", h_dep, fixed = TRUE))
   h_dep_map <- paste(as.character(
