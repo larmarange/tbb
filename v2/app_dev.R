@@ -1493,6 +1493,46 @@ body, .navbar, .btn, .form-control, .form-select {
   color: #ffffff;
   border-color: #8a7261;
 }
+/* Tiroir d'aide (onboarding O4) : aide contextuelle par page + glossaire
+   structuré. Corps clair (crème #f2eee7) → texte sombre lisible ; tan en
+   accent. Les sous-titres de groupe du glossaire sont en pétrole, petits
+   majuscules espacés (étiquettes). */
+#tiroir_aide .aide-contextuelle h6 {
+  color: #003d4c;
+  font-weight: 600;
+  margin-top: 0.2rem;
+}
+#tiroir_aide .aide-contextuelle p,
+#tiroir_aide .aide-contextuelle ul {
+  font-size: 0.88rem;
+  color: #44403b;
+}
+#tiroir_aide .aide-contextuelle ul { padding-left: 1.1rem; }
+#tiroir_aide .aide-contextuelle li { margin-bottom: 0.3rem; }
+/* Note « page à venir » dans le tiroir : le fond crème de .aide-note
+   fusionnerait avec celui du tiroir → fond légèrement plus soutenu. */
+#tiroir_aide .aide-note { background: #ebe7e0; }
+#tiroir_aide .glossaire-groupe {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #003d4c;
+}
+#tiroir_aide dl { margin-bottom: 0.5rem; }
+#tiroir_aide dt {
+  font-weight: 600;
+  color: #003d4c;
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+}
+#tiroir_aide dd {
+  margin-bottom: 0.15rem;
+  margin-left: 0; /* pas d'indentation : gain de largeur dans 420 px */
+  font-size: 0.85rem;
+  color: #44403b;
+}
 /* ── Aide contextuelle de CHAMP : icône « ? » + tooltip ──────────
    Même accent TAN (#a98d76) que le bouton « ? » de la navbar et le
    bandeau du tiroir — une seule couleur « aide » dans toute l'app.
@@ -2002,36 +2042,160 @@ sidebar_tbb <- sidebar(
 # dans la navbar, câblé par data-bs-toggle / data-bs-target — mécanisme
 # natif Bootstrap, identique à celui utilisé par l'argument `trigger`
 # de bslib (voir ?bslib::offcanvas, exemple 2 : panneau id + trigger séparé).
+# --- Aide contextuelle par page (tiroir « ? » — onboarding O4) --------
+# Le tiroir affiche une aide RENDERISEE SELON L'ONGLET ACTIF (suivi par JS
+# dans input$onglet_actif — voir le script dans tags$head). Les pages
+# réelles (Accueil, Aide) ont une vraie aide ; les pages placeholders
+# (E1–E5) une note brève. Fonction PURE `aide_contextuelle_page(onglet)` —
+# testable hors session (stratégie E1).
+
+# Note brève pour une page placeholder (étape E1–E5 à venir).
+aide_avenir <- function(titre, etape, description) {
+  tags$div(
+    tags$h6(icon("hourglass-half"), paste0("Page « ", titre, " »")),
+    tags$p(description),
+    tags$p(
+      class = "aide-note",
+      icon("circle-info"),
+      paste0("Cette page sera disponible à l'étape ", etape, ".")
+    )
+  )
+}
+
+aide_contextuelle_page <- function(onglet) {
+  contenu <- switch(
+    onglet %||% "",
+    "Accueil" = tags$div(
+      tags$h6(icon("house"), " Page « Accueil »"),
+      tags$p(
+        "Vue d'ensemble du budget du projet : value boxes (budget total, ",
+        "consommation), les quatre composantes de la dépense (réservé, ",
+        "engagé, payé, bloqué) et, une fois les métadonnées chargées, le ",
+        "panneau « Métadonnées » (informations générales + répartition)."
+      ),
+      tags$ul(
+        tags$li(
+          tags$strong("Pour commencer : "),
+          "la carte « Premiers pas » liste les fichiers à charger, dans l'ordre."
+        ),
+        tags$li(
+          tags$strong("Mode partiel : "),
+          "sans fichier de métadonnées, seules les dépenses importées ",
+          "(MAP/SIFAC) sont affichées — ni budget, ni prévisionnel."
+        ),
+        tags$li(
+          tags$strong("Confidentialité : "),
+          "vos fichiers sont traités dans votre session, puis supprimés à la fermeture."
+        )
+      )
+    ),
+    "Consommation annuelle" = aide_avenir(
+      "Consommation annuelle", "E1",
+      "Graphique et tableau de la consommation par exercice."
+    ),
+    "Détail des dépenses" = aide_avenir(
+      "Détail des dépenses", "E1",
+      "Tableau récapitulatif des dépenses (réserve, engagé, payé, bloqué)."
+    ),
+    "Détails MAP" = aide_avenir(
+      "Détails MAP", "E2",
+      "Détail des dépenses MAP IRD (fichiers multiples, chips)."
+    ),
+    "Détails SIFAC" = aide_avenir(
+      "Détails SIFAC", "E3",
+      "Détail des dépenses SIFAC (plusieurs lignes par n° de flux)."
+    ),
+    "Ventilation budgétaire" = aide_avenir(
+      "Ventilation budgétaire", "E4",
+      "Configuration, affectation des dépenses et consommation par rubrique."
+    ),
+    "Aide" = tags$div(
+      tags$h6(icon("circle-info"), " Page « Aide »"),
+      tags$p(
+        "Vous êtes sur la référence globale : modèle de métadonnées à ",
+        "télécharger, attendus des fichiers MAP/SIFAC, options et mention ",
+        "logiciel. Cette page ne dépend d'aucun fichier chargé."
+      )
+    ),
+    # Onglet inconnu (ou pas encore détecté au démarrage) : aide neutre.
+    tags$div(
+      tags$h6(icon("circle-info"), " Aide contextuelle"),
+      tags$p(
+        "L'aide de la page affichée apparaît ici. Le glossaire ci-dessous ",
+        "s'applique à tout le tableau de bord."
+      )
+    )
+  )
+  tags$div(class = "aide-contextuelle", contenu)
+}
+
 tiroir_aide <- offcanvas(
   title = tags$span(class = "accent-crimson", "Aide & glossaire"),
   id = "tiroir_aide",
   placement = "right",
   width = "420px",
-  # Aide contextuelle (page courante) — dynamique en E1+
-  tags$p(
-    "Aide contextuelle relative à la page courante — ",
-    tags$em("disponible à partir de l'étape E1.")
-  ),
+  # Aide contextuelle : RENDERISEE selon l'onglet actif (input$onglet_actif,
+  # suivi par JS — voir le script dans tags$head). Onboarding O4.
+  uiOutput("aide_contextuelle"),
   tags$hr(),
   # Glossaire GLOBAL (commun à tout le site, indépendant de la page).
-  # À AFFINER (E1+) : au fil de l'implémentation de chaque page, préciser et
-  # étendre ces définitions (formulations plus exactes, exemples, renvois
-  # vers l'aide contextuelle de la page). Ne pas laisser « (extrait) » tel
-  # quel en production.
-  tags$h6("Glossaire (extrait)"),
+  # Composantes : définitions fidèles à la page « Explications » de la v1 ;
+  # + sources/fichiers et options. Onboarding O4 (glossaire enrichi et
+  # structuré par groupes — au lieu de l'« extrait » initial).
+  tags$h6("Glossaire"),
+  tags$h6(class = "glossaire-groupe", "Composantes de la dépense"),
   tags$dl(
-    tags$dt("Réserve"),
-    tags$dd("Montant réservé sur la convention, non encore engagé."),
-    tags$dt("Engagé"),
-    tags$dd("Montant engagé (dépense actée, non encore payée)."),
+    tags$dt("Total"),
+    tags$dd("Somme de « Réservé » + « Engagé » + « Payé » + « Bloqué »."),
+    tags$dt("Réservé"),
+    tags$dd(paste0(
+      "Réservation de crédits (typiquement pour des frais de missions à ",
+      "régler ultérieurement ou pour des salaires)."
+    )),
+    tags$dt("Engagé (non payé)"),
+    tags$dd(paste0(
+      "Engagement de crédits pas encore payés (ex. commande non livrée). ",
+      "Techniquement : AE consommés − CP consommés − blocages de fonds."
+    )),
     tags$dt("Payé"),
-    tags$dd("Montant effectivement réglé."),
+    tags$dd("Somme payée au fournisseur / bénéficiaire (= CP consommés)."),
     tags$dt("Bloqué"),
-    tags$dd("Montant bloqué (retainer, retenue de garantie…)."),
+    tags$dd(paste0(
+      "Blocage de fonds (p. ex. missions en fin d'année) : non payé mais ",
+      "plus engageable — contacter les services financiers pour débloquer."
+    )),
     tags$dt("Disponible"),
-    tags$dd("Budget moins la somme des consommations."),
+    tags$dd("Budget moins la somme des consommations.")
+  ),
+  tags$h6(class = "glossaire-groupe", "Sources et fichiers"),
+  tags$dl(
+    tags$dt("Métadonnées"),
+    tags$dd(paste0(
+      "Fichier du projet (nom, porteur, budget, répartition, personnel, ",
+      "autres dépenses) — facultatif."
+    )),
+    tags$dt("MAP"),
+    tags$dd(paste0(
+      "Outil de gestion des dépenses de l'IRD. Dépenses multi-années ",
+      "regroupées sur l'année d'engagement initial (présentation simplifiée)."
+    )),
+    tags$dt("SIFAC"),
+    tags$dd(paste0(
+      "Outil de gestion financière de l'IRD ; plusieurs lignes par n° de flux."
+    )),
     tags$dt("Ventilation"),
-    tags$dd("Affectation des dépenses aux rubriques budgétaires.")
+    tags$dd("Affectation des dépenses aux rubriques budgétaires (export).")
+  ),
+  tags$h6(class = "glossaire-groupe", "Options"),
+  tags$dl(
+    tags$dt("Simplification des dépenses"),
+    tags$dd(paste0(
+      "Évite les engagements négatifs liés aux exercices précédents : ",
+      "simplifie la répartition engagé / payé / bloqué, sans modifier le ",
+      "montant total."
+    )),
+    tags$dt("Exclure les dépenses nulles"),
+    tags$dd("Masque les lignes dont toutes les composantes sont nulles.")
   )
 )
 
@@ -2393,7 +2557,40 @@ ui <- tagList(
     tags$link(rel = "icon", type = "image/svg+xml", href = "brand/favicon.svg"),
     # Polices auto-hébergées (servies depuis v2/www/fonts/)
     tags$link(rel = "stylesheet", type = "text/css", href = "fonts/fonts.css"),
-    tags$style(HTML(css_tbb))
+    tags$style(HTML(css_tbb)),
+    # Suivi de l'ONGLET ACTIF (tiroir d'aide contextuel — onboarding O4) :
+    # bslib::page_navbar n'expose pas l'onglet actif comme input Shiny ; on
+    # l'alimente nous-mêmes. Les identifiants de panneaux bslib étant
+    # aléatoires par session, la clé est le TITRE de l'onglet (lien
+    # role="tab", texte net — les nav_panel n'ont pas d'icône). Hooks :
+    #   - « shown.bs.tab » (Bootstrap 5, événement natif qui remonte) à chaque
+    #     changement d'onglet ;
+    #   - détection INITIALE sur « shiny:connected » ET window « load » :
+    #     Bootstrap pose la classe .active après le connexion Shiny, donc un
+    #     seul hook peut manquer le premier affichage (le serveur prend alors
+    #     le défaut « Accueil » — cf. output$aide_contextuelle).
+    tags$script(HTML("
+      (function() {
+        function envoyer(onglet) {
+          if (typeof Shiny !== 'undefined' && Shiny.setInputValue) {
+            Shiny.setInputValue('onglet_actif', onglet, {priority: 'event'});
+          }
+        }
+        function titre(el) {
+          return ((el && el.textContent) || '').replace(/\\s+/g, ' ').trim();
+        }
+        function initial() {
+          var actif = document.querySelector(\".navbar [role='tab'].active\");
+          if (actif) envoyer(titre(actif));
+        }
+        document.addEventListener('shown.bs.tab', function(e) {
+          var el = e.target;
+          if (el && el.getAttribute('role') === 'tab') envoyer(titre(el));
+        });
+        document.addEventListener('shiny:connected', initial);
+        window.addEventListener('load', initial);
+      })();
+    "))
   ),
   page_navbar(
     theme          = theme_tbb,
@@ -2831,6 +3028,16 @@ server <- function(input, output, session) {
     )
     names(statuts) <- c("metas", "map", "sifac", "ventilation")
     premiers_pas_carte(statuts)
+  })
+
+  # --- Tiroir : aide contextuelle par page (onboarding O4) -------------
+  # Rendue selon l'onglet actif (input$onglet_actif, alimenté par le script
+  # JS du <head>). Défaut « Accueil » : l'app démarre toujours sur cet
+  # onglet, et la détection JS du DOM (.active) peut manquer le tout premier
+  # affichage (Bootstrap ne l'a pas encore posé quand shiny:connected se
+  # déclenche) — le défaut garantit la bonne aide dès le chargement.
+  output$aide_contextuelle <- renderUI({
+    aide_contextuelle_page(input$onglet_actif %||% "Accueil")
   })
 
   output$accueil_note <- renderUI({

@@ -225,8 +225,13 @@ consignées dans `PLAN.md`, chantier D).
   `cols_map_optionnelles_toutes`, `cols_sifac_requises`,
   `cols_feuille_*` — source unique de vérité), options et mention
   logiciel. Le **pied de page a été supprimé** (mention logiciel/GitHub
-  reportée dans cet onglet). Le tiroir « ? » reste l'aide contextuelle
-  par page + glossaire (à enrichir — E4+).
+  reportée dans cet onglet). Le tiroir « ? » (**onboarding O4**) affiche
+  une **aide contextuelle par page** — l'onglet actif est suivi par un
+  petit script JS (`shown.bs.tab` + détection initiale → `input$onglet_actif`,
+  défaut serveur « Accueil » ; les ids de panneaux bslib étant aléatoires,
+  la clé est le titre de l'onglet) — et un **glossaire global enrichi**
+  structuré par groupes (composantes de la dépense — définitions fidèles à
+  la page « Explications » de la v1 ; sources/fichiers ; options).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
 - `www/modele/` — copie embarquée du modèle de métadonnées

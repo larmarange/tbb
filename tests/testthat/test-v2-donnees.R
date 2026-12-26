@@ -1055,6 +1055,31 @@ test_that("v2 serveur : carte « Premiers pas » — vivant puis masquée", {
   })
 })
 
+test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
+  env <- tbb_v2_charger()
+  to_html <- function(onglet)
+    paste(as.character(env$aide_contextuelle_page(onglet)), collapse = " ")
+
+  # Accueil : vraie aide (Premiers pas, mode partiel, confidentialité)
+  h_accueil <- to_html("Accueil")
+  expect_match(h_accueil, "Premiers pas", fixed = TRUE)
+  expect_match(h_accueil, "Mode partiel", fixed = TRUE)
+  expect_match(h_accueil, "Confidentialité", fixed = TRUE)
+
+  # Page placeholder (Détails MAP, E2) : note brève + étape
+  h_map <- to_html("Détails MAP")
+  expect_match(h_map, "Page « Détails MAP »", fixed = TRUE)
+  expect_match(h_map, "étape E2", fixed = TRUE)
+
+  # Onglet « Aide » : référence globale
+  h_aide <- to_html("Aide")
+  expect_match(h_aide, "référence globale", fixed = TRUE)
+
+  # Onglet inconnu / non détecté (NULL) : aide neutre
+  h_neutre <- to_html(NULL)
+  expect_match(h_neutre, "L'aide de la page affichée", fixed = TRUE)
+})
+
 # --- Modèle embarqué (onboarding O3) : synchronisation ----------------
 
 test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
