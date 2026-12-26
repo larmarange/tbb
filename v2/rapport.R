@@ -454,24 +454,29 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 # --- Compilation -------------------------------------------------------
 
 # Chemins candidats pour localiser l'exécutable Quarto, par ordre de
-# priorité : option tbb_quarto, variable d'environnement TBB_QUARTO, PATH,
-# puis emplacements d'installation courants — y compris les installations
-# versionnées (/opt/quarto-1.11.9/bin/quarto, ~/quarto-1.11.9/bin/quarto).
+# priorité : option tbb_quarto, variables d'environnement TBB_QUARTO puis
+# QUARTO_PATH (convention du paquet R quarto), PATH, puis emplacements
+# d'installation courants — y compris les layouts VERSIONNÉS courants sur
+# serveur Linux : /opt/quarto/<version>/bin/quarto (ex. 1.11.9),
+# /opt/quarto-<version>/bin/quarto, ~/quarto-<version>/bin/quarto.
 chemins_quarto_candidats <- function() {
   home <- Sys.getenv("HOME")
   c(
     getOption("tbb_quarto", NULL),
     Sys.getenv("TBB_QUARTO", ""),
+    Sys.getenv("QUARTO_PATH", ""),
     Sys.which("quarto"),
     "/usr/local/bin/quarto",
     "/usr/bin/quarto",
     "/opt/quarto/bin/quarto",
     Sys.glob("/opt/quarto*/bin/quarto"),
+    Sys.glob("/opt/quarto*/*/bin/quarto"),
     "/snap/bin/quarto",
     "/home/linuxbrew/.linuxbrew/bin/quarto",
     if (nzchar(home)) file.path(home, ".local/bin/quarto"),
     if (nzchar(home)) file.path(home, "bin/quarto"),
-    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/bin/quarto"))
+    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/bin/quarto")),
+    if (nzchar(home)) Sys.glob(file.path(home, "quarto*/*/bin/quarto"))
   )
 }
 
@@ -486,6 +491,16 @@ chemin_quarto <- function() {
   for (c in c(chemins_quarto_candidats(), "")) {
     if (nzchar(c) && file.exists(c))
       return(c)
+  }
+  # Repli FINAL : paquet `quarto` s'il est installé (QUARTO_PATH → PATH —
+  # recherche un SOUS-ENSEMBLE des candidats ci-dessus : cette branche est
+  # un filet de sécurité si la recherche du paquet s'étendait dans une
+  # future version). PAS une dépendance forte (requireNamespace —
+  # dégradation gracieuse si absent ; l'app fonctionne sans).
+  if (requireNamespace("quarto", quietly = TRUE)) {
+    p <- tryCatch(quarto::quarto_path(), error = function(e) NULL)
+    if (!is.null(p) && nzchar(p) && file.exists(p))
+      return(p)
   }
   NULL
 }
@@ -508,6 +523,12 @@ diagnostic_quarto <- function() {
     "\nPATH    : ", Sys.getenv("PATH", "?"),
     "\ncwd     : ", getwd(),
     "\nwhich   : '", Sys.which("quarto"), "'",
+    "\npackage quarto : ",
+    if (requireNamespace("quarto", quietly = TRUE)) {
+      qp <- tryCatch(quarto::quarto_path(), error = function(e) NULL)
+      paste0("installé — quarto_path() : ",
+             if (is.null(qp)) "NULL" else qp)
+    } else "non installé",
     "\ncandidats :",
     paste0("\n  [", etat, "] ", ifelse(nzchar(cands), cands, "(vide)"),
            collapse = ""),

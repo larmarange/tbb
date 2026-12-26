@@ -432,6 +432,11 @@ test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
     # « rapport.R » par chemin relatif (E5). test_dir() évalue sinon les
     # tests depuis tests/testthat/ (cwd hérité par le sous-processus).
     "setwd(dirname(", shQuote(f), ")); ",
+    # SONDE DE DÉMARRAGE de app.R (trace l'état de Quarto dans le log —
+    # voir le bloc E5) : neutralisée ici via l'option du harnais, sinon
+    # son message polluerait la sortie capturée de CE test de pureté
+    # (slug_projet) — le sous-processus --vanilla n'a pas l'option posée.
+    "options(tbb_v2_fichier = ", shQuote(f), "); ",
     "env <- new.env(parent = globalenv()); ",
     # suppressPackageStartupMessages : les messages library() (« Attachement
     # du package », conflits masqués) pollueraient la sortie capturée

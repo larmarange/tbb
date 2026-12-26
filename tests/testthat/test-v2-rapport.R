@@ -408,6 +408,7 @@ test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH re
   expect_match(diag, "Diagnostic Quarto", fixed = TRUE)
   expect_match(diag, "PATH", fixed = TRUE)
   expect_match(diag, "/usr/local/bin/quarto", fixed = TRUE)
+  expect_match(diag, "package quarto", fixed = TRUE)
 })
 
 test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {

@@ -68,6 +68,22 @@ library(reactable)
   dossier_v2 <- dirname(normalizePath(chemin_rapport))
 }
 
+# Sonde DE DÉMARRAGE (une fois par lancement de l'app — IGNORÉE sous le
+# harnais testthat, qui pose tbb_v2_fichier) : trace l'état de Quarto dans
+# le log Shiny dès le démarrage, SANS clic sur « Rapport » — diagnostic à
+# distance des environnements restreints (`su --login` : PATH du profil de
+# connexion, ~/.bashrc non lu). Variables techniques uniquement, aucune
+# donnée utilisateur (RGPD).
+if (is.null(getOption("tbb_v2_fichier", NULL))) {
+  q_sonde <- chemin_quarto()
+  if (is.null(q_sonde))
+    message("TBB v2 — Quarto INTROUVABLE au démarrage :\n",
+            diagnostic_quarto())
+  else
+    message("TBB v2 — Quarto : ", q_sonde)
+  rm(q_sonde)
+}
+
 # Helper (convention v1) ---------------------------------------
 `%||%` <- function(x, y) if (is.null(x)) y else x
 `%p%` <- function(x, y) paste0(x, y)   # concaténation (convention v1, import MAP)
