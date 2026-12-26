@@ -671,10 +671,12 @@ test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026",
   # icône folder (tuile + modale — décision utilisateur)
   h <- paste(as.character(env$modale_rubrique_ui(NULL)), collapse = " ")
   expect_match(h, "fa-folder|folder")
-  # croix de fermeture en haut à droite (closebutton = FALSE → une seule
-  # croix, celle du contenu)
+  # croix de fermeture en haut à droite (helper partagé croix_fermer_modale
+  # — décision du 26/12/2026 ; shiny::modalDialog ne rend aucune croix par
+  # défaut, celle-ci est la seule)
   expect_match(h, "modale-fermer-haut")
-  # wrapper de présentation (largeur intermédiaire + compacité — CSS)
+  # wrapper de présentation (compacité — CSS ; largeur par défaut 500 px,
+  # comme les confirmations — décision du 26/12/2026)
   expect_match(h, "modale-form-rubrique")
   # bulles d'aide contextuelles (identifiant, groupe, prévisionnel)
   expect_match(h, "bslib-tooltip|aide-tip")
@@ -695,6 +697,99 @@ test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026",
   expect_false(grepl("vent_cfg_groupes_list",
                      paste(as.character(env$modale_rubrique_ui(NULL)),
                            collapse = " "), fixed = TRUE))
+})
+
+test_that("v2 ventilation E4 : croix de fermeture — helper + toutes les modales (26/12/2026)", {
+  env <- tbb_v2_charger()
+  # helper : fermeture Bootstrap native par défaut (data-bs-dismiss)
+  h <- paste(as.character(env$croix_fermer_modale()), collapse = " ")
+  expect_match(h, "modale-fermer-haut")
+  expect_match(h, "data-bs-dismiss=\"modal\"")
+  expect_match(h, "aria-label=\"Fermer\"")
+  # variante onclick : PAS de data-bs-dismiss (l'action JS remplace la
+  # fermeture native — modale d'écrasement : la croix vaut « Annuler »,
+  # nettoyage serveur de l'état en attente)
+  h2 <- paste(as.character(env$croix_fermer_modale(
+    onclick = "Shiny.setInputValue('x', 1)")), collapse = " ")
+  expect_false(grepl("data-bs-dismiss", h2, fixed = TRUE))
+  expect_match(h2, "Shiny.setInputValue")
+  # TOUTES les modales de la ventilation portent la croix (décision
+  # utilisateur du 26/12/2026 — la modale de détail est couverte par
+  # test-v2-pages.R)
+  ligne <- tibble::tibble(id_ventilation = "r1", rubrique = "Rub 1",
+                          groupe = "g", previsionnel = 150.5, notes = "n")
+  orph <- tibble::tibble(id_depense = "map_x", id_ventilation = "r9",
+                         notes = NA_character_, raison = "cas A")
+  modales <- list(
+    env$modale_rubrique_ui(ligne),
+    env$modale_confirmation_suppression_rubrique_ui(ligne, n_aff = 2),
+    env$modale_confirmation_ecrasement_vent_ui("f.xlsx", n_aff = 3),
+    env$modale_affectation_ui("map_x", "r1", "note", NULL),
+    env$modale_orphelines_ui(orph, NULL),
+    env$modale_confirmation_orphelines_ui(2)
+  )
+  for (m in modales)
+    expect_match(paste(as.character(m), collapse = " "), "modale-fermer-haut")
+  # la croix de la modale d'écrasement vaut « Annuler » : elle déclenche
+  # input$vent_ecraser_annuler (pas de simple data-bs-dismiss — l'état
+  # « en attente » serait laissé sans nettoyage)
+  h_ecr <- paste(as.character(
+    env$modale_confirmation_ecrasement_vent_ui("f.xlsx")), collapse = " ")
+  expect_match(h_ecr, "vent_ecraser_annuler")
+})
+
+test_that("v2 ventilation E4 : lire_montant_saisi — point ou virgule décimal (26/12/2026)", {
+  env <- tbb_v2_charger()
+  f <- env$lire_montant_saisi
+  # formats acceptés
+  expect_equal(f("150"), 150)
+  expect_equal(f("150.5"), 150.5)
+  expect_equal(f("150,50"), 150.5)          # virgule décimale
+  expect_equal(f(" 150,50 "), 150.5)        # espaces de bord
+  expect_equal(f("1 234,56"), 1234.56)      # séparateur de milliers (espace)
+  expect_equal(f("1.234,56"), 1234.56)      # point = millier, virgule = décimale
+  expect_equal(f("-2,5"), -2.5)
+  expect_equal(f(".5"), 0.5)
+  expect_equal(f("150."), 150)              # point terminal toléré
+  expect_equal(f("0,01"), 0.01)
+  # numériques (défensif — coercition propre)
+  expect_equal(f(100), 100)
+  # invalides -> NA
+  expect_true(is.na(f("")))
+  expect_true(is.na(f("   ")))
+  expect_true(is.na(f(NULL)))
+  expect_true(is.na(f("abc")))
+  expect_true(is.na(f("150€")))
+  expect_true(is.na(f("1,2,3")))            # plus d'une virgule
+  expect_true(is.na(f("1.234.56")))         # plusieurs points, sans virgule
+  expect_true(is.na(f("1e5")))              # pas de notation scientifique
+  expect_true(is.na(f("--5")))
+})
+
+test_that("v2 ventilation E4 : champ_previsionnel — texte, unité €, inputmode (26/12/2026)", {
+  env <- tbb_v2_charger()
+  h <- paste(as.character(env$champ_previsionnel(150.5, "Prévisionnel")),
+             collapse = " ")
+  # champ TEXTE (pas type=number — la virgule y est refusée par certains
+  # navigateurs) + inputmode decimal (claviers mobiles)
+  expect_match(h, "type=\"text\"")
+  expect_match(h, "inputmode=\"decimal\"")
+  # unité € en suffixe Bootstrap (.input-group + .input-group-text)
+  expect_match(h, "input-group-text")
+  expect_match(h, "€")
+  # pré-remplissage SANS arrondi, deux décimales minimales
+  expect_match(h, "value=\"150.50\"")
+  # valeur NULL -> champ vide (colonne optionnelle)
+  expect_match(paste(as.character(env$champ_previsionnel(NULL, "P")),
+                     collapse = " "), "value=\"\"")
+  # grand montant : pas de notation scientifique
+  expect_match(paste(as.character(
+    env$champ_previsionnel(1234567.891, "P")), collapse = " "),
+    "1234567.89")
+  # le champ vit dans la modale formulaire (avec l'aide contextuelle)
+  hm <- paste(as.character(env$modale_rubrique_ui(NULL)), collapse = " ")
+  expect_match(hm, "vent_cfg_previsionnel")
+  expect_match(hm, "POINT ou une VIRGULE")
 })
 
 test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", {
@@ -843,6 +938,9 @@ test_that("v2 ventilation E4 : pages — outputs attendus", {
   expect_false(grepl("vent_cfg_modifier", p1, fixed = TRUE))
   expect_false(grepl("vent_cfg_supprimer", p1, fixed = TRUE))
   expect_false(grepl("vent_cfg_compteur", p1, fixed = TRUE))
+  # encadré de rappel de sauvegarde (décision du 26/12/2026 — boutons
+  # XLSX / ODS ; ids suffixés « cfg » — une instance par page)
+  expect_match(p1, "vent_sauvegarde_cfg")
 
   p2 <- paste(as.character(env$page_vent_affectation()), collapse = " ")
   expect_match(p2, "vent_affectation_filtres")
@@ -852,9 +950,12 @@ test_that("v2 ventilation E4 : pages — outputs attendus", {
   expect_match(p2, "vent_lot_vidier")
   expect_match(p2, "vent_lot_compteur")
   expect_match(p2, "vent_orphelines_alerte")
-  # info « budget non ventilé » + sur-ventilation DÉPLACÉE ici depuis la
-  # page « Rubriques (configuration) » (décision du 26/12/2026)
-  expect_match(p2, "vent_aff_budget_alerte")
+  # révision du 26/12/2026 : l'info « budget non ventilé » +
+  # sur-ventilation est DE RETOUR sur la page « Rubriques (configuration) »
+  # (output$vent_aff_budget_alerte supprimé) ; en revanche l'encadré de
+  # sauvegarde est aussi sur cette page (ids suffixés « aff »).
+  expect_false(grepl("vent_aff_budget_alerte", p2, fixed = TRUE))
+  expect_match(p2, "vent_sauvegarde_aff")
 
   p3 <- paste(as.character(env$page_vent_conso()), collapse = " ")
   expect_match(p3, "vent_conso_plot_zone")
@@ -960,6 +1061,69 @@ test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succ�
   })
 })
 
+test_that("v2 serveur E4 : prévisionnel — virgule acceptée, saisie invalide bloquante (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    n0 <- nrow(rv_vent$config)
+    prev_de <- function(id)
+      rv_vent$config$previsionnel[
+        trimws(as.character(rv_vent$config$id_ventilation)) == id]
+
+    # virgule décimale : « 150,50 » -> 150.5 dans l'état
+    session$setInputs(
+      vent_cfg_id = "rub_prev",
+      vent_cfg_rubrique = "Rub prévisionnel",
+      vent_cfg_previsionnel = "150,50",
+      vent_cfg_sauver = 1)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 + 1)
+    expect_equal(prev_de("rub_prev"), 150.5)
+
+    # point décimal : « 200.25 » -> 200.25
+    session$setInputs(
+      vent_cfg_id = "rub_prev2",
+      vent_cfg_rubrique = "Rub 2",
+      vent_cfg_previsionnel = "200.25",
+      vent_cfg_sauver = 2)
+    session$flushReact()
+    expect_equal(prev_de("rub_prev2"), 200.25)
+
+    # séparateur de milliers : « 1 234,56 » -> 1234.56
+    session$setInputs(
+      vent_cfg_id = "rub_prev3",
+      vent_cfg_rubrique = "Rub 3",
+      vent_cfg_previsionnel = "1 234,56",
+      vent_cfg_sauver = 3)
+    session$flushReact()
+    expect_equal(prev_de("rub_prev3"), 1234.56)
+
+    # champ vide -> NA (colonne optionnelle)
+    session$setInputs(
+      vent_cfg_id = "rub_prev4",
+      vent_cfg_rubrique = "Rub 4",
+      vent_cfg_previsionnel = "",
+      vent_cfg_sauver = 4)
+    session$flushReact()
+    expect_true(is.na(prev_de("rub_prev4")))
+
+    # saisie invalide -> BLOQUANT : l'état ne change pas (la modale
+    # reste ouverte côté client, notification d'erreur)
+    n1 <- nrow(rv_vent$config)
+    session$setInputs(
+      vent_cfg_id = "rub_prev5",
+      vent_cfg_rubrique = "Rub 5",
+      vent_cfg_previsionnel = "abc",
+      vent_cfg_sauver = 5)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n1)
+    expect_false("rub_prev5" %in%
+                   trimws(as.character(rv_vent$config$id_ventilation)))
+  })
+})
+
 test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affectations (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
@@ -998,7 +1162,7 @@ test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affect
   })
 })
 
-test_that("v2 serveur E4 : info « budget non ventilé » déplacée sur la page d'affectation (26/12/2026)", {
+test_that("v2 serveur E4 : info « budget non ventilé » de retour sur la page Rubriques (révision 26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1009,15 +1173,101 @@ test_that("v2 serveur E4 : info « budget non ventilé » déplacée sur la page
       ventilation_ajouter = fil_vent_princesse())
     session$flushReact()
 
-    # page « Affectation des dépenses » : le montant non ventilé s'affiche
-    budget <- lit_output_vent(output, "vent_aff_budget_alerte")
-    expect_match(budget, "Budget prévisionnel non ventilé")
-    # page « Rubriques (configuration) » : le montant ne doit PLUS s'y
-    # trouver (déplacé) — seules les alertes relatives aux LIGNES
-    # (identifiants manquants, doublons) restent éventuellement ici.
+    # page « Rubriques (configuration) » : le montant non ventilé s'y
+    # affiche DE NOUVEAU (révision du 26/12/2026 — c'est ici que les
+    # rubriques et leurs prévisionnels sont définis), avec l'explicatif
+    # en AIDE CONTEXTUELLE (budget total HORS frais de gestion moins la
+    # somme des prévisionnels — décision du 26/12/2026).
     cfg_alertes <- lit_output_vent(output, "vent_config_alertes")
-    if (!is.null(cfg_alertes))
-      expect_false(grepl("non ventilé", cfg_alertes, ignore.case = TRUE))
+    expect_match(cfg_alertes, "Budget prévisionnel non ventilé")
+    expect_match(cfg_alertes, "hors frais de gestion")
+    # l'output déplacé sur la page Affectation n'existe PLUS
+    expect_null(lit_output_vent(output, "vent_aff_budget_alerte"))
+  })
+})
+
+test_that("v2 serveur E4 : rechargement du fichier — confirmation avant écrasement (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    # (le chargement initial ci-dessus passe PAR le hook avant_ajout :
+    # sans saisie locale, chargement DIRECT — hook = TRUE)
+
+    # saisie locale simulée (orpheline + drapeau — comme après une
+    # affectation individuelle ou une application par lot)
+    rv_vent$affectations <- env$affectations_maj(
+      rv_vent$affectations, "map_suppime", "stages")
+    rv_vent$saisie_locale <- TRUE
+    session$flushReact()
+    n_fich0 <- length(chips_vent$rv$fichiers)
+
+    # --- rechargement avec saisie locale : ajout DIFFÉRÉ ---------------
+    # (le fileInput est « remis à neuf » par NULL — comme le nonce côté
+    # navigateur — pour que le second ajout déclenche l'observateur)
+    session$setInputs(ventilation_ajouter = NULL)
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    # le hook a ouvert la confirmation : fichier en attente, puce et
+    # état INTACTS (rien n'est écrasé avant décision)
+    expect_false(is.null(rv_vent$pending_ecrasement))
+    expect_equal(length(chips_vent$rv$fichiers), n_fich0)
+    expect_true("map_suppime" %in% rv_vent$affectations$id_depense)
+
+    # --- ANNULER : rien n'est écrasé, fileInput remis à neuf -----------
+    nonce0 <- chips_vent$rv$nonce
+    session$setInputs(vent_ecraser_annuler = 1)
+    session$flushReact()
+    expect_null(rv_vent$pending_ecrasement)
+    expect_equal(length(chips_vent$rv$fichiers), n_fich0)
+    expect_true("map_suppime" %in% rv_vent$affectations$id_depense)
+    expect_equal(chips_vent$rv$nonce, nonce0 + 1L)
+
+    # --- CONFIRMER : l'état est ré-initialisé depuis le fichier --------
+    session$setInputs(ventilation_ajouter = NULL)
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    expect_false(is.null(rv_vent$pending_ecrasement))
+    session$setInputs(vent_ecraser_confirmer = 1)
+    session$flushReact()
+    expect_null(rv_vent$pending_ecrasement)
+    expect_equal(length(chips_vent$rv$fichiers), n_fich0)  # remplacement
+    # l'orpheline locale a DISPARU, l'état revient au fichier, drapeau
+    # remis à FALSE (l'observateur de cycle de vie ré-initialise rv_vent)
+    expect_false("map_suppime" %in% rv_vent$affectations$id_depense)
+    expect_equal(nrow(rv_vent$config), 8)
+    expect_equal(nrow(rv_vent$affectations), 32)
+    expect_false(rv_vent$saisie_locale)
+  })
+})
+
+test_that("v2 serveur E4 : encadré de sauvegarde — affichage selon l'état (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    # état vide : pas d'encadré (rien à sauvegarder)
+    expect_null(lit_output_vent(output, "vent_sauvegarde_cfg"))
+    expect_null(lit_output_vent(output, "vent_sauvegarde_aff"))
+
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+    # ventilation constituée : encadré sur les DEUX pages, ids distincts
+    h_cfg <- lit_output_vent(output, "vent_sauvegarde_cfg")
+    h_aff <- lit_output_vent(output, "vent_sauvegarde_aff")
+    expect_match(h_cfg, "vent_dl_xlsx_cfg")
+    expect_match(h_cfg, "vent_dl_ods_cfg")
+    expect_match(h_aff, "vent_dl_xlsx_aff")
+    expect_match(h_aff, "vent_dl_ods_aff")
+    # pas de saisie locale en cours → style info
+    expect_match(h_cfg, "alert-info")
+
+    # saisie locale → style warning + texte adapté
+    rv_vent$saisie_locale <- TRUE
+    session$flushReact()
+    h_loc <- lit_output_vent(output, "vent_sauvegarde_cfg")
+    expect_match(h_loc, "alert-warning")
+    expect_match(h_loc, "en MÉMOIRE")
   })
 })
 
@@ -1249,13 +1499,30 @@ test_that("v2 serveur E4 : affectation individuelle (modale) et consommation", {
 # testServer — filename() + content() s'exécutent, fichier généré dans le
 # tempdir de la session) et statut de la puce sidebar.
 
-test_that("v2 ventilation E4 : page d'affectation — barre d'export (Excel/ODS)", {
+test_that("v2 ventilation E4 : encadré de sauvegarde — pages + boutons XLSX/ODS (26/12/2026)", {
   env <- tbb_v2_charger()
   p <- paste(as.character(env$page_vent_affectation()), collapse = " ")
-  expect_match(p, "vent_export_format")
-  expect_match(p, "export_ventilation")
+  expect_match(p, "vent_sauvegarde_aff")
   # PAS de CSV : le contrat du fichier impose DEUX feuilles
   expect_false(grepl("_csv", p, fixed = TRUE))
+  # l'ancienne barre d'export (select de format + bouton unique) a
+  # disparu — remplacée par l'encadré (décision du 26/12/2026)
+  expect_false(grepl("vent_export_format", p, fixed = TRUE))
+  expect_false(grepl("export_ventilation", p, fixed = TRUE))
+  p1 <- paste(as.character(env$page_vent_config()), collapse = " ")
+  expect_match(p1, "vent_sauvegarde_cfg")
+  # fonction pure : les DEUX boutons de téléchargement, ids suffixés
+  h <- paste(as.character(env$encadre_sauvegarde_ventilation_ui("cfg")),
+             collapse = " ")
+  expect_match(h, "vent_dl_xlsx_cfg")
+  expect_match(h, "vent_dl_ods_cfg")
+  expect_match(h, "Sauvegarde de la ventilation")
+  # saisie locale en cours → style warning + texte adapté
+  h_loc <- paste(as.character(env$encadre_sauvegarde_ventilation_ui(
+    "aff", locale = TRUE)), collapse = " ")
+  expect_match(h_loc, "alert-warning")
+  expect_match(h_loc, "vent_dl_xlsx_aff")
+  expect_match(h_loc, "en MÉMOIRE")
 })
 
 test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomenclature v1", {
@@ -1277,10 +1544,12 @@ test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomen
     session$flushReact()
 
     # lecture de l'output : déclenche filename() + content() du
-    # downloadHandler (fichier généré dans le tempdir de la session)
+    # downloadHandler (fichier généré dans le tempdir de la session).
+    # Instance « aff » (page d'affectation) — « cfg » et « aff » partagent
+    # le MÊME contenu (l'état en mémoire rv_vent).
     old <- getOption("shiny.allowoutputreads")
     options(shiny.allowoutputreads = TRUE)
-    p <- output[["export_ventilation"]]
+    p <- output[["vent_dl_xlsx_aff"]]
     options(shiny.allowoutputreads = old)
 
     # nomenclature v1 : ventilation_budgetaire_<slug>.<ext> — nom du
@@ -1297,7 +1566,7 @@ test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomen
   })
 })
 
-test_that("v2 serveur E4 : export ODS — format au choix", {
+test_that("v2 serveur E4 : export ODS — bouton dédié (encadré de sauvegarde)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
@@ -1306,10 +1575,11 @@ test_that("v2 serveur E4 : export ODS — format au choix", {
     session$setInputs(ventilation_ajouter = fil_exemple(f_vent))
     session$flushReact()
 
+    # le format ne passe plus par un select : bouton ODS dédié de
+    # l'encadré (décision du 26/12/2026)
     old <- getOption("shiny.allowoutputreads")
     options(shiny.allowoutputreads = TRUE)
-    session$setInputs(vent_export_format = "ods")
-    p <- output[["export_ventilation"]]
+    p <- output[["vent_dl_ods_aff"]]
     options(shiny.allowoutputreads = old)
 
     # sans métadonnées : pas de slug de projet (nomenclature v1)

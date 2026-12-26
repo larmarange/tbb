@@ -1593,16 +1593,10 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
 
   sections <- list()
 
-  # 0. Croix de fermeture — coin HAUT DROIT (data-bs-dismiss Bootstrap
-  #    natif ; le bouton par défaut de modalDialog est désactivé côté
-  #    appel — closebutton = FALSE — pour une seule croix).
-  fermer_haut <- tags$button(
-    type = "button",
-    class = "modale-fermer-haut",
-    "data-bs-dismiss" = "modal",
-    "aria-label" = "Fermer",
-    icon("xmark")
-  )
+  # 0. Croix de fermeture — coin HAUT DROIT (helper partagé — décision du
+  #    26/12/2026 ; shiny::modalDialog ne rend pas de bouton de fermeture
+  #    par défaut, celle-ci est la seule).
+  fermer_haut <- croix_fermer_modale()
 
   # 1. En-tête : description + badge source + identifiant (style des
   #    notes explicatives des tuiles — .note-explicative).
@@ -3366,6 +3360,43 @@ valider_rubrique <- function(id, rubrique, ids_existants = character(),
   list(ok = TRUE, raison = NULL)
 }
 
+# Analyse d'un MONTANT saisi au clavier (champ « Prévisionnel » de la
+# modale rubrique — décision utilisateur du 26/12/2026 : le point OU la
+# virgule décimale sont acceptés). Le champ est un champ TEXTE (un
+# <input type="number"> REFUSE la virgule dans certains navigateurs —
+# « 150,50 » y devient « 15050 », corruption silencieuse) :
+#  - séparateurs de milliers (espaces, dont insécable) ignorés ;
+#  - si une virgule est présente, c'est ELLE la décimale et les points
+#    sont des séparateurs de milliers (« 1.234,56 » -> 1234.56) ;
+#  - sinon le point est décimal (« 150.50 » -> 150.50) ;
+#  - format strict attendu : [-]entière[.décimale] ou [-].décimale —
+#    toute autre saisie non vide -> NA (la validation BLOQUANTE de la
+#    modale en informe l'utilisateur).
+# Chaîne vide / NULL -> NA (colonne optionnelle : le champ vide n'est
+# PAS une erreur — le contexte tranche via nzchar avant appel).
+lire_montant_saisi <- function(s) {
+  if (is.null(s))
+    return(NA_real_)
+  s <- trimws(as.character(s))
+  if (!nzchar(s))
+    return(NA_real_)
+  # séparateurs de milliers (espaces ASCII + insécable) ignorés
+  s <- gsub("[[:space:]]", "", s, perl = TRUE)
+  s <- gsub("\u00a0", "", s, fixed = TRUE)
+  # plus d'une virgule : invalide
+  if (lengths(regmatches(s, gregexpr(",", s, fixed = TRUE)))[[1]] > 1)
+    return(NA_real_)
+  if (grepl(",", s, fixed = TRUE)) {
+    # virgule décimale : les points sont des séparateurs de milliers
+    s <- gsub(".", "", s, fixed = TRUE)
+    s <- sub(",", ".", s, fixed = TRUE)
+  }
+  # format strict : au plus un point décimal, pas de notation scientifique
+  if (!grepl("^-?(\\d+\\.?\\d*|\\.\\d+)$", s))
+    return(NA_real_)
+  suppressWarnings(as.numeric(s))
+}
+
 # Ajout / remplacement d'une ligne de configuration (modale E4.1).
 # `ligne` : les 5 colonnes du contrat ; `id_modifie` : identifiant
 # d'origine (édition) — la ligne est REMPLACÉE (colonnes du contrat
@@ -4039,6 +4070,46 @@ filtres_affectation_ui <- function(dep, config) {
   )
 }
 
+# Encadré de RAPPEL DE SAUVEGARDE de la ventilation (décision
+# utilisateur du 26/12/2026) : présent sur les pages « Rubriques
+# (configuration) » ET « Affectation des dépenses » une fois la
+# ventilation constituée (fichier importé ou rubriques créées dans
+# l'app). La ventilation vit en MÉMOIRE (règle absolue — aucune
+# persistance serveur) : l'encadré rappelle d'exporter le fichier
+# (deux boutons — XLSX / ODS ; PAS de CSV, le contrat impose deux
+# feuilles). `suffixe` : suffixe des ids de sortie (une instance par
+# page — « cfg » / « aff » ; les ids doivent être UNIQUES dans le DOM,
+# les deux pages coexistent dans le DOM bslib). `locale` : saisie en
+# mémoire en cours → style warning + texte adapté.
+encadre_sauvegarde_ventilation_ui <- function(suffixe, locale = FALSE) {
+  locale <- isTRUE(locale)
+  texte <- if (locale)
+    paste0("des modifications sont en MÉMOIRE — elles ne survivront pas ",
+           "à la session. Exportez le fichier pour les conserver.")
+  else
+    paste0("la ventilation (rubriques et affectations) vit en MÉMOIRE ",
+           "pour cette session uniquement. Exportez le fichier pour la ",
+           "conserver et la ré-importer ultérieurement.")
+  tags$div(
+    class = paste0("encadre-sauvegarde-vent ",
+                   if (locale) "alert alert-warning" else "alert alert-info"),
+    tags$p(
+      class = "mb-2",
+      icon(if (locale) "triangle-exclamation" else "floppy-disk"),
+      tags$strong("Sauvegarde de la ventilation : "),
+      texte
+    ),
+    tags$div(
+      class = "depenses-actions",
+      downloadButton(paste0("vent_dl_xlsx_", suffixe), "XLSX",
+                     icon = icon("file-excel"), class = "btn-sm btn-primary"),
+      downloadButton(paste0("vent_dl_ods_", suffixe), "ODS",
+                     icon = icon("file-spreadsheet"),
+                     class = "btn-sm btn-primary")
+    )
+  )
+}
+
 # Table HTML de la « Consommation par rubrique » (page) : table STATIQUE
 # (pas de reactable — les lignes d'en-tête de groupe sont des lignes de
 # données HTML et le tableau est une synthèse figée ; même rendu que la
@@ -4100,6 +4171,68 @@ bouton_fermer_modale <- function(label = "Annuler") {
   )
 }
 
+# Croix de fermeture du coin HAUT DROIT d'une modale (décision utilisateur
+# du 26/12/2026 — TOUTES les modales de la v2 en portent une). Bootstrap
+# natif (data-bs-dismiss) stylé par .modale-fermer-haut — ancrée sur
+# .modal-content par la règle CSS :has() correspondante (sans elle,
+# .modal-body — position: relative en Bootstrap 5 — la placerait SOUS le
+# titre). NB : shiny::modalDialog (v1.16) ne rend AUCUN bouton de
+# fermeture par défaut (il n'existe pas de paramètre closebutton) — cette
+# croix est la seule. `onclick` : action JS facultative à la place de
+# data-bs-dismiss (modale de confirmation d'écrasement : la croix vaut
+# « Annuler » — nettoyage serveur de l'état en attente, cf.
+# input$vent_ecraser_annuler).
+croix_fermer_modale <- function(onclick = NULL) {
+  if (is.null(onclick))
+    tags$button(
+      type = "button",
+      class = "modale-fermer-haut",
+      "data-bs-dismiss" = "modal",
+      "aria-label" = "Fermer",
+      icon("xmark")
+    )
+  else
+    tags$button(
+      type = "button",
+      class = "modale-fermer-haut",
+      "aria-label" = "Fermer",
+      onclick = onclick,
+      icon("xmark")
+    )
+}
+
+# Champ « Prévisionnel » du formulaire rubrique (décision utilisateur du
+# 26/12/2026) : champ TEXTE — le point OU la virgule décimale sont
+# acceptés. Un <input type="number"> (numericInput) REFUSE la virgule
+# dans certains navigateurs — « 150,50 » y devient « 15050 », corruption
+# silencieuse ; l'analyse tolérante est côté serveur (lire_montant_saisi)
+# et le formatage à DEUX décimales à la sortie du champ est fait par le
+# script délégué du <head> (évènement focusout). L'unité « € » est
+# affichée en suffixe Bootstrap (.input-group + .input-group-text).
+# `prev` : valeur pré-remplie (numérique ou NULL) — formatée SANS
+# arrondi (format scientifique désactivé, deux décimales minimales) : si
+# l'utilisateur ne touche pas au champ, la valeur est conservée à
+# l'identique. `libelle` : label construit par l'appelant (libelle_aide —
+# bulle d'aide contextuelle incluse).
+champ_previsionnel <- function(prev = NULL, libelle) {
+  texte <- if (is.null(prev) || is.na(prev)) "" else
+    format(prev, trim = TRUE, scientific = FALSE, nsmall = 2)
+  champ <- textInput("vent_cfg_previsionnel", libelle, value = texte)
+  # shiny::textInput v1.16 refuse les arguments supplémentaires (...
+  # vérifiés vides) : inputmode « decimal » (claviers mobiles — pavé
+  # numérique) est ajouté PAR POST-TRAITEMENT du tag, avec l'enveloppe
+  # .input-group du suffixe « € » (le second enfant de textInput est
+  # l'<input> lui-même).
+  input_el <- champ$children[[2]]
+  input_el$attribs$inputmode <- "decimal"
+  champ$children[[2]] <- tags$div(
+    class = "input-group",
+    input_el,
+    tags$span(class = "input-group-text", "€")
+  )
+  champ
+}
+
 # Modale « formulaire rubrique » (E4.1 — AJOUT ou ÉDITION ; refonte de
 # présentation du 26/12/2026) : identifiant (OBLIGATOIRE, UNIQUE),
 # rubrique (obligatoire), groupe, prévisionnel, notes. La validation
@@ -4108,19 +4241,23 @@ bouton_fermer_modale <- function(label = "Annuler") {
 # courante (édition) ou NULL (ajout). `groupes` : groupes déjà existants
 # (suggestions du champ Groupe — datalist HTML5, la saisie libre d'un
 # NOUVEAU groupe reste possible). Vrais inputs Shiny (labels intégrés ;
-# « (obligatoire) » dans le libellé). Le prévisionnel est un
-# numericInput (champ vide si NA — la colonne est optionnelle).
+# « (obligatoire) » dans le libellé).
 # Présentation (décisions utilisateur du 26/12/2026) : icône folder ;
-# croix de fermeture dans le coin haut droit (closebutton = FALSE — même
-# mécanisme que la modale de détail) ; contenu enveloppé dans
-# .modale-form-rubrique (largeur intermédiaire, labels semi-gras, texte
+# croix de fermeture dans le coin haut droit (helper croix_fermer_modale) ;
+# contenu enveloppé dans
+# .modale-form-rubrique (largeur par défaut 500 px — comme les
+# confirmations, les 680 px intermédiaires ont été supprimés ; labels
+# semi-gras, texte
 # à la taille des boutons btn-sm, présentation compacte) ; bulles d'aide
 # contextuelles (aide_tip) sur l'identifiant, le groupe et le
 # prévisionnel — textes inspirés de l'onglet « Instructions » de la v1 ;
 # l'identifiant est transformé À LA VOLÉE en snake_case (minuscules, sans
 # accents — script délégué dans le <head>, voir input#vent_cfg_id) ; les
 # suggestions de groupe sont associées au champ par le script
-# shown.bs.modal (datalist #vent_cfg_groupes_list).
+# shown.bs.modal (datalist #vent_cfg_groupes_list). Le prévisionnel est
+# un champ TEXTE (point OU virgule décimale, unité « € », deux décimales
+# à la sortie — décision du 26/12/2026 ; voir champ_previsionnel et
+# lire_montant_saisi).
 modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
   val <- function(col, defaut = "") {
     if (is.null(ligne))
@@ -4130,15 +4267,9 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
   }
   prev <- if (is.null(ligne) || is.na(ligne$previsionnel)) NULL else
     as.numeric(ligne$previsionnel)
-  # Croix de fermeture — coin HAUT DROIT (même mécanisme que la modale de
-  # détail : closebutton = FALSE côté appel, une seule croix).
-  fermer_haut <- tags$button(
-    type = "button",
-    class = "modale-fermer-haut",
-    "data-bs-dismiss" = "modal",
-    "aria-label" = "Fermer",
-    icon("xmark")
-  )
+  # Croix de fermeture — coin HAUT DROIT (helper partagé — décision du
+  # 26/12/2026 ; ancrée sur .modal-content par la règle CSS :has()).
+  fermer_haut <- croix_fermer_modale()
   # Suggestions du champ Groupe : groupes existants, sans doublon ni
   # valeur vide (datalist — la saisie libre reste possible).
   grp <- unique(trimws(as.character(groupes %||% character())))
@@ -4180,14 +4311,16 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
                                "existants ; la saisie d'un nouveau groupe ",
                                "reste possible.")),
                 value = val("groupe")),
-      numericInput("vent_cfg_previsionnel",
-                   libelle_aide("Prévisionnel",
-                                paste0(
-                                  "Montant prévisionnel dédié à cette ",
-                                  "rubrique (en euros). La somme des ",
-                                  "prévisionnels est comparée au budget sur ",
-                                  "la page « Affectation des dépenses ».")),
-                   value = prev, step = 0.01),
+      champ_previsionnel(
+        prev,
+        libelle_aide("Prévisionnel",
+                     paste0(
+                       "Montant prévisionnel dédié à cette rubrique. Le ",
+                       "décimal s'accepte avec un POINT ou une VIRGULE ",
+                       "(1 500, 1500,50 ou 1500.50) ; le champ est ",
+                       "formaté à deux décimales à la sortie. La somme ",
+                       "des prévisionnels est comparée au budget ",
+                       "(alerte « budget non ventilé » de cette page)."))),
       textInput("vent_cfg_notes", "Notes", value = val("notes")),
       suggestions
     ),
@@ -4196,8 +4329,7 @@ modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
       actionButton("vent_cfg_sauver", "Enregistrer",
                    icon = icon("check"), class = "btn btn-sm btn-primary")
     ),
-    easyClose = TRUE,
-    closebutton = FALSE
+    easyClose = TRUE
   )
 }
 
@@ -4219,6 +4351,9 @@ modale_confirmation_suppression_rubrique_ui <- function(ligne, n_aff = 0L) {
   modalDialog(
     title = tags$span(icon("triangle-exclamation"),
                       " Supprimer la rubrique"),
+    # Croix de fermeture — coin HAUT DROIT (décision du 26/12/2026 :
+    # toutes les modales en portent une ; fermer = Annuler).
+    croix_fermer_modale(),
     tags$p(
       paste0("Supprimer la rubrique « ", libelle, " » ?")
     ),
@@ -4237,6 +4372,62 @@ modale_confirmation_suppression_rubrique_ui <- function(ligne, n_aff = 0L) {
                    icon = icon("trash"), class = "btn btn-sm btn-danger")
     ),
     easyClose = TRUE
+  )
+}
+
+# Modale de CONFIRMATION avant d'écraser une saisie en mémoire de la
+# ventilation par le rechargement d'un fichier (hook
+# avant_ajout_ventilation — décision utilisateur du 26/12/2026 : le
+# comportement « le fichier remplace l'état » est conservé, mais le
+# chargement est confirmé d'abord). `easyClose = FALSE` (défaut) : ni
+# clic hors modale ni Échap — la décision est explicite (Annuler /
+# Écraser et charger), sinon l'état « en attente » (fileInput encore
+# renseigné, nothing chargé) serait ambigu.
+modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
+                                                   n_aff = 0L,
+                                                   cfg_eccrasee = FALSE,
+                                                   valide = TRUE) {
+  modalDialog(
+    title = tags$span(icon("triangle-exclamation"),
+                      " Écraser la ventilation en mémoire ?"),
+    # Croix de fermeture — coin HAUT DROIT. PAS de data-bs-dismiss : la
+    # croix vaut « Annuler » — elle déclenche l'observateur serveur
+    # (input$vent_ecraser_annuler) qui nettoie l'état en attente
+    # (pending_ecrasement + remise à neuf du fileInput) avant de fermer
+    # (removeModal) ; un simple data-bs-dismiss laisserait le fichier en
+    # attente sans nettoyage.
+    croix_fermer_modale(
+      onclick = "Shiny.setInputValue('vent_ecraser_annuler', Math.random(), {priority: 'event'})"
+    ),
+    tags$p(
+      "Des modifications de la ventilation ont été effectuées en ",
+      "mémoire dans l'application (elles ne sont dans AUCUN fichier)."
+    ),
+    tags$p(
+      paste0("Charger « ", nom_fichier, " » ré-initialisera la ",
+             "ventilation depuis ce fichier :")
+    ),
+    tags$ul(
+      class = "mb-2",
+      if (n_aff > 0)
+        tags$li(paste0(n_aff, " affectation(s) en mémoire seront ",
+                       "écrasée(s).")),
+      if (isTRUE(cfg_eccrasee))
+        tags$li("la configuration (rubriques, prévisionnels) sera ",
+                "écrasée."),
+      if (!isTRUE(valide))
+        tags$li(class = "text-danger",
+                "ce fichier semble invalide : la ventilation en mémoire ",
+                "sera VIDÉE (le fichier sera signalé à l'import).")
+    ),
+    footer = tags$div(
+      actionButton("vent_ecraser_annuler", "Annuler",
+                   icon = icon("xmark"),
+                   class = "btn btn-sm btn-outline-secondary"),
+      actionButton("vent_ecraser_confirmer", "Écraser et charger",
+                   icon = icon("upload"), class = "btn btn-sm btn-danger")
+    ),
+    easyClose = FALSE
   )
 }
 
@@ -4276,6 +4467,9 @@ modale_affectation_ui <- function(id_dep, iv_actuelle = NULL,
   modalDialog(
     title = tags$span(icon("arrows-turn-to-dots"), " Affectation — ",
                       tags$code(id_dep)),
+    # Croix de fermeture — coin HAUT DROIT (décision du 26/12/2026 ;
+    # fermer = Annuler).
+    croix_fermer_modale(),
     selectInput("vent_aff_rubrique", "Rubrique", choix, selected = sel_act,
                 selectize = FALSE),
     textInput("vent_aff_note", "Note (libre)",
@@ -4305,6 +4499,9 @@ modale_orphelines_ui <- function(orph, config) {
   modalDialog(
     title = tags$span(icon("triangle-exclamation"),
                       " Affectations orphelines"),
+    # Croix de fermeture — coin HAUT DROIT (décision du 26/12/2026 ;
+    # consultation : fermer = Fermer, pied de modale).
+    croix_fermer_modale(),
     # Wrapper .modale-orphelines : la modale garde la largeur 90 vw (table)
     # — voir la règle CSS :has() correspondante.
     tags$div(
@@ -4329,6 +4526,9 @@ modale_confirmation_orphelines_ui <- function(n) {
   modalDialog(
     title = tags$span(icon("triangle-exclamation"),
                       " Supprimer les affectations orphelines"),
+    # Croix de fermeture — coin HAUT DROIT (décision du 26/12/2026 ;
+    # fermer = Annuler — la suppression exige le bouton de confirmation).
+    croix_fermer_modale(),
     tags$p(
       paste0("Supprimer définitivement ", n,
              " affectation(s) orpheline(s) de l'état ?"),
@@ -5288,9 +5488,18 @@ body, .navbar, .btn, .form-control, .form-select {
   letter-spacing: 0.06em;
   color: #003d4c; /* pétrole */
 }
-/* Croix de fermeture — coin haut droit de la modale (la croix par défaut
-   de modalDialog est désactivée : closebutton = FALSE). Positionnée
-   relativement à .modal-content (position: relative en Bootstrap 5). */
+/* Croix de fermeture — coin haut droit de la modale (helper
+   croix_fermer_modale ; shiny's modalDialog ne rend AUCUN bouton de
+   fermeture par défaut — v1.16, il n'existe pas de paramètre
+   closebutton). Doit s'ancrer sur .modal-content (coin haut droit de la
+   MODALE) — or .modal-body est également « position: relative » en
+   Bootstrap 5 et, étant PLUS PROCHE, la capterait : la règle suivante
+   neutralise le positioning du body quand il contient la croix, pour
+   que celle-ci s'ancrât bien sur .modal-content. Sans elle, la croix
+   serait rendue SOUS le titre (constat utilisateur du 26/12/2026). */
+.modal-body:has(.modale-fermer-haut) {
+  position: static;
+}
 .modale-fermer-haut {
   position: absolute;
   top: 10px;
@@ -5308,6 +5517,17 @@ body, .navbar, .btn, .form-control, .form-select {
 .modale-fermer-haut:hover {
   color: #003d4c; /* pétrole */
   background-color: #f5f3ef;
+}
+/* Boutons PRIMAIRES (teal — la couleur « primary » du thème) : texte
+   BLANC (décision utilisateur du 26/12/2026 — prolonge fg_blanc_force,
+   qui réserve le blanc aux fonds teal saturés). Le thème génère
+   --bs-btn-color depuis fg (charbon #3d3935) — illisible sur le teal.
+   Le CSS de l'app est injecté APRÈS celui de bslib : à spécificité
+   égale, c'est lui qui gagne (cf. piège :has() d'AGENTS.md). */
+.btn-primary {
+  --bs-btn-color: #ffffff;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-active-color: #ffffff;
 }
 /* Première ligne de synthèse de la modale : Total (tag de statut),
    libellé du statut en clair, nature, année, ventilation — une seule
@@ -5479,19 +5699,16 @@ body, .navbar, .btn, .form-control, .form-select {
    « 90 vw » ne doit plus viser TOUTES les modales) :
    - modale de DÉTAIL (tables larges : lignes brutes MAP/SIFAC) et modale
      des ORPHELINES (table) : 90 % du viewport — comme avant ;
-   - formulaire RUBRIQUE : largeur INTERMÉDIAIRE (680 px — entre la
-     largeur Bootstrap par défaut (500 px) et les 90 vw des modales à
-     tables) ;
-   - autres modales (affectation, confirmations) : largeur Bootstrap par
-     défaut (500 px).
+   - TOUTES les autres (formulaire RUBRIQUE, confirmations,
+     affectation) : largeur Bootstrap par défaut (500 px). Révision du
+     26/12/2026 : le formulaire rubrique adopte le MÊME max-width que la
+     modale de confirmation de suppression (la largeur intermédiaire de
+     680 px a été supprimée).
    :has() cible la .modal-dialog selon le contenu (navigateurs récents —
    le repli Bootstrap s'applique sinon). */
 .modal-dialog:has(.modale-detail),
 .modal-dialog:has(.modale-orphelines) {
   max-width: 90vw;
-}
-.modal-dialog:has(.modale-form-rubrique) {
-  max-width: 680px;
 }
 /* Formulaire rubrique (modale) — présentation COMPACTE (décision
    utilisateur du 26/12/2026) : texte à la taille des boutons (btn-sm —
@@ -5510,6 +5727,17 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .modale-form-rubrique .shiny-input-container {
   margin-bottom: 0.55rem;
+}
+/* Inputs du formulaire RUBRIQUE en LARGEUR COMPLÈTE (décision
+   utilisateur du 26/12/2026) : le CSS de shiny contraint les conteneurs
+   d'input à 300 px par défaut
+   (.shiny-input-container:not(.shiny-input-container-inline) — largeur
+   mesurée en validation navigateur) ; on le surclasse (spécificité
+   supérieure, quel que soit l'ordre des feuilles) pour que les champs
+   remplissent la modale. */
+.modale-form-rubrique .shiny-input-container:not(.shiny-input-container-inline) {
+  width: 100%;
+  max-width: 100%;
 }
 .modale-form-rubrique .form-group {
   margin-bottom: 0.55rem;
@@ -6387,16 +6615,16 @@ page_vent_config <- function() {
         icon("circle-info"),
         " Rubriques budgétaires de la ventilation. L'identifiant est ",
         "obligatoire et unique. Modifiez ou supprimez une rubrique via les ",
-        "boutons de sa ligne. Les modifications sont en MÉMOIRE ",
-        "uniquement : exportez le fichier de ventilation pour les ",
-        "conserver."
+        "boutons de sa ligne."
       ),
-      # Alertes de configuration RELATIVES AUX LIGNES (identifiants
-      # manquants, doublons — alertes_config_ventilation) : output dédié
-      # (dépend de l'état). Le couple « budget non ventilé /
-      # sur-ventilation » est affiché sur la page « Affectation des
-      # dépenses » (décision utilisateur du 26/12/2026 — c'est là que les
-      # dépenses sont affectées aux rubriques).
+      # Alertes de configuration (alertes_config_ventilation) : le couple
+      # « budget non ventilé / sur-ventilation » RESTE ici (décision
+      # utilisateur du 26/12/2026 — révision : c'est bien sur cette page
+      # que les rubriques — et leurs prévisionnels — sont définies ;
+      # l'explicatif du « non ventilé » est une aide contextuelle pour
+      # alléger l'alerte) ; « identifiants manquants » + « doublons »
+      # (relatifs aux lignes) aussi. Output dédié (dépend de l'état + du
+      # budget).
       uiOutput("vent_config_alertes"),
       # Bouton d'AJOUT — bouton STATIQUE (stable). La modification et la
       # suppression se font PAR LIGNE (boutons de la colonne Action de la
@@ -6407,7 +6635,11 @@ page_vent_config <- function() {
         actionButton("vent_cfg_ajouter", "Ajouter une rubrique",
                      icon = icon("plus"), class = "btn-sm btn-primary")
       ),
-      reactableOutput("vent_cfg_table")
+      reactableOutput("vent_cfg_table"),
+      # Encadré de rappel de sauvegarde (décision du 26/12/2026) :
+      # affiché une fois la ventilation constituée ; boutons de
+      # téléchargement XLSX / ODS (output dédié — ids suffixés « cfg »).
+      uiOutput("vent_sauvegarde_cfg")
     )
   )
 }
@@ -6415,12 +6647,6 @@ page_vent_config <- function() {
 page_vent_affectation <- function() {
   tags$div(
     class = "page-vent",
-    # Info « budget non ventilé » + sur-ventilation — DÉPLACÉE ici depuis
-    # la page « Rubriques (configuration) » (décision utilisateur du
-    # 26/12/2026 : c'est sur la page d'AFFECTATION que le budget est
-    # confronté aux rubriques) ; output dédié (dépend de l'état + du
-    # budget).
-    uiOutput("vent_aff_budget_alerte"),
     # Bannière des affectations orphelines (E4.5) — output dédié
     # (dépend de l'état + des dépenses + configuration) ; contient des
     # tags$button + Shiny.setInputValue (PAS d'actionButton — bannière
@@ -6454,26 +6680,12 @@ page_vent_affectation <- function() {
         uiOutput("vent_lot_compteur")
       ),
       reactableOutput("vent_affectation_table"),
-      tags$hr(),
-      # Export du fichier de ventilation (décision E4 — bouton déplacé
-      # de la sidebar) : l'ÉTAT en mémoire (configuration +
-      # affectations) s'exporte au format Excel ou ODS au choix — PAS de
-      # CSV (le contrat du fichier impose DEUX feuilles). Seules les
-      # lignes avec affectation OU note sont exportées (les orphelines
-      # sont conservées — E4.5). Nomenclature v1 :
-      # ventilation_budgetaire_<slug>.<ext> (sans date — remplaçable à
-      # la ré-importation).
-      tags$div(
-        class = "depenses-actions",
-        tags$span(style = "margin-right: 8px;",
-                  strong("Exporter la ventilation :")),
-        selectInput("vent_export_format", NULL,
-                    choices = c("Excel" = "xlsx", "ODS" = "ods"),
-                    selected = "xlsx", selectize = FALSE,
-                    width = "120px"),
-        downloadButton("export_ventilation", "Exporter",
-                       icon = icon("download"), class = "btn-sm btn-primary")
-      )
+      # Encadré de rappel de sauvegarde (décision du 26/12/2026 — remplace
+      # l'ancien bloc « Exporter la ventilation » : select de format +
+      # bouton unique) : affiché une fois la ventilation constituée ;
+      # deux boutons de téléchargement directs XLSX / ODS (ids suffixés
+      # « aff » — une instance par page).
+      uiOutput("vent_sauvegarde_aff")
     )
   )
 }
@@ -6827,6 +7039,12 @@ ui <- tagList(
     #     rendu dans la modale avec les groupes existants) associées au
     #     champ à l'affichage de la modale — la saisie Libre d'un nouveau
     #     groupe reste possible (datalist = suggestions, pas contrainte).
+    #  3. Prévisionnel (décision utilisateur du 26/12/2026) : à la sortie
+    #     du champ (focusout), normalisation de la saisie — virgule OU
+    #     point décimal, séparateurs de milliers (espaces) ignorés — puis
+    #     formatage à DEUX décimales. La grammaire reprend
+    #     lire_montant_saisi (serveur) ; une saisie invalide n'est PAS
+    #     reformattée (le serveur la signalera à l'enregistrement).
     tags$script(HTML("
       (function() {
         document.addEventListener('input', function(e) {
@@ -6851,6 +7069,21 @@ ui <- tagList(
         document.addEventListener('shown.bs.modal', function() {
           var inp = document.getElementById('vent_cfg_groupe');
           if (inp) inp.setAttribute('list', 'vent_cfg_groupes_list');
+        });
+        document.addEventListener('focusout', function(e) {
+          var el = e.target;
+          if (!el || el.id !== 'vent_cfg_previsionnel') return;
+          var v = (el.value || '').trim();
+          if (v === '') return;
+          var v2 = v.replace(/\\s/g, '');
+          var virg = (v2.match(/,/g) || []).length;
+          if (virg > 1) return;
+          if (virg === 1)
+            v2 = v2.replace(/\\./g, '').replace(',', '.');
+          if (/^-?(\\d+\\.?\\d*|\\.\\d+)$/.test(v2)) {
+            var x = parseFloat(v2);
+            if (!isNaN(x)) el.value = x.toFixed(2);
+          }
         });
       })();
     ")),
@@ -7054,14 +7287,23 @@ server <- function(input, output, session) {
   # LUI-MEME du calcul (la v1 : un fichier invalide invalidait tout
   # l'import — règle C4 assouplie).
   creer_chips <- function(id, valider, multiple = TRUE,
-                          accept = ".xlsx", bouton = "Charger") {
+                          accept = ".xlsx", bouton = "Charger",
+                          avant_ajout = NULL) {
     rv <- reactiveValues(fichiers = list(), compteur = 0L, nonce = 0L)
 
     # ajout : chip_ajouter (doublons name+size ignorés) ; le nonce remet
     # le fileInput à neuf (ré-ajout du même fichier possible).
+    # `avant_ajout(f)` : hook OPTIONNEL appelé AVANT l'ajout, avec la
+    # valeur brute du fileInput (data.frame name/size/type/datapath).
+    # TRUE (ou NULL — pas de hook) = ajout immédiat ; FALSE = ajout
+    # DIFFÉRÉ (le hook a ouvert une modale de confirmation — ex.
+    # ventilation : écrasement d'une saisie en mémoire, décision du
+    # 26/12/2026 ; l'ajout est rejoué à la confirmation).
     observeEvent(input[[paste0(id, "_ajouter")]], {
       f <- input[[paste0(id, "_ajouter")]]
       if (is.null(f) || nrow(f) == 0)
+        return()
+      if (!is.null(avant_ajout) && !isTRUE(avant_ajout(f)))
         return()
       if (!multiple)
         rv$fichiers <- list()   # source mono-fichier : remplacement
@@ -7152,6 +7394,40 @@ server <- function(input, output, session) {
     list(rv = rv, verifs = verifs)
   }
 
+  # Hook « avant ajout » de la puce ventilation : CONFIRMATION avant
+  # d'écraser une saisie en mémoire (décision utilisateur du
+  # 26/12/2026 — le rechargement d'un fichier remplace l'état ; tant que
+  # aucune modification n'a été faite en mémoire, le chargement direct
+  # est maintenu ; sinon une modale annonce ce qui sera écrasé).
+  # Retour : TRUE = ajout immédiat ; FALSE = différé (modale ouverte —
+  # l'ajout est rejoué par input$vent_ecraser_confirmer, et le
+  # fileInput est remis à neuf par input$vent_ecraser_annuler).
+  # NB : `rv_vent` est défini plus bas — résolu à l'appel (scoping
+  # lexical), pas à la définition.
+  avant_ajout_ventilation <- function(f) {
+    if (!isTRUE(rv_vent$saisie_locale))
+      return(TRUE)   # rien à perdre : chargement direct
+    # Comptage de ce qui sera écrasé (si le fichier est lisible) ; un
+    # fichier INVALIDE remplace aussi l'état (la ventilation serait
+    # vidée) — la confirmation s'applique quand même.
+    val <- tryCatch(valider_ventilation(f), error = function(e) NULL)
+    valide <- !is.null(val) && isTRUE(val$ok)
+    n_aff <- 0L
+    cfg_eccrasee <- FALSE
+    if (valide) {
+      n_aff <- compter_affectations_eccrasees(
+        rv_vent$affectations,
+        affectations_depuis_fichier(val$donnees$ventilation))
+      cfg_eccrasee <- !identical(
+        rv_vent$config, config_avec_colonnes(val$donnees$configuration))
+    }
+    rv_vent$pending_ecrasement <- f
+    showModal(modale_confirmation_ecrasement_vent_ui(
+      nom_fichier = f$name[1], n_aff = n_aff,
+      cfg_eccrasee = cfg_eccrasee, valide = valide))
+    FALSE
+  }
+
   chips_metas <- creer_chips(
     "metas", valider_metas, multiple = FALSE,
     accept = c(".xlsx", ".ods"), bouton = "Charger"
@@ -7166,7 +7442,8 @@ server <- function(input, output, session) {
   )
   chips_vent <- creer_chips(
     "ventilation", valider_ventilation, multiple = FALSE,
-    accept = c(".xlsx", ".ods"), bouton = "Charger"
+    accept = c(".xlsx", ".ods"), bouton = "Charger",
+    avant_ajout = avant_ajout_ventilation
   )
 
   # --- Métadonnées (puce mono-fichier) --------------------------------
@@ -7797,7 +8074,11 @@ server <- function(input, output, session) {
     config = NULL,                  # configuration BRUTE (fichier + modales)
     affectations = NULL,            # état d'affectation (contrat du fichier)
     saisie_locale = FALSE,          # saisie en mémoire absente du fichier
-    sel_affectations = character()  # ids cochés — page d'affectation
+    sel_affectations = character(), # ids cochés — page d'affectation
+    # fichier de ventilation en attente de CONFIRMATION (hook
+    # avant_ajout_ventilation — saisie en mémoire à écraser, décision du
+    # 26/12/2026) ; NULL si aucune confirmation en cours.
+    pending_ecrasement = NULL
   )
 
   # Configuration normalisée POUR L'AFFICHAGE (tableau des dépenses,
@@ -7862,6 +8143,31 @@ server <- function(input, output, session) {
     rv_vent$saisie_locale <- FALSE
     rv_vent$sel_affectations <- character()
   })
+
+  # Confirmation d'écrasement (hook avant_ajout_ventilation — décision
+  # utilisateur du 26/12/2026) : « Écraser et charger » rejoue l'ajout
+  # de la puce (même code que l'observateur de creer_chips : la puce
+  # mono-fichier REMPLACE la liste) ; « Annuler » ne charge rien et
+  # remet le fileInput à neuf (nonce — sinon la sélection persisterait
+  # dans le champ).
+  observeEvent(input$vent_ecraser_confirmer, {
+    f <- rv_vent$pending_ecrasement
+    rv_vent$pending_ecrasement <- NULL
+    removeModal()
+    req(!is.null(f))
+    rv <- chips_vent$rv
+    rv$fichiers <- list()   # source mono-fichier : remplacement
+    res <- chip_ajouter(rv$fichiers, rv$compteur, f)
+    rv$fichiers <- res$fichiers
+    rv$compteur <- res$compteur
+    rv$nonce <- rv$nonce + 1L
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$vent_ecraser_annuler, {
+    rv_vent$pending_ecrasement <- NULL
+    removeModal()
+    chips_vent$rv$nonce <- chips_vent$rv$nonce + 1L
+  }, ignoreInit = TRUE)
 
   # Table des dépenses : la ventilation vient de l'ÉTAT en mémoire
   # (initialisé depuis le fichier — comportement identique en l'absence
@@ -8044,9 +8350,10 @@ server <- function(input, output, session) {
     )
     if (is.null(contenu))
       return()
-    # closebutton = FALSE : la croix de fermeture est rendue DANS le
-    # contenu (modale-fermer-haut, coin haut droit) ; le bouton de pied
-    # est COMPACT (btn-sm — décision utilisateur du 26/12/2026).
+    # La croix de fermeture est rendue DANS le contenu (helper
+    # croix_fermer_modale — .modale-fermer-haut, coin haut droit) ; shiny's
+    # modalDialog n'en rend aucune par défaut. Le bouton de pied est
+    # COMPACT (btn-sm — décision utilisateur du 26/12/2026).
     showModal(modalDialog(
       # Wrapper .modale-detail : conserve la largeur 90 vw (tables larges)
       # — voir la règle CSS :has() correspondante.
@@ -8058,8 +8365,7 @@ server <- function(input, output, session) {
         "Fermer"
       ),
       size = "l",
-      easyClose = TRUE,
-      closebutton = FALSE
+      easyClose = TRUE
     ))
   }, ignoreInit = TRUE)
 
@@ -8117,14 +8423,39 @@ server <- function(input, output, session) {
     )
   })
 
-  # Alertes de configuration RELATIVES AUX LIGNES (port v1, A14 —
-  # alertes_config_ventilation) : identifiants manquants, doublons. Le
-  # couple « budget non ventilé / sur-ventilation » est affiché sur la
-  # page « Affectation des dépenses » (output$vent_aff_budget_alerte —
-  # décision utilisateur du 26/12/2026).
+  # Alertes de configuration (port v1, A14 — alertes_config_ventilation) :
+  # « budget non ventilé » + « sur-ventilation » RESTENT sur cette page
+  # (décision utilisateur du 26/12/2026 — révision : c'est ici que les
+  # rubriques et leurs prévisionnels sont définis ; l'explicatif du
+  # « non ventilé » — budget total HORS frais de gestion moins la somme
+  # des prévisionnels — est une AIDE CONTEXTUELLE (bulle « ? ») pour
+  # alléger l'alerte) ; « identifiants manquants » + « doublons »
+  # (relatifs aux lignes) aussi.
   output$vent_config_alertes <- renderUI({
     al <- alertes_config_ventilation(rv_vent$config, budget_total())
     alertes <- list()
+    if (!is.null(al$non_ventile)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1",
+        icon("circle-info"),
+        " Budget prévisionnel non ventilé : ",
+        tags$strong(label_euro(al$non_ventile)),
+        aide_tip(paste0(
+          "Budget prévisionnel total, hors frais de gestion, moins la ",
+          "somme des prévisionnels des rubriques de ventilation définies ",
+          "ici."))
+      )
+    }
+    if (isTRUE(al$sur_ventilation)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1 text-danger",
+        icon("triangle-exclamation"),
+        tags$strong(
+          paste0(" La somme des prévisionnels des rubriques dépasse le ",
+                 "budget prévisionnel total.")
+        )
+      )
+    }
     if (al$ids_manquants > 0) {
       alertes[[length(alertes) + 1]] <- tags$p(
         class = "mb-1 text-danger",
@@ -8151,38 +8482,12 @@ server <- function(input, output, session) {
     }
     if (!length(alertes))
       return(NULL)
-    tags$div(class = "alert alert-warning py-2", alertes)
-  })
-
-  # Info « budget non ventilé » + sur-ventilation — DÉPLACÉE sur la page
-  # « Affectation des dépenses » (décision utilisateur du 26/12/2026 :
-  # c'est là que le budget est confronté aux rubriques). Même source
-  # (alertes_config_ventilation), mêmes libellés qu'avant.
-  output$vent_aff_budget_alerte <- renderUI({
-    al <- alertes_config_ventilation(rv_vent$config, budget_total())
-    alertes <- list()
-    if (!is.null(al$non_ventile)) {
-      alertes[[length(alertes) + 1]] <- tags$p(
-        class = "mb-1",
-        icon("circle-info"),
-        " Budget prévisionnel non ventilé : ",
-        tags$strong(label_euro(al$non_ventile)),
-        " (budget des métadonnées moins la somme des prévisionnels)."
-      )
-    }
-    if (isTRUE(al$sur_ventilation)) {
-      alertes[[length(alertes) + 1]] <- tags$p(
-        class = "mb-1 text-danger",
-        icon("triangle-exclamation"),
-        tags$strong(
-          paste0(" La somme des prévisionnels des rubriques dépasse le ",
-                 "budget prévisionnel total.")
-        )
-      )
-    }
-    if (!length(alertes))
-      return(NULL)
-    tags$div(class = "alert alert-info py-2", alertes)
+    # Alerte « neutre » (info) si seul le « non ventilé » s'applique,
+    # sinon alerte warning (au moins un point de vigilance).
+    klass <- if (al$ids_manquants > 0 || length(al$doublons) ||
+                 isTRUE(al$sur_ventilation))
+      "alert alert-warning py-2" else "alert alert-info py-2"
+    tags$div(class = klass, alertes)
   })
 
   # État d'édition de la modale rubrique :
@@ -8308,7 +8613,23 @@ server <- function(input, output, session) {
       showNotification(val$raison, type = "error", duration = 10)
       return()   # la modale reste ouverte
     }
-    # Normalisation : chaînes vides -> NA ; prévisionnel vide -> NA.
+    # Prévisionnel (champ TEXTE — point OU virgule décimal, décision du
+    # 26/12/2026) : analyse tolérante (lire_montant_saisi) ; champ vide
+    # -> NA (colonne optionnelle) ; saisie non vide mais NON analysable
+    # -> validation BLOQUANTE (notification, la modale reste ouverte).
+    saisie_prev <- input$vent_cfg_previsionnel
+    prev <- NA_real_
+    if (!is.null(saisie_prev) && nzchar(trimws(as.character(saisie_prev)))) {
+      prev <- lire_montant_saisi(saisie_prev)
+      if (is.na(prev)) {
+        showNotification(
+          paste0("Le prévisionnel « ", trimws(as.character(saisie_prev)),
+                 " » n'est pas un montant valide (ex. : 1500 ou 1500,50)."),
+          type = "error", duration = 10)
+        return()   # la modale reste ouverte
+      }
+    }
+    # Normalisation : chaînes vides -> NA.
     vide_na <- function(x) {
       x <- trimws(as.character(x %||% ""))
       if (!nzchar(x)) NA_character_ else x
@@ -8317,8 +8638,7 @@ server <- function(input, output, session) {
       id_ventilation = trimws(as.character(id)),
       rubrique = trimws(as.character(rubrique)),
       groupe = vide_na(input$vent_cfg_groupe),
-      previsionnel = if (is.null(input$vent_cfg_previsionnel)) NA_real_
-        else as.numeric(input$vent_cfg_previsionnel),
+      previsionnel = prev,
       notes = vide_na(input$vent_cfg_notes)
     )
     rv_vent$config <- maj_ligne_config(cfg, ligne,
@@ -8622,28 +8942,54 @@ server <- function(input, output, session) {
     removeModal()
   }, ignoreInit = TRUE)
 
-  # --- Export du fichier de ventilation (décision E4) ----------------
-  # Bouton DÉPLACÉ de la sidebar vers la page « Affectation des
-  # dépenses ». L'export porte sur l'ÉTAT en mémoire (rv_vent) :
-  # configuration (colonnes du contrat) + affectations — seules les
-  # lignes avec rubrique OU note sont exportées ; les ORPHELINES sont
-  # conservées (E4.5 — le fichier reste complet pour les sessions
-  # suivantes). Format Excel ou ODS au choix (PAS de CSV — le contrat
-  # du fichier impose DEUX feuilles). Nomenclature v1 :
+  # --- Export du fichier de ventilation : encadré de sauvegarde -------
+  # (décision E4 — export depuis les pages « Ventilation » ; décision
+  # utilisateur du 26/12/2026 : l'ancien bloc « Exporter la ventilation »
+  # — select de format + bouton unique — est REMPLACÉ par un encadré de
+  # rappel de sauvegarde, présent sur les pages « Rubriques
+  # (configuration) » ET « Affectation des dépenses », avec deux
+  # boutons de téléchargement DIRECTS XLSX / ODS — PAS de CSV, le
+  # contrat du fichier impose DEUX feuilles). L'export porte sur l'ÉTAT
+  # en mémoire (rv_vent) : configuration (colonnes du contrat) +
+  # affectations — seules les lignes avec rubrique OU note sont
+  # exportées ; les ORPHELINES sont conservées (E4.5 — le fichier reste
+  # complet pour les sessions suivantes). Nomenclature v1 :
   # ventilation_budgetaire_<slug>.<ext> (pas de date — le fichier
   # d'origine peut être remplacé à la ré-importation).
-  output$export_ventilation <- downloadHandler(
-    filename = function() {
-      fmt <- input$vent_export_format %||% "xlsx"
-      nom_export_ventilation(champ_meta(metas(), "nom"), fmt)
-    },
-    content = function(fichier) {
-      fmt <- input$vent_export_format %||% "xlsx"
-      ecrire_ventilation(
-        construire_export_ventilation(rv_vent$config, rv_vent$affectations),
-        fichier, fmt)
-    }
-  )
+  # UNE instance PAR PAGE (ids suffixés « cfg » / « aff » — les deux
+  # pages coexistent dans le DOM bslib, les ids doivent être uniques).
+  enregistrer_encadre_sauvegarde <- function(suffixe) {
+    output[[paste0("vent_sauvegarde_", suffixe)]] <- renderUI({
+      cfg <- rv_vent$config
+      aff <- rv_vent$affectations
+      # Affiché une fois la ventilation constituée (fichier importé ou
+      # rubriques créées dans l'app) — sinon rien à sauvegarder.
+      if ((is.null(cfg) || !nrow(cfg)) && (is.null(aff) || !nrow(aff)))
+        return(NULL)
+      encadre_sauvegarde_ventilation_ui(
+        suffixe, locale = isTRUE(rv_vent$saisie_locale))
+    })
+    output[[paste0("vent_dl_xlsx_", suffixe)]] <- downloadHandler(
+      filename = function()
+        nom_export_ventilation(champ_meta(metas(), "nom"), "xlsx"),
+      content = function(fichier)
+        ecrire_ventilation(
+          construire_export_ventilation(rv_vent$config,
+                                        rv_vent$affectations),
+          fichier, "xlsx")
+    )
+    output[[paste0("vent_dl_ods_", suffixe)]] <- downloadHandler(
+      filename = function()
+        nom_export_ventilation(champ_meta(metas(), "nom"), "ods"),
+      content = function(fichier)
+        ecrire_ventilation(
+          construire_export_ventilation(rv_vent$config,
+                                        rv_vent$affectations),
+          fichier, "ods")
+    )
+  }
+  enregistrer_encadre_sauvegarde("cfg")
+  enregistrer_encadre_sauvegarde("aff")
 
   # --- Page « Consommation par rubrique » (E4) ---------------------
 

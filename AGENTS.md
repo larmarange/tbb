@@ -464,9 +464,11 @@ consignées dans `PLAN.md`, chantier D).
   `depenses_map_brutes()`, `personnel()`, `autres_depenses()`,
   `depenses_sifac_brutes()`, `vent_donnees()`). Contenu COMPLET en
   disposition **COMPACTE** (décision utilisateur du 26/12/2026) :
-  **croix de fermeture** dans le coin haut droit (`.modale-fermer-haut`,
-  `data-bs-dismiss` Bootstrap ; `closebutton = FALSE` sur `modalDialog`
-  pour une seule croix) + bouton de fermeture **compact** en pied de
+  **croix de fermeture** dans le coin haut droit (helper partagé
+  `croix_fermer_modale()` — `.modale-fermer-haut`, `data-bs-dismiss`
+  Bootstrap ; shiny's `modalDialog` ne rend AUCUN bouton de fermeture
+  par défaut — v1.16, il n'existe pas de paramètre `closebutton`) +
+  bouton de fermeture **compact** en pied de
   modale (`btn-sm`) ; en-tête (description + **badge source** déduit du
   préfixe d'id `map_`/`rh_`/`dep_`/`sifac_` + identifiant stylé comme
   les notes des tuiles — `.note-explicative`) ; **première LIGNE de
@@ -537,7 +539,18 @@ consignées dans `PLAN.md`, chantier D).
   disque (règle absolue) ; il est initialisé depuis le fichier importé
   et **ré-initialisé à chaque (ré-)import ou retrait de la puce**, avec
   notification explicite si une saisie en mémoire est écrasée (E4.4 —
-  `compter_affectations_eccrasees`, pas de dialogue bloquant).
+  `compter_affectations_eccrasees`). **Rechargement d'un fichier avec
+  CONFIRMATION si une saisie en mémoire existe** (révision du
+  26/12/2026 — E4.7) : hook `avant_ajout` OPTIONNEL de la fabrique
+  `creer_chips` (`avant_ajout_ventilation` retourne FALSE = ajout
+  DIFFÉRÉ) → `modale_confirmation_ecrasement_vent_ui` (fichier en
+  attente dans `rv_vent$pending_ecrasement` ; « Écraser et charger »
+  rejoue l'ajout de la puce — remplacement mono-fichier —, « Annuler »
+  purge l'attente ; la **croix** de la modale est câblée sur
+  `input$vent_ecraser_annuler` via `onclick` — Annuler = purger +
+  remettre le fileInput à neuf par le nonce) ; sans saisie en mémoire,
+  chargement DIRECT (rien à perdre). Un fichier INVALIDE remplace aussi
+  l'état — la confirmation s'applique quand même (le message l'annonce).
   **Page Rubriques** : reactable **SANS sélection** — boutons
   **Modifier / Supprimer PAR LIGNE** (colonne « Action »,
   `creer_cellule_actions_config` — `tags$button` + `Shiny.setInputValue`
@@ -549,11 +562,12 @@ consignées dans `PLAN.md`, chantier D).
   obligatoire et unique ; édition **par indice** `maj_ligne_config(index =)`
   — nécessaire pour les lignes importées sans identifiant) **refondue**
   (décisions du 26/12/2026) : icône `folder` ; croix de fermeture dans le
-  coin haut droit (`.modale-fermer-haut`, `closebutton = FALSE` — mécanisme
-  de la modale de détail) ; **bulles d'aide contextuelles** (`aide_tip` —
+  coin haut droit (helper partagé `croix_fermer_modale()` — même mécanisme
+  que la modale de détail) ; **bulles d'aide contextuelles** (`aide_tip` —
   identifiant : unicité + nom de code court, groupe : regroupement dans le
-  tableau « Consommation par rubrique », prévisionnel : comparaison au
-  budget — textes inspirés de l'onglet « Instructions » de la v1) ;
+  tableau « Consommation par rubrique », prévisionnel : point OU virgule
+  décimal + comparaison au budget — textes inspirés de l'onglet
+  « Instructions » de la v1) ;
   **conversion snake_case À LA VOLÉE** de l'identifiant (script délégué
   `input` dans le `<head>` — minuscules, sans accents NFD, espaces et
   ponctuation → `_`) ; **suggestions des groupes existants** (datalist
@@ -562,7 +576,24 @@ consignées dans `PLAN.md`, chantier D).
   libre d'un nouveau groupe toujours possible) ; présentation **compacte**
   (`.modale-form-rubrique` — texte à la taille des boutons `btn-sm`
   (0,875 rem), labels **semi-gras** (600), espacements resserrés) et
-  largeur **intermédiaire 680 px** (voir le piège `:has()` ci-dessous).
+  largeur **par défaut** (500 px — la règle 680 px intermédiaire a été
+  supprimée le 26/12/2026, voir le piège `:has()` ci-dessous ; inputs à
+  **100 %** de la modale — surclasser le CSS shiny des 300 px, voir le
+  piège dédié). **Champ « Prévisionnel » (décision utilisateur du
+  26/12/2026)** : champ **TEXTE** (`champ_previsionnel`, PAS de
+  `numericInput` — un `<input type="number">` REFUSE la virgule dans
+  certains navigateurs : « 150,50 » y devient « 15050 », corruption
+  silencieuse) — point OU virgule décimal acceptés, séparateurs de
+  milliers (espaces) ignorés ; **normalisation client à la sortie du
+  champ** (script délégué `focusout` dans le `<head>` — `toFixed(2)`,
+  saisie invalide NON reformatée) ; **analyse tolérante serveur**
+  (`lire_montant_saisi()` — regex stricte ; champ vide → NA, colonne
+  optionnelle ; saisie non vide non analysable → notification d'erreur
+  **BLOQUANTE**, la modale reste ouverte) ; `inputmode="decimal"`
+  (claviers mobiles) ajouté **par post-traitement du tag** (shiny's
+  `textInput` refuse les `...`) ; unité « € » en suffixe Bootstrap
+  (`.input-group` + `.input-group-text`) ; pré-remplissage **sans
+  arrondi** (`format(trim = TRUE, scientific = FALSE, nsmall = 2)`).
   **Renommage d'un identifiant → propagation aux affectations**
   (`renommer_rubrique` — les dépenses déjà affectées basculent sur le
   NOUVEL identifiant : un renommage ne crée PAS d'orphelines ; compte
@@ -576,11 +607,13 @@ consignées dans `PLAN.md`, chantier D).
   26/12/2026, ≠ aux **orphelines importées** (E4.5 — jamais supprimées
   automatiquement). Alertes de configuration
   (`alertes_config_ventilation`) **scindées** : « identifiants manquants »
-  + « doublons » (relatifs aux LIGNES) restent sur la page Rubriques
-  (`vent_config_alertes`) ; « budget non ventilé » + « sur-ventilation »
-  sont **déplacées sur la page d'affectation** (`vent_aff_budget_alerte`
-  — décision du 26/12/2026 : c'est là que le budget est confronté aux
-  rubriques).
+  + « doublons » (relatifs aux LIGNES) et « budget non ventilé » +
+  « sur-ventilation » restent **toutes sur la page Rubriques**
+  (`vent_config_alertes`) — l'alerte « budget non ventilé » y était revenue
+  le 26/12/2026 (révision du jour, `vent_aff_budget_alerte` supprimée) avec
+  son **aide contextuelle** (`aide_tip`) : « budget prévisionnel total,
+  hors frais de gestion, moins la somme des prévisionnels des rubriques
+  définies ici ».
   **Page Affectation** : filtres dans un output DÉDIÉ
   (`filtres_affectation_ui` — exercice / nature / rubrique / recherche,
   sentinelles non vides) ; **sélection par cases + application par lot**
@@ -593,10 +626,15 @@ consignées dans `PLAN.md`, chantier D).
   orphelines** (E4.5 — cas A : dépense non retrouvée, cas B : rubrique
   inconnue ; JAMAIS supprimées automatiquement, rejouées quand le
   fichier manquant est chargé ; consultation + « Tout supprimer » avec
-  confirmation) ; **export Excel/ODS au choix** (PAS de CSV — contrat
-  deux feuilles ; `construire_export_ventilation` — seules les lignes
-  avec affectation OU note, orphelines conservées ;
-  `nom_export_ventilation` — nomenclature v1
+  confirmation) ; **encadré de sauvegarde** (`encadre_sauvegarde_ventilation_ui`
+  — décision du 26/12/2026, remplace l'ancienne barre d'export : ids
+  suffixés `cfg`/`aff`, UNE instance par page avec ses downloadHandlers
+  dédiés `vent_dl_xlsx_*`/`vent_dl_ods_*`) : statut info (« la ventilation
+  vit en MÉMOIRE pour cette session uniquement — exportez le fichier »)
+  ou **warning** si une saisie en mémoire existe, avec boutons
+  **XLSX / ODS** (PAS de CSV — contrat deux feuilles ;
+  `construire_export_ventilation` — seules les lignes avec affectation OU
+  note, orphelines conservées ; `nom_export_ventilation` — nomenclature v1
   `ventilation_budgetaire_<slug>.<ext>`, sans date). **Page
   Consommation** : graphe ggplot STATIQUE (D5 — une facette par
   rubrique, hauteur dynamique) + table HTML de synthèse
@@ -606,13 +644,14 @@ consignées dans `PLAN.md`, chantier D).
   : des identifiants en doublon dans le fichier ne dupliqueraient pas
   les dépenses) ; les **alertes** et le « non ventilé » utilisent la
   configuration BRUTE (comme la v1 : `previsionnel_non_ventile` inclut
-  la somme des prévisionnels bruts). Le bouton « Exporter la
-  ventilation » a été **déplacé de la sidebar vers la page
-  d'affectation** ; le statut de la puce sidebar ventile le comptage
+  la somme des prévisionnels bruts). L'encadré de sauvegarde est présent
+  sur **deux pages** (Rubriques : `vent_sauvegarde_cfg` ; Affectation :
+  `vent_sauvegarde_aff`) ; le statut de la puce sidebar ventile le comptage
   fichier + la saisie en mémoire + les orphelines ; l'export PDF reste
   désactivé (E5). Tests : `test-v2-ventilation.R` (fonctions pures,
   helpers UI, intégration `testServer` — import, rubriques, lot,
-  orphelines, export, statut sidebar).
+  orphelines, encadré + exports `vent_dl_*_aff`, croix des modales,
+  confirmation d'écrasement, prévisionnel virgule/point, statut sidebar).
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
@@ -705,9 +744,10 @@ par fichier, mémoire de session).
   **DataEditR**.
 - **v2** (E4) : la configuration s'édite dans l'app par **modales**
   (reactable + formulaire — décision E4.1, PAS de DataEditR/rhandsontable)
-  ; l'export (« Exporter la ventilation », page « Affectation des
-  dépenses », Excel/ODS au choix — `construire_export_ventilation` +
-  `ecrire_ventilation`) regénère ce fichier (contrat figé ci-dessus).
+  ; l'export (encadré de sauvegarde des pages « Rubriques (configuration) »
+  et « Affectation des dépenses », Excel/ODS au choix —
+  `construire_export_ventilation` + `ecrire_ventilation`) regénère ce
+  fichier (contrat figé ci-dessus).
 
 ## Architecture des données (reactives)
 
@@ -872,11 +912,50 @@ Détails SIFAC, Aide.
   s'appliquait DONC à TOUTES les modales (formulaire rubrique inclus —
   mesuré : 725 px sur une fenêtre de 806 px). Parer avec du **`:has()`
   scopé par contenu** : `.modal-dialog:has(.modale-detail)` /
-  `:has(.modale-orphelines)` gardent 90 vw, `:has(.modale-form-rubrique)`
-  fait 680 px (largeur intermédiaire), les autres retombent au défaut
-  Bootstrap (500 px) — le repli s'applique nativement si `:has()` n'est
-  pas supporté. Wrappers requis : `.modale-detail` (au `showModal` de la
+  `:has(.modale-orphelines)` gardent 90 vw, les autres retombent au défaut
+  Bootstrap (500 px — dont le formulaire rubrique, dont la règle
+  intermédiaire 680 px a été **supprimée** le 26/12/2026 au profit du
+  défaut) — le repli s'applique nativement si `:has()` n'est pas
+  supporté. Wrappers requis : `.modale-detail` (au `showModal` de la
   modale de détail), `.modale-orphelines`, `.modale-form-rubrique`.
+- **`shiny::modalDialog` (v1.16) n'a PAS de paramètre `closebutton` et ne
+  rend AUCUNE croix par défaut** (vérifié : le paramètre est un no-op, la
+  signature est `(…, title, footer, size, easyClose, fade)`) : la croix
+  de fermeture est un helper partagé `croix_fermer_modale()` (bouton
+  `.modale-fermer-haut` dans le corps de la modale, `data-bs-dismiss`
+  ou `onclick` personnalisé — cf. la croix de la modale d'écrasement,
+  câblée sur « Annuler »). **Piège d'ancrage** : Bootstrap 5 rend
+  `.modal-body` en `position: relative` — la croix positionnée en absolute
+  s'y ancre et tombe **sous le titre** ; parer avec
+  `.modal-body:has(.modale-fermer-haut) { position: static; }` (la croix
+  s'ancre alors sur `.modal-content`, coin haut droit).
+- **Le CSS de shiny contraint les inputs à 300 px** (v2, 26/12/2026) :
+  `.shiny-input-container:not(.shiny-input-container-inline) { width: 300px;
+  max-width: 100% }` — les inputs du formulaire rubrique mesuraient 300 px
+  dans une modale de 500 px. Parer avec une règle de spécificité
+  SUPÉRIEURE (`.modale-form-rubrique .shiny-input-container { width: 100%;
+  max-width: 100% }`). Même famille : `.btn-primary` du thème générait un
+  texte `#3D3935` (dérivé de `fg`) — forcer `--bs-btn-color` (et hover/
+  active) à `#ffffff` pour le bouton d'ajout.
+- **`shiny::textInput` refuse les arguments supplémentaires** (v1.16,
+  `rlang::check_dots_empty`) : impossible de passer `inputmode` (ou tout
+  attribut HTML) en argument — le passer **par post-traitement du tag**
+  (`champ$children[[2]]$attribs$inputmode <- "decimal"` ; le second enfant
+  de `textInput` est l'`<input>` lui-même, le premier le label). Ne pas
+  confondre avec `numericInput`, qui accepte `step` etc.
+- **Un `<input type="number">` REFUSE la virgule décimale** (v2,
+  26/12/2026 — champ « Prévisionnel ») : dans certains navigateurs,
+  « 150,50 » y devient « 15050 » (corruption silencieuse). Parer avec un
+  champ TEXTE + analyse tolérante serveur (`lire_montant_saisi`) +
+  normalisation client au `focusout` (PAS sur l'événement `input` :
+  « 1.234,56 » a un point = séparateur de milliers français, le
+  reformatter en direct le corromprait).
+- **`testServer` ne voit que les variables de l'environnement du serveur** :
+  les fonctions de premier niveau de `app_dev.R` ne sont PAS dans le bloc
+  de test — le harnais `tbb_v2_charger()` évalue le fichier dans un env
+  dont les bindings sont accessibles via `env$fonction(...)` (les
+  variables LOCALES du serveur — `rv_vent`, `output`, `chips_vent`… —
+  sont en revanche visibles directement).
 - **Shiny conserve `input$` après le démontage** d'un élément DOM (vérifié par
   test, C1) : la valeur n'est écrasée que par le **remontage** (valeur par
   défaut renvoyée par le binding). D'où, pour des inputs recréés dans un
