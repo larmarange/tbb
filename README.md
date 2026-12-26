@@ -26,7 +26,7 @@ serveur** (règle absolue — voir `AGENTS.md`). La **version de développement
 **Packages R requis** (dépendances directes ; les dépendances transitives
 sont installées automatiquement) :
 
-`flexdashboard`, `bslib`, `tidyverse`, `reactable`, `readODS`, `shiny`,
+`flexdashboard`, `bslib`, `tidyverse`, `reactable`, `gt`, `readODS`, `shiny`,
 `shinyWidgets`, `kableExtra`, `DataEditR`, `readxl`, `writexl`, `lubridate`,
 `scales`, `knitr`, `rmarkdown`
 
@@ -36,8 +36,13 @@ Installation rapide :
 Rscript install_packages.R
 ```
 
-**Système** : le rapport PDF (`rapport.Rmd`) nécessite en plus **LaTeX**
-(pdfLaTeX, format landscape).
+**Système** : le rapport PDF de la v1 (`rapport.Rmd`) nécessite en plus
+**LaTeX** (pdfLaTeX, format landscape). Le rapport PDF de la **v2**
+(chantier E5) est généré en **Quarto + Typst** (`quarto render --to typst`
+— `--to pdf` forcerait LaTeX) : **quarto** et **typst** doivent être
+installés sur le serveur de déploiement. Les tableaux du rapport utilisent
+le paquet **gt** (Validé — décision E5 : reactable est impossible dans
+Quarto, qui rejette les widgets HTML).
 
 > **Note — dépendances passées.** `shinyjs` était utilisé jusqu'à la version
 > v03 ; il a été retiré au chantier B.1 (aucun usage restant dans le code).

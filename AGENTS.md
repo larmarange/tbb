@@ -821,12 +821,68 @@ consignées dans `PLAN.md`, chantier D).
   structuré par groupes (composantes de la dépense — définitions fidèles à
   la page « Explications » de la v1 ; sources/fichiers ; options).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
-  CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
+  CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build —
+  **phase 2** : TTF Open Sans pour le rapport PDF, cf. E5).
 - `www/modele/` — copie embarquée du modèle de métadonnées
   (`metadonnees_modele.xlsx` + `.ods`, **duplication** de la racine — à
   recopier à chaque modification ; voir la note racine ci-dessus).
-- gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait
-  `rapport.Rmd`/LaTeX).
+- **Rapport PDF (chantier E5, Quarto + Typst)** — le rapport global du
+  projet est désormais généré en **Quarto/Typst** (décision D11) et non
+  plus en LaTeX. Trois fichiers :
+  - `v2/rapport.R` — générateur : `construire_donnees_rapport()` (liste
+    de données sérialisée — tibbles + métadonnées, via
+    `serialiser_objet_r()` / `dput(control = "all")`),
+    `generer_qmd_rapport()` (écrit le `.qmd` : YAML complet —
+    `mainfont: "Open Sans"`, `font-paths: polices` (option format typst),
+    `papersize: a4`, `toc: true`, `toc-depth: 2`,
+    `section-numbering: "1.1"`, marges `x: 1in, y: 1.1in` en MÉTADONNÉE
+    YAML — seule façon de les appliquer dès la page 1 sans saut de page),
+    sections conditionnelles + bascule **PAYSAGE** (bloc brut fenced
+    ```` {=typst} ```` `#set page(width: 297mm, height: 210mm, …)` avant
+    « Détail des dépenses », retour portrait après),
+    `compiler_rapport()` (`system2` — **`quarto render --to typst`** ;
+    `--to pdf` force LaTeX, à ne PAS utiliser), `nom_fichier_rapport()`.
+    Les données sont **sérialisées en code R** dans le .qmd (pas de
+    lecture de fichier de données — règle absolue respectée : tout vit
+    dans `tempdir()` de la session).
+  - `v2/rapport_tableaux.R` — constructeurs **gt** purs (décision E5 :
+    `gt` validé car Quarto rejette les widgets reactable) : helpers
+    `rapport_formater_montants` / `rapport_formater_textes` (NA → « — » +
+    **points de rupture invisibles U+200B** — cf. « Pièges connus ») /
+    `rapport_cols_width` (formules `col ~ pct(x)`), palette et styles
+    synchronisés avec l'app, 6 constructeurs : `rapport_gt_2col` (tuiles
+    Synthèse ; paramètre `taux` — valeur de la ligne « Taux de
+    consommation » en couleur feu tricolore), `rapport_gt_conso_budget`,
+    `rapport_gt_annees`, `rapport_gt_conso_exercice` (police px(11),
+    largeurs mesurées), `rapport_gt_depenses` (11 colonnes, section
+    paysage).
+  - `v2/rapport/polices/` — TTF Open Sans (400 / 700 / italique),
+    téléchargés par `scripts/get_fonts.R` (phase 2) — embarqués dans le
+    dossier de compilation (`font-paths`).
+  Intégration dans `app_dev.R` : `source("v2/rapport.R")` robuste
+  (chemin relatif cwd + option `tbb_v2_fichier`, `local = TRUE`) ;
+  bouton « Rapport PDF » dans la sidebar (`uiOutput("export_pdf_zone")`,
+  garde metas()/depenses()) ; `output$rapport_pdf` = downloadHandler
+  complet (copie des ressources + polices dans `tempdir()/rapport_pdf`,
+  `ggsave` des 2 graphes en PNG 300 dpi avec hauteur dynamique
+  `min(8.5, 0.573·n + 0.31)` in × 6,5 in, construction du .qmd,
+  compilation, copie du PDF). Sections du rapport : Synthèse (tuiles +
+  conso du budget + informations générales), Vue annuelle (graphe,
+  prévisionnel annuel, conso annuelle, conso par exercice/CFI/eOTP),
+  Ventilation budgétaire (graphe + 2 tableaux), Détail des dépenses
+  (paysage, toutes les lignes — Nature/Identifiant/Notes rendus
+  visibles, décision E5). Titre = nom du projet, sous-titre « Rapport
+  généré le <date> ».
+- **Bouton « Télécharger en PDF » de la modale de détail (E5.4)** —
+  décision utilisateur du 26/12/2026 : **impression navigateur** (PAS de
+  compilation serveur). Helper PUR `pied_modale_depense()` (bouton
+  `onclick = "imprimer_modale()"` + « Fermer ») ; JS `imprimer_modale()`
+  dans `tags$head` — même mécanisme que `imprimer_tableau` (fenêtre
+  dédiée : clone du wrapper `.modale-detail` + `<link>` ET `<style>` de
+  l'app, croix de fermeture retirée du clone, `@page` A4 **paysage**,
+  `.modale-defile` dépliée en `overflow: visible`), puis
+  `window.print()` → « Enregistrer en PDF ». **Aucun passage serveur**
+  (RGPD : la donnée ne quitte pas le navigateur).
 
 ### `archives/` — versions archivées
 
@@ -984,12 +1040,16 @@ Détails SIFAC, Aide.
 - R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
   `install_packages.R`, voir `README.md`) : flexdashboard, **bslib** (v2,
   chantier D), tidyverse (dplyr, tibble, tidyr, stringr, stringi, purrr,
-  ggplot2, forcats), reactable, readODS, shiny, shinyWidgets, kableExtra,
+  ggplot2, forcats), reactable, **gt** (tableaux du rapport PDF v2, E5),
+  readODS, shiny, shinyWidgets, kableExtra,
   DataEditR, readxl, writexl, lubridate, scales, knitr, rmarkdown.
   `shinyjs` a été retiré (chantier B.1 — v04) ; `DT` a été remplacé par
   `reactable` (chantier C5) ; `plotly` a été retiré (chantier C6 — graphiques
-  en ggplot statique, décision D5). Rapport PDF : LaTeX (pdfLaTeX, landscape)
-  côté système ; le gabarit v2 (Quarto/Typst, E5) nécessitera quarto + typst.
+  en ggplot statique, décision D5). Rapport PDF v1 : LaTeX (pdfLaTeX,
+  landscape) côté système. Rapport PDF v2 (E5) : **quarto + typst** côté
+  système (`quarto render --to typst` — `--to pdf` force LaTeX) ; À VÉRIFIER
+  sur le serveur de production (analytics.huma-num.fr) et le miroir Connect
+  Cloud (décision D11).
 - Déploiement : synchronisation **git** du dépôt vers le répertoire Shiny Server
   (`…/Joseph.Larmarange/tbb/`). La racine (page d'accueil `index.html`) et les
   sous-répertoires `v1/`, `v2/`, `archives/` sont servis à leurs URL
@@ -1191,3 +1251,41 @@ Détails SIFAC, Aide.
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en
   déploiement) ; ne pas dépendre du répertoire courant.
+- **Rapport PDF v2 (E5) — pièges gt / Quarto / Typst** (tous vérifiés
+  empiriquement, gt 1.4.0 + quarto/typst installés) :
+  - **`quarto render --to pdf` force LaTeX** — NE JAMAIS utiliser pour le
+    rapport v2 : `--to typst` est obligatoire (sinon LaTeX, absent en prod).
+  - **gt : `style = list(...)` pour COMBINER les styles** — `c(style_a,
+    style_b)` ne fonctionne pas (un seul style appliqué).
+  - **`fmt_number` affiche NA en « NA »** — les montants NA sont
+    pré-formatés en chaînes par `rapport_formater_montants` (« — » pour
+    NA) avant le gt ; ne pas compter sur `fmt_number(na_str = …)`.
+  - **gt n'exporte ni `pt()` ni `frac()` ni `em()`** — seulement
+    `px()` et `pct()` (`cols_width` prend des FORMULES
+    `col ~ pct(x)`, construites dynamiquement par `rapport_cols_width`
+    car les noms de colonnes contiennent espaces et U+00A0 — entre
+    backticks). 1 px = 0,75 pt.
+  - **Blocs bruts Quarto : fenced ```` {=typst} ```` obligatoire** (le
+    format `{=typst}` seul en tête de ligne sans clôture ne rend pas).
+  - **Métadonnée `margin:` YAML** (`margin: {x: 1in, y: 1.1in}`) — seule
+    façon d'appliquer les marges dès la PAGE 1 : un bloc brut
+    `#set page()` en corps provoque un SAUT DE PAGE.
+  - **`section-numbering: "1.1"`** (métadonnée YAML) pour la numérotation
+    hiérarchique des sections.
+  - **Le template Typst impose `inset: 6pt` aux cellules** — réduit à
+    4 pt via `#set table(inset: 4pt)` en tête du corps du .qmd.
+  - **Typst ne casse PAS les jetons sans espace trop longs dans les
+    cellules de tableau** (`map_cmde_4500091684`…) : il les fait DÉBORDER
+    par-dessus la colonne suivante. Parer avec des **points de rupture
+    invisibles U+200B** (`rapport_points_rupture` — après chaque souligné
+    et toutes les 12 caractères non-espace ; invisible quand le texte
+    tient). Attention : gt échappe les soulignés en « \_ » (markup
+    Typst — sinon « _…_ » = ITALIQUE) ; l'insertion se fait côté DONNÉES
+    (avant gt).
+  - **`test_dir()` change le cwd en `tests/testthat/`** — le test
+    sous-processus de compilation (test-v2-pages.R) fait `setwd(dirname(f))`
+    pour retrouver `v2/rapport.R` ; en prod Shiny le cwd = répertoire de
+    l'app.
+  - **`as.character(shiny.tag.list)` ne rend PAS le `<head>`** (artefact
+    htmltools) — pour tester les scripts d'en-tête, utiliser
+    `htmltools::renderTags(env$ui)` et lire `rt$head`.

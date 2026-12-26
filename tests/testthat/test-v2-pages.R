@@ -372,6 +372,11 @@ test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
   f <- getOption("tbb_v2_fichier")
   skip_if(is.null(f))
   script <- paste0(
+    # cwd = répertoire de l'app — comme dans l'application réelle (Shiny
+    # exécute app.R avec cwd = répertoire de l'app) : app_dev.R y source
+    # « rapport.R » par chemin relatif (E5). test_dir() évalue sinon les
+    # tests depuis tests/testthat/ (cwd hérité par le sous-processus).
+    "setwd(dirname(", shQuote(f), ")); ",
     "env <- new.env(parent = globalenv()); ",
     # suppressPackageStartupMessages : les messages library() (« Attachement
     # du package », conflits masqués) pollueraient la sortie capturée
@@ -1030,4 +1035,26 @@ test_that("v2 table_modale : colonnes riches en texte élargies (min-width)", {
                      fixed = TRUE))
   # La table reste dans le conteneur défilant.
   expect_match(h, "modale-defile")
+})
+
+test_that("v2 pied_modale_depense : bouton PDF (impression navigateur) + Fermer", {
+  env <- tbb_v2_charger()
+  pied <- env$pied_modale_depense()
+  html <- as.character(pied)
+  # Bouton « Télécharger en PDF » (E5.4) : impression navigateur via le
+  # JS imprimer_modale (défini dans tags$head) — PAS de rendu serveur.
+  expect_match(html, "Télécharger en PDF", fixed = TRUE)
+  expect_match(html, 'onclick="imprimer_modale\\(\\)"')
+  expect_match(html, "file-pdf")
+  # Bouton « Fermer » compact, fermeture Bootstrap native.
+  expect_match(html, "modale-fermer-bas", fixed = TRUE)
+  expect_match(html, 'data-bs-dismiss="modal"')
+  expect_match(html, ">Fermer<", fixed = TRUE)
+  # Le JS imprimer_modale est bien dans le <head> de l'UI.
+  rt <- htmltools::renderTags(env$ui)
+  tete <- paste(rt$head, collapse = "\n")
+  expect_match(tete, "function imprimer_modale", fixed = TRUE)
+  # Impression PAYSAGE + déploiement des tables défilantes.
+  expect_match(tete, "A4 landscape", fixed = TRUE)
+  expect_match(tete, "overflow: visible", fixed = TRUE)
 })

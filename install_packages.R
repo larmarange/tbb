@@ -10,14 +10,16 @@
 # automatiquement par R.
 #
 # Note système : le rapport PDF (v1/rapport.Rmd) nécessite en plus LaTeX
-# (pdfLaTeX, format landscape). Le gabarit v2 (Quarto/Typst, E5) nécessitera
-# quarto + typst.
+# (pdfLaTeX, format landscape). Le rapport v2 (Quarto/Typst, E5) nécessite
+# en plus **quarto** + **typst** (compilation via `quarto render --to typst`
+# — attention : `--to pdf` force LaTeX, NE PAS utiliser).
 
 paquets <- c(
   "flexdashboard", # framework du tableau de bord (v1)
   "bslib",         # framework de l'interface v2 (chantier D — Bootstrap 5)
   "tidyverse",     # manipulation de données et graphiques
   "reactable",     # tableaux interactifs (C5/D4 — remplace DT)
+  "gt",            # tableaux du rapport PDF v2 (E5 — Quarto/Typst)
   "readODS",       # export des tableaux au format ODS / LibreOffice (C5/D4)
   "shiny",         # framework applicatif
   "shinyWidgets",  # widgets d'interface (materialSwitch, …) — v1

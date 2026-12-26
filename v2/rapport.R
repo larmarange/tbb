@@ -1,0 +1,423 @@
+# v2/rapport.R — génération du rapport PDF Quarto/Typst (chantier E5).
+#
+# Ce module est CHARGÉ par app_dev.R (source() en tête — chemin robuste au
+# répertoire courant : « rapport.R » en serveur Shiny, « v2/rapport.R »
+# depuis la racine du dépôt / le harnais de tests). Il ne dépend PAS de
+# Shiny : toutes les fonctions sont PURES (arguments explicites) ou
+# n'utilisent que le tempdir() de la session (règle absolue AGENTS.md —
+# aucune donnée conservée sur le serveur).
+#
+# Architecture du rapport (décisions E5) :
+#   - format Quarto `typst` (PAS `pdf` — « --to pdf » force LaTeX, piège
+#     documenté dans AGENTS.md) ; les tableaux sont construits en **gt**
+#     (v2/rapport_tableaux.R — rendu natif Typst, mise en forme complète,
+#     en-têtes répétés à chaque page) ; reactable est IMPOSSIBLE en PDF
+#     (Quarto rejette les widgets HTML) ;
+#   - les données sont SÉRIALISÉES EN CODE R (dput) dans le .qmd — PAS de
+#     saveRDS/readRDS (règle absolue) ; le .qmd et ses resources vivent
+#     dans le tempdir() de la session (copié/nettoyé par Shiny) ;
+#   - polices : Open Sans en TTF embarqués (v2/rapport/polices/) —
+#     métadonnée `mainfont` + option de format `font-paths` (vérifié :
+#    Typst les intègre au PDF) ; les woff2 de v2/www/fonts/ sont
+#     inutilisables par Typst (il exige TTF/OTF) ;
+#   - mise en page : A4, sommaire (« Table des matières » — lang fr),
+#     sections numérotées (« 1.1 »), titre = nom du projet, sous-titre =
+#     « Rapport généré le <date> ».
+#
+# Fonctions :
+#   - construire_donnees_rapport() : assemble les tibble du rapport depuis
+#     les données de l'app (appels aux fonctions pures de app_dev.R —
+#     même environnement une fois source() fait) ;
+#   - generer_qmd_rapport() : écrit le .qmd (YAML + chunks R + figures) ;
+#   - compiler_rapport() : `quarto render --to typst` + contrôle du PDF ;
+#   - nom_fichier_rapport() : nom du PDF (convention v1 — slug_projet()).
+
+# --- Sérialisation des données ---------------------------------------
+
+# Sérialise un objet R en CODE R (dput — valide, reconstruit le objet
+# avec ses attributs : classes tibble, facteurs, NA, attributs de
+# colonnes). Utilisé pour embarquer les données du rapport dans le .qmd
+# (PAS de saveRDS — règle absolue AGENTS.md). NB : dput déparse les
+# chaînes sur une seule ligne (sauts de ligne échappés \n) — une ligne
+# du code produit ne peut donc pas commencer par ``` (clôture accidentelle
+# du chunk Quarto).
+serialiser_objet_r <- function(x) {
+  txt <- utils::capture.output(dput(x, control = "all"))
+  paste(txt, collapse = "\n")
+}
+
+# Échappe une chaîne pour un scalaire YAML double-quotté : l'échappement
+# JSON de jsonlite (\" \\ \n \uXXXX) est compatible avec les scalaires
+# YAML double-quottés (y compris \uXXXX pour les accents / U+00A0).
+# Classe « json » retirée (retourne du character pur).
+echapper_yaml <- function(chaine) {
+  if (is.null(chaine))
+    return("\"\"")
+  as.character(jsonlite::toJSON(as.character(chaine), auto_unbox = TRUE))
+}
+
+# --- Assemblage des données du rapport --------------------------------
+
+# Assemble la liste `donnees` consommée par generer_qmd_rapport(). TOUT
+# est calculé depuis les arguments (données de l'app) via les fonctions
+# pures de app_dev.R (tableau_conso_budget, tableau_repartition,
+# tableau_consommation_annuelle, tableau_conso_exercice_cfi_eotp,
+# tbl_depenses, tableau_conso_budget_rubrique,
+# tableau_conso_annuelle_rubrique, lister_metas, label_euro,
+# label_pourcent, statuts_colonne_total, budget_total_hors_fg,
+# total_consomme, total_disponible, proportion_consomme,
+# consommation_annuelle) — même environnement une fois ce fichier source()
+# par app_dev.R.
+#
+# Arguments :
+#   metas        : liste wide des métadonnées (metas()) ou NULL ;
+#   repartition  : tibble feuille repartition (repartition()) ou NULL ;
+#   depenses     : tibble des dépenses APRÈS options (depenses()) ou NULL ;
+#   tbl_inter    : tableau intermédiaire AVANT simplification (tbl_inter())
+#                  ou NULL — tuile « Consommation par exercice, CFI et
+#                  eOTP » ;
+#   affectations : état d'affectation de la ventilation (rv_vent$affectations)
+#                  ou NULL ;
+#   config_vent  : configuration NORMALISÉE (config_ventilation_etat()) —
+#                  tibble 0 ligne si absente (jamais NULL dans l'app) ;
+#   conso_vent   : consommation par rubrique (consommation_ventilation(...))
+#                  ou NULL ;
+#   non_ventile  : budget non ventilé (alertes_config_ventilation(...)) ou
+#                  NULL ;
+#   graphes      : liste nommée optionnelle fichier/legende (PNG déjà
+#                  écrits dans le dossier du .qmd) — ex.
+#                  list(annuel = list(fichier = "…", legende = "…"),
+#                       ventilation = list(...)) ;
+#   date_rapport : Date du sous-titre (Sys.Date() par défaut).
+construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
+                                       affectations = NULL, config_vent = NULL,
+                                       conso_vent = NULL, non_ventile = NULL,
+                                       graphes = NULL,
+                                       date_rapport = Sys.Date()) {
+
+  budget_total <- budget_total_hors_fg(repartition)
+  consomme <- total_consomme(depenses)
+  disponible <- total_disponible(depenses, repartition)
+  proportion <- proportion_consomme(depenses, repartition)
+
+  # --- Tuiles « Budget » + « Composantes de la dépense » (Synthèse) ----
+  # Table 2 colonnes (indicateur / valeur déjà formatée). Gardes alignées
+  # sur les tuiles de l'app (métadonnées OU dépenses) + repli : un budget
+  # seul (feuille repartition) suffit à alimenter la tuile « Budget total ».
+  synthese <- NULL
+  if (!is.null(metas) || !is.null(depenses) || !is.null(budget_total)) {
+    lignes <- list()
+    if (!is.null(budget_total))
+      lignes <- c(lignes, list(c("Budget total (hors frais de gestion)",
+                                 label_euro(budget_total))))
+    if (!is.null(disponible))
+      lignes <- c(lignes, list(c("Disponible", label_euro(disponible))))
+    if (!is.null(consomme))
+      lignes <- c(lignes, list(c("Consommation", label_euro(consomme))))
+    if (!is.null(proportion))
+      lignes <- c(lignes, list(c("Taux de consommation",
+                                 label_pourcent(proportion))))
+    if (!is.null(depenses))
+      lignes <- c(lignes, list(
+        c("Réservé", label_euro(sum(depenses$reserve, na.rm = TRUE))),
+        # Espace INSÉCABLE dans « Engagé (non payé) » (contrat — cf.
+        # app_dev.R) : la chaîne est construite par échappement.
+        c(paste0("Engagé (non\u00a0payé)"),
+          label_euro(sum(depenses$engage, na.rm = TRUE))),
+        c("Payé", label_euro(sum(depenses$paye, na.rm = TRUE))),
+        c("Bloqué", label_euro(sum(depenses$bloque, na.rm = TRUE)))
+      ))
+    if (length(lignes) > 0)
+      synthese <- tibble::tibble(
+        indicateur = vapply(lignes, function(l) l[1], character(1)),
+        valeur = vapply(lignes, function(l) l[2], character(1))
+      )
+  }
+
+  # --- Tuile « Consommation du budget » (Synthèse) ---------------------
+  conso_budget <- tableau_conso_budget(depenses, repartition)
+
+  # --- Panneau « Informations générales » (Synthèse) -------------------
+  infos <- NULL
+  if (!is.null(metas)) {
+    lignes_meta <- lister_metas(metas, budget_total)
+    if (length(lignes_meta) > 0)
+      infos <- tibble::tibble(
+        label = vapply(lignes_meta, function(l) l$label, character(1)),
+        valeur = vapply(lignes_meta, function(l) l$valeur, character(1))
+      )
+  }
+
+  # --- Page « Vue annuelle » -------------------------------------------
+  repartition_tbl <- tableau_repartition(repartition)
+  conso_annuelle_tbl <- tableau_consommation_annuelle(consommation_annuelle(depenses))
+  conso_exercice_tbl <- tableau_conso_exercice_cfi_eotp(tbl_inter)
+  statuts_exercice <- if (!is.null(conso_exercice_tbl))
+    statuts_colonne_total(conso_exercice_tbl) else NULL
+
+  # --- Page « Ventilation budgétaire » ---------------------------------
+  vent_conso_budget_tbl <- NULL
+  vent_conso_annuelle_tbl <- NULL
+  if (!is.null(conso_vent)) {
+    vent_conso_budget_tbl <-
+      tableau_conso_budget_rubrique(conso_vent, config_vent, non_ventile)
+    vent_conso_annuelle_tbl <-
+      tableau_conso_annuelle_rubrique(conso_vent, config_vent, non_ventile)
+  }
+
+  # --- Page « Détail des dépenses » ------------------------------------
+  # Table COMPLÈTE (aucun filtre — décision E5) avec les MÊMES arguments
+  # que tbl_depenses_rv() de l'app (affectations + config normalisée) ;
+  # la colonne « Ventilation » n'apparaît que si la ventilation existe.
+  depenses_tbl <- tbl_depenses(depenses, affectations, config_vent)
+  statuts_depenses <- if (!is.null(depenses_tbl))
+    statuts_colonne_total(depenses_tbl) else NULL
+
+  list(
+    titre = champ_meta(metas, "nom"),
+    sous_titre = paste0("Rapport généré le ", format_date_fr(date_rapport)),
+    synthese = synthese,
+    conso_budget = conso_budget,
+    infos = infos,
+    repartition = repartition_tbl,
+    conso_annuelle = conso_annuelle_tbl,
+    conso_exercice = conso_exercice_tbl,
+    statuts_exercice = statuts_exercice,
+    vent_conso_budget = vent_conso_budget_tbl,
+    vent_conso_annuelle = vent_conso_annuelle_tbl,
+    depenses = depenses_tbl,
+    statuts_depenses = statuts_depenses,
+    # Proportion numérique de la « Taux de consommation » (rendue en
+    # couleur feu tricolore par rapport_gt_2col) — NULL si budget inconnu.
+    taux_conso = proportion,
+    # Noms des fichiers de graphes (PNG déjà écrits par le downloadHandler
+    # dans le même dossier que le .qmd) — NULL si aucun graphe.
+    graphes = graphes
+  )
+}
+
+# --- Génération du .qmd ------------------------------------------------
+
+# Écrit le fichier Quarto (.qmd) du rapport dans `chemin_qmd`.
+#
+# `donnees` : liste produite par construire_donnees_rapport() (les champs
+#   NULL sont OMIS — section correspondante absente du rapport) + champ
+#   `graphes` optionnel : liste nommée fichier/legende, ex.
+#   list(annuel = list(fichier = "graph_annuel.png",
+#                      legende = "…"), ventilation = list(...)).
+# `dossier` : répertoire du .qmd — contient rapport_tableaux.R, polices/
+#   et les fichiers de graphes (chemins RELATIFS dans le .qmd — Quarto
+#   résout par rapport au fichier d'entrée).
+generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
+
+  titre <- donnees$titre
+  if (is.null(titre) || !nzchar(trimws(titre)))
+    titre <- "Tableau de bord budgétaire"
+  sous_titre <- donnees$sous_titre
+
+  # Chunk d'ouverture : chargement des constructeurs gt + données
+  # sérialisées (code R — PAS de fichier de données binaire).
+  setup <- c(
+    "```{r}",
+    "#| echo: false",
+    "#| warning: false",
+    "#| message: false",
+    "library(gt)",
+    sprintf("source(\"%s\")",
+            file.path(normalizePath(dossier), "rapport_tableaux.R")),
+    "",
+    "# --- Données du rapport (sérialisées par l'application —",
+    "#     construire_donnees_rapport(), v2/rapport.R) ---",
+    sprintf("synthese <- %s", serialiser_objet_r(donnees$synthese)),
+    sprintf("conso_budget <- %s", serialiser_objet_r(donnees$conso_budget)),
+    sprintf("infos <- %s", serialiser_objet_r(donnees$infos)),
+    sprintf("repartition <- %s", serialiser_objet_r(donnees$repartition)),
+    sprintf("conso_annuelle <- %s", serialiser_objet_r(donnees$conso_annuelle)),
+    sprintf("conso_exercice <- %s", serialiser_objet_r(donnees$conso_exercice)),
+    sprintf("statuts_exercice <- %s",
+            serialiser_objet_r(donnees$statuts_exercice)),
+    sprintf("vent_conso_budget <- %s",
+            serialiser_objet_r(donnees$vent_conso_budget)),
+    sprintf("vent_conso_annuelle <- %s",
+            serialiser_objet_r(donnees$vent_conso_annuelle)),
+    sprintf("depenses <- %s", serialiser_objet_r(donnees$depenses)),
+    sprintf("statuts_depenses <- %s",
+            serialiser_objet_r(donnees$statuts_depenses)),
+    sprintf("taux_conso <- %s", serialiser_objet_r(donnees$taux_conso)),
+    "```",
+    ""
+  )
+
+  # Ajout d'une section « tableau » (## titre optionnel + chunk R).
+  ajouter_tableau <- function(lignes, titre_n2, code) {
+    if (!is.null(titre_n2))
+      lignes <- c(lignes, paste0("## ", titre_n2), "")
+    c(lignes, "```{r}", "#| echo: false", strsplit(code, "\n")[[1]], "```", "")
+  }
+
+  # Ajout d'une figure Typst (bloc brut — largeur 100 % de la colonne,
+  # légende numérotée « Figure N. » par le template).
+  ajouter_graphe <- function(lignes, titre_n2, graphe) {
+    c(lignes, paste0("## ", titre_n2), "",
+      "```{=typst}",
+      "#figure(",
+      sprintf("  image(\"%s\", width: 100%%),", graphe$fichier),
+      sprintf("  caption: [%s]", graphe$legende),
+      ")",
+      "```", "")
+  }
+
+  corps <- c(
+    # Inset des cellules réduit (le template Typst impose 6 pt de marge
+    # interne par cellule — 12 pt perdus par colonne, fatals aux tableaux
+    # denses en portrait) ; hérite par tout le document.
+    "```{=typst}",
+    "#set table(inset: 4pt)",
+    "```",
+    ""
+  )
+
+  # --- Section « Synthèse » --------------------------------------------
+  sec <- character(0)
+  if (!is.null(donnees$synthese))
+    sec <- ajouter_tableau(sec, "Synthèse budgétaire",
+                           "rapport_gt_2col(synthese, labels = c(\"Indicateur\", \"Valeur\"), taux = taux_conso)")
+  if (!is.null(donnees$conso_budget))
+    sec <- ajouter_tableau(sec, "Consommation du budget",
+                           "rapport_gt_conso_budget(conso_budget)")
+  if (!is.null(donnees$infos))
+    sec <- ajouter_tableau(sec, "Informations générales",
+                           "rapport_gt_2col(infos, labels = c(\"Information\", \"Valeur\"))")
+  if (length(sec) > 0)
+    corps <- c(corps, "# Synthèse", "", sec)
+
+  # --- Section « Vue annuelle » ----------------------------------------
+  sec <- character(0)
+  graphes <- donnees$graphes
+  if (!is.null(graphes$annuel))
+    sec <- ajouter_graphe(sec, "Graphe de synthèse", graphes$annuel)
+  if (!is.null(donnees$repartition))
+    sec <- ajouter_tableau(sec, "Prévisionnel annuel",
+                           "rapport_gt_annees(repartition)")
+  if (!is.null(donnees$conso_annuelle))
+    sec <- ajouter_tableau(sec, "Consommation annuelle",
+                           "rapport_gt_annees(conso_annuelle)")
+  if (!is.null(donnees$conso_exercice))
+    sec <- ajouter_tableau(sec, "Consommation par exercice, CFI et eOTP",
+                           "rapport_gt_conso_exercice(conso_exercice, statuts_exercice)")
+  if (length(sec) > 0)
+    corps <- c(corps, "# Vue annuelle", "", sec)
+  # --- Section « Ventilation budgétaire » ------------------------------
+  sec <- character(0)
+  if (!is.null(graphes$ventilation))
+    sec <- ajouter_graphe(sec, "Graphe de synthèse", graphes$ventilation)
+  if (!is.null(donnees$vent_conso_budget))
+    sec <- ajouter_tableau(
+      sec, "Consommation du budget",
+      "rapport_gt_conso_budget(vent_conso_budget, vent_conso_budget$type_ligne)")
+  if (!is.null(donnees$vent_conso_annuelle))
+    sec <- ajouter_tableau(
+      sec, "Consommation annuelle",
+      "rapport_gt_annees(vent_conso_annuelle, vent_conso_annuelle$type_ligne)")
+  if (length(sec) > 0)
+    corps <- c(corps, "# Ventilation budgétaire", "", sec)
+
+  # --- Section « Détail des dépenses » ---------------------------------
+  # SECTION PAYSAGE : 11 colonnes illisibles en portrait A4 (constat sur
+  # PDF test) — bascule explicite de la page en PAYSAGE avant le titre,
+  # puis retour en portrait après le tableau (#set page : Typst démarre
+  # une nouvelle page à chaque changement de géométrie — vérifié).
+  # Marges réduites à 1 in pour gagner de la largeur utile.
+  if (!is.null(donnees$depenses))
+    corps <- c(corps,
+               "```{=typst}",
+               "#set page(width: 297mm, height: 210mm,",
+               "          margin: (x: 1in, y: 1in))",
+               "```",
+               "",
+               "# Détail des dépenses",
+               "",
+               ajouter_tableau(character(0), NULL,
+                               "rapport_gt_depenses(depenses, statuts_depenses)"),
+               "```{=typst}",
+               "#set page(width: 210mm, height: 297mm,",
+               "          margin: (x: 1in, y: 1.1in))",
+               "```",
+               "")
+
+  yml <- c(
+    "---",
+    sprintf("title: %s", echapper_yaml(titre)),
+    sprintf("subtitle: %s", echapper_yaml(sous_titre)),
+    # Police du corps ET des titres — métadonnée mappée sur `font:` et
+    # `heading-family:` du template Typst par typst-show.typ (vérifié).
+    # À syncer avec rapport_police (rapport_tableaux.R).
+    "mainfont: \"Open Sans\"",
+    "lang: fr",
+    "papersize: a4",
+    # Marges réduites (défaut du template : 1,25 in) — gagnent ~37 pt de
+    # largeur utile, nécessaires aux tableaux denses en portrait ;
+    # métadonnée `margin` du template Typst (vérifié : appliquée dès la
+    # première page, SANS saut de page — contrairement à un bloc brut
+    # `#set page()` en corps de document).
+    "margin:",
+    "  x: 1in",
+    "  y: 1.1in",
+    "toc: true",
+    "toc-depth: 2",
+    # Numérotation hiérarchique des sections (« 1 », « 1.1 » — vérifié).
+    "section-numbering: \"1.1\"",
+    "format:",
+    "  typst:",
+    # Réertoire des TTF (Open Sans) — relatif au .qmd (dossier/).
+    "    font-paths: polices",
+    "---",
+    ""
+  )
+
+  writeLines(c(yml, setup, corps), chemin_qmd, useBytes = TRUE)
+  invisible(chemin_qmd)
+}
+
+# --- Compilation -------------------------------------------------------
+
+# Compile le .qmd du dossier avec Quarto (format Typst) et retourne le
+# chemin du PDF produit. `quarto render --to typst` est OBLIGATOIRE :
+# « --to pdf » (ou format pdf) force LaTeX (piège AGENTS.md). Le statut de
+# sortie est vérifié ; stderr/stdout sont capturés (message d'erreur
+# lisible en cas d'échec — pas de données utilisateur dans le message,
+# uniquement la trace de compilation).
+compiler_rapport <- function(dossier, timeout = 600) {
+  qmd <- file.path(dossier, "rapport.qmd")
+  pdf <- file.path(dossier, "rapport.pdf")
+
+  # Quarto doit être joignable (PATH) — sinon message explicite (la prod
+  # doit avoir quarto + typst installés — décision D11 du PLAN.md).
+  if (!nzchar(Sys.which("quarto")))
+    stop("Quarto est introuvable sur le serveur (PATH) — export PDF ",
+         "indisponible (quarto + typst doivent être installés — D11).")
+
+  sortie <- system2(
+    "quarto",
+    args = c("render", shQuote(qmd), "--to", "typst"),
+    stdout = TRUE, stderr = TRUE, timeout = timeout
+  )
+  statut <- attr(sortie, "status")
+  if (!is.null(statut) && statut != 0)
+    stop("Échec de la compilation Quarto/Typst (statut ", statut, ") :\n",
+         paste(sortie, collapse = "\n"))
+  if (!file.exists(pdf))
+    stop("Aucun PDF produit par la compilation Quarto/Typst.")
+  pdf
+}
+
+# --- Nom du fichier PDF ------------------------------------------------
+
+# Nom du rapport exporté — convention v1 (nom_rapport de v1/index_dev.Rmd) :
+# « tbb_<slug>_<date>.pdf », repli « tbb_<date>.pdf » sans nom de projet.
+# Dépend de slug_projet() (app_dev.R — même environnement après source()).
+nom_fichier_rapport <- function(projet = NULL, date = lubridate::today()) {
+  if (is.null(projet))
+    return(paste0("tbb_", date, ".pdf"))
+  paste0("tbb_", slug_projet(projet), "_", date, ".pdf")
+}

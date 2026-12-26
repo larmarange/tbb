@@ -2,9 +2,9 @@
 # TBB v2 — Tableau de Bord Budgétaire (bslib)
 # =============================================================
 #
-# Application du chantier D (refonte bslib) — étapes E1 à E4
-# implémentées (pipeline réactif, pages, ventilation) ; le rapport
-# Quarto/Typst reste à l'étape E5.
+# Application du chantier D (refonte bslib) — étapes E1 à E5
+# implémentées (pipeline réactif, pages, ventilation, rapport PDF
+# Quarto/Typst).
 #
 #   - thème bslib aux couleurs Ceped (chrome) ;
 #   - polices Open Sans + Crimson Text auto-hébergées (v2/www/fonts/,
@@ -39,6 +39,29 @@ library(tidyr)
 # README) — aucun nouveau paquet.
 library(ggplot2)
 library(reactable)
+
+# E5 — Rapport PDF (Quarto/Typst) : générateur du .qmd, sérialiseur des
+# données (dput — PAS de saveRDS, règle absolue AGENTS.md) et compilation
+# (v2/rapport.R). Chemin ROBUSTE au répertoire courant : « rapport.R »
+# (cwd = v2/ — serveur Shiny), « v2/rapport.R » (racine du dépôt —
+# harnais de tests), sinon à côté de CE fichier (option tbb_v2_fichier du
+# harnais). `local = TRUE` évalue dans l'environnement appelant : les
+# fonctions atterrissent dans le même env que celles de app_dev.R
+# (vérifié — harnais tbb_v2_charger()). `dossier_v2` : répertoire absolu
+# de ce fichier — ressources du rapport (rapport_tableaux.R, polices/)
+# référencées par le downloadHandler.
+{
+  chemin_rapport <- "rapport.R"
+  if (!file.exists(chemin_rapport))
+    chemin_rapport <- "v2/rapport.R"
+  if (!file.exists(chemin_rapport)) {
+    f_opt <- getOption("tbb_v2_fichier", NULL)
+    if (!is.null(f_opt))
+      chemin_rapport <- file.path(dirname(f_opt), "rapport.R")
+  }
+  source(chemin_rapport, local = TRUE)
+  dossier_v2 <- dirname(normalizePath(chemin_rapport))
+}
 
 # Helper (convention v1) ---------------------------------------
 `%||%` <- function(x, y) if (is.null(x)) y else x
@@ -6095,10 +6118,11 @@ sidebar_tbb <- sidebar(
   tags$hr(),
   # Exports — le fichier de ventilation s'exporte depuis la page
   # « Affectation des dépenses » (menu « Ventilation », décision E4) ;
-  # le rapport PDF global arrive avec le gabarit Quarto/Typst (E5).
-  tags$p(class = "statut-import", "Rapport PDF — à l'étape E5"),
-  tags$button(class = "btn btn-sm btn-secondary w-100", disabled = "",
-              "Exporter en PDF"),
+  # le rapport PDF global (E5 — Quarto/Typst) est rendu par un output
+  # dédié : bouton visible dès que des métadonnées OU des dépenses sont
+  # chargées (renderUI — pattern éprouvé de la v1 ; un downloadButton
+  # rendu dans renderUI est correctement remonté).
+  uiOutput("export_pdf_zone"),
   # Confidentialité — règle absolue (D.5). Rappel placée EN BAS de la
   # sidebar (les imports étant en haut). C'est le rappel PERMANENT de la
   # Synthèse : l'encart .confid-app y est désormais INTEGRÉ à la tuile
@@ -7350,6 +7374,33 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok,
   )
 }
 
+# Pied de la modale de détail d'une dépense (E5.4) : bouton
+# « Télécharger en PDF » — IMPRESSION NAVIGATEUR (note utilisateur du
+# 26/12/2026 : « télécharger le contenu de cette modale en PDF » ;
+# fenêtre dédiée — cf. imprimer_modale dans tags$head : contenu cloné +
+# CSS de l'app, puis « Enregistrer en PDF »). AUCUN passage serveur ni
+# compilation (la compilation Quarto/Typst du rapport global, elle,
+# reste un downloadHandler — cf. output$rapport_pdf). Bouton « Fermer »
+# COMPACT (btn-sm — décision utilisateur du 26/12/2026). Helper PUR
+# (testable — le pied est construit dans un observeEvent Shiny).
+pied_modale_depense <- function() {
+  tagList(
+    tags$button(
+      type = "button",
+      class = "btn btn-sm btn-outline-secondary",
+      onclick = "imprimer_modale()",
+      icon("file-pdf"),
+      " Télécharger en PDF"
+    ),
+    tags$button(
+      type = "button",
+      class = "btn btn-sm btn-outline-secondary modale-fermer-bas",
+      "data-bs-dismiss" = "modal",
+      "Fermer"
+    )
+  )
+}
+
 # --- UI ------------------------------------------------------------
 ui <- tagList(
   tags$head(
@@ -7786,6 +7837,60 @@ ui <- tagList(
         w.document.open();
         w.document.write('<!DOCTYPE html><html><head>' + tete +
                          '</head><body>' + zone.outerHTML + '</body></html>');
+        w.document.close();
+        var lance = false;
+        var lancer = function() {
+          if (lance) return;
+          lance = true;
+          setTimeout(function() {
+            try { w.focus(); w.print(); } catch (e) { /* ignoré */ }
+          }, 150);
+        };
+        w.addEventListener('load', lancer);
+        setTimeout(lancer, 2500);   /* filet : si « load » ne se déclenche pas */
+      }
+
+      /* Impression SEULEMENT de la modale de détail d'une dépense (E5.4 —
+         note utilisateur du 26/12/2026 : « télécharger le contenu de cette
+         modale en PDF »). MÊME mécanisme qu'imprimer_tableau (fenêtre
+         dédiée : contenu cloné + <link> ET <style> de l'app, puis
+         window.print()) — puis « Enregistrer en PDF » dans la fenêtre de
+         impression. AUCUN passage serveur (RGPD : la donnée ne quitte pas
+         le navigateur). Différences avec l'impression d'un tableau :
+         - le clone est le wrapper .modale-detail (tables HTML simples —
+           PAS de reactable dans la modale, donc rien à ré-initialiser) ;
+         - la croix de fermeture (.modale-fermer-haut) est RETIRÉE du clone
+           (et masquée par CSS — double filet) ;
+         - PAYSAGE + débordement visible : les tables brutes (toutes les
+           colonnes du fichier MAP/SIFAC) sont défilantes à l'écran
+           (.modale-defile) — à l'impression, on les déploie plutôt que
+           de les rogner. */
+      function imprimer_modale() {
+        var detail = document.querySelector('.modale-detail');
+        if (!detail) { window.print(); return; }
+        var w = window.open('', '_blank');
+        if (!w) { window.print(); return; }
+        var tete = '<meta charset=\"utf-8\"><title>Détail de la dépense — impression</title>';
+        var liens = document.querySelectorAll(\"link[rel='stylesheet']\");
+        for (var i = 0; i < liens.length; i++) {
+          tete += '<link rel=\"stylesheet\" href=\"' + liens[i].href + '\">';
+        }
+        var styles = document.querySelectorAll('style');
+        for (var j = 0; j < styles.length; j++) {
+          tete += '<style>' + styles[j].innerHTML + '</style>';
+        }
+        var clone = detail.cloneNode(true);
+        var croix = clone.querySelectorAll('.modale-fermer-haut');
+        for (var k = 0; k < croix.length; k++) { croix[k].remove(); }
+        tete += '<style>body { margin: 1rem; }' +
+                ' * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+                '@page { size: A4 landscape; margin: 1cm; }' +
+                '.modale-detail { width: 100% !important; max-width: none !important; }' +
+                '.modale-defile { overflow: visible !important; }' +
+                '.modale-fermer-haut, .modale-fermer-bas { display: none !important; }</style>';
+        w.document.open();
+        w.document.write('<!DOCTYPE html><html><head>' + tete +
+                         '</head><body>' + clone.outerHTML + '</body></html>');
         w.document.close();
         var lance = false;
         var lancer = function() {
@@ -9125,12 +9230,9 @@ server <- function(input, output, session) {
       # Wrapper .modale-detail : conserve la largeur 90 vw (tables larges)
       # — voir la règle CSS :has() correspondante.
       tags$div(class = "modale-detail", contenu),
-      footer = tags$button(
-        type = "button",
-        class = "btn btn-sm btn-outline-secondary modale-fermer-bas",
-        "data-bs-dismiss" = "modal",
-        "Fermer"
-      ),
+      # E5.4 — bouton « Télécharger en PDF » (impression navigateur —
+      # cf. pied_modale_depense + imprimer_modale dans tags$head).
+      footer = pied_modale_depense(),
       size = "l",
       easyClose = TRUE
     ))
@@ -9889,6 +9991,102 @@ server <- function(input, output, session) {
     # orientation non transposée, décision du 26/12/2026).
     tags$div(class = "meta-panel", infos)
   })
+
+  # --- Export PDF — rapport Quarto/Typst (E5) --------------------------
+  # Bouton dans la sidebar (output dédié — renderUI, pattern éprouvé de la
+  # v1) : visible dès que des métadonnées OU des dépenses sont chargées
+  # (le rapport a alors au moins une section à montrer).
+  output$export_pdf_zone <- renderUI({
+    if (is.null(metas()) && is.null(depenses()))
+      return(NULL)
+    downloadButton("rapport_pdf", "Exporter en PDF",
+                   class = "btn-primary w-100")
+  })
+
+  output$rapport_pdf <- downloadHandler(
+    filename = function()
+      nom_fichier_rapport(champ_meta(metas(), "nom")),
+    content = function(fichier) {
+      # Répertoire de TRAVAIL de session (règle absolue AGENTS.md : rien
+      # ne reste sur le serveur — tempdir() est nettoyé par Shiny à la
+      # fin de session). Réinitialisé à chaque export (pas de résidu
+      # entre deux exports d'une même session).
+      dossier <- file.path(tempdir(), "rapport_pdf")
+      unlink(dossier, recursive = TRUE)
+      dir.create(dossier, recursive = TRUE)
+
+      # 1. Ressources du rapport — constructeurs gt (rapport_tableaux.R)
+      #    et polices TTF (Open Sans), copiées depuis le dépôt : le .qmd
+      #    les référence par chemins RELATIFS (Quarto résout par rapport
+      #    au fichier d'entrée).
+      file.copy(file.path(dossier_v2, "rapport_tableaux.R"), dossier)
+      dir.create(file.path(dossier, "polices"), recursive = TRUE)
+      file.copy(list.files(file.path(dossier_v2, "polices"),
+                           full.names = TRUE),
+                file.path(dossier, "polices"))
+
+      # 2. Graphes PNG 300 dpi — MÊMES fonctions pures que les renderPlot
+      #    de l'app (plot_conso_annuelle / plot_conso_ventilation) ;
+      #    hauteur DYNAMIQUE comme les zones de l'app (55 px par facette
+      #    + 30 px de marge — converti en pouces à 96 dpi).
+      graphes <- list()
+
+      conso_an <- conso_annuelle()
+      rep_an <- repartition()
+      p_annuel <- plot_conso_annuelle(conso_an, rep_an)
+      if (!is.null(p_annuel)) {
+        annees <- union(
+          if (is.null(conso_an)) character(0) else as.character(conso_an$annee),
+          if (is.null(rep_an)) character(0) else as.character(rep_an$annee))
+        n <- max(1L, length(unique(annees)))
+        ggsave(file.path(dossier, "graphe_annuel.png"), p_annuel,
+               width = 6.5, height = min(8.5, 0.573 * n + 0.31), dpi = 300)
+        graphes$annuel <- list(
+          fichier = "graphe_annuel.png",
+          legende = "Prévisionnel et consommation par exercice."
+        )
+      }
+
+      p_vent <- plot_conso_ventilation(conso_vent(), config_ventilation_etat(),
+                                       non_ventile_vent())
+      if (!is.null(p_vent)) {
+        cfg <- config_ventilation_etat()
+        nv <- non_ventile_vent()
+        n_rub <- length(union(
+          cfg$id_ventilation,
+          conso_vent()$id_ventilation[!is.na(conso_vent()$id_ventilation)]))
+        if (!is.null(nv) && nv != 0)
+          n_rub <- n_rub + 1
+        ggsave(file.path(dossier, "graphe_ventilation.png"), p_vent,
+               width = 6.5, height = min(8.5, 0.573 * n_rub + 0.31), dpi = 300)
+        graphes$ventilation <- list(
+          fichier = "graphe_ventilation.png",
+          legende = "Consommation par rubrique de ventilation."
+        )
+      }
+
+      # 3. Données + .qmd — données SÉRIALISÉES en code R (dput) dans le
+      #    .qmd (PAS de saveRDS/readRDS, règle absolue).
+      donnees <- construire_donnees_rapport(
+        metas = metas(),
+        repartition = repartition(),
+        depenses = depenses(),
+        tbl_inter = tbl_inter(),
+        affectations = rv_vent$affectations,
+        config_vent = config_ventilation_etat(),
+        conso_vent = conso_vent(),
+        non_ventile = non_ventile_vent(),
+        graphes = graphes
+      )
+      generer_qmd_rapport(donnees, file.path(dossier, "rapport.qmd"), dossier)
+
+      # 4. Compilation (quarto render --to typst — « --to pdf » forcerait
+      #    LaTeX, piège AGENTS.md) + copie du PDF vers la destination du
+      #    downloadHandler.
+      pdf <- compiler_rapport(dossier)
+      file.copy(pdf, fichier, overwrite = TRUE)
+    }
+  )
 }
 
 shinyApp(ui, server)

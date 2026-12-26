@@ -9,6 +9,14 @@
 # téléchargement par URL ; chaque poids garde sa déclaration @font-face
 # (le navigateur instancie la police variable selon le descripteur).
 #
+# Phase 2 (rapport PDF, chantier E5) : Typst n'embarque que du TTF/OTF —
+# les woff2 de la phase 1 lui sont inutilisables. L'API Google Fonts renvoie
+# du TTF (un fichier par poids, jeu complet) avec un User-Agent NON
+# navigateur (vérifié déc. 2026) ; les TTF d'Open Sans (400, 700, italique
+# 400) sont téléchargés dans v2/rapport/polices/ et embarqués dans le PDF
+# via la métadonnée `mainfont` + l'option de format `font-paths`
+# (v2/rapport.R).
+#
 # Usage : Rscript scripts/get_fonts.R   (depuis la racine du dépôt)
 # Nécessite un accès réseau au moment du build (pas à l'exécution).
 
@@ -136,3 +144,62 @@ writeLines(css_out, file.path(dest, "fonts.css"))
 cat("\nContenu de", dest, ":\n")
 fich <- list.files(dest)
 print(setNames(format(file.info(file.path(dest, fich))$size, big.mark = " "), fich))
+
+# --- Phase 2 : TTF Open Sans pour le rapport PDF (v2/rapport/polices/) ---
+
+css_url_ttf <- paste0(
+  "https://fonts.googleapis.com/css2?",
+  "family=Open+Sans:ital,wght@0,400;0,700;1,400&",
+  "display=swap"
+)
+css_path_ttf <- file.path(tempdir(), "gf-ttf.css")
+# User-Agent NON navigateur : l'API renvoie du TTF (et non du woff2).
+options(HTTPUserAgent = "TBB-build")
+download.file(css_url_ttf, css_path_ttf, quiet = TRUE, method = "libcurl")
+
+dest_ttf <- "v2/rapport/polices"
+dir.create(dest_ttf, recursive = TRUE, showWarnings = FALSE)
+
+txt_ttf <- paste(readLines(css_path_ttf, warn = FALSE), collapse = "\n")
+# Blocs @font-face SANS commentaire de sous-ensemble (contrairement à la
+# phase 1 : un bloc par variante, jeu complet de caractères).
+pat_ttf <- "@font-face\\s*\\{[^}]*\\}"
+blocs_ttf <- regmatches(txt_ttf, gregexec(pat_ttf, txt_ttf, perl = TRUE))[[1]]
+if (length(blocs_ttf) == 0)
+  stop("Aucun bloc @font-face (TTF) trouvé dans le CSS.")
+
+want_ttf <- list(
+  list(style = "normal", weight = "400", fichier = "OpenSans-400.ttf"),
+  list(style = "normal", weight = "700", fichier = "OpenSans-700.ttf"),
+  list(style = "italic", weight = "400", fichier = "OpenSans-Italic-400.ttf")
+)
+
+cat("\nPhase 2 (TTF pour le rapport PDF) —", dest_ttf, ":\n")
+for (w in want_ttf) {
+  bloc <- NULL
+  for (b in blocs_ttf) {
+    fam <- gsub("['\"]", "", field(b, "font-family"))
+    st  <- field(b, "font-style")
+    wt  <- field(b, "font-weight")
+    if (identical(fam, "Open Sans") && identical(st, w$style) &&
+        identical(wt, w$weight)) {
+      bloc <- b
+      break
+    }
+  }
+  if (is.null(bloc))
+    stop("Variante TTF introuvable dans le CSS : ", w$fichier)
+  url <- regmatches(bloc, regexpr("https://[^ )]+\\.ttf", bloc, perl = TRUE))
+  if (length(url) == 0)
+    stop("URL TTF introuvable dans le bloc : ", w$fichier)
+  ok <- tryCatch({
+    download.file(url, file.path(dest_ttf, w$fichier), mode = "wb", quiet = TRUE)
+    TRUE
+  }, error = function(e) FALSE)
+  cat(if (ok) "Téléchargé : " else "ÉCHEC     : ", w$fichier, "\n")
+  if (!ok) stop("Échec du téléchargement TTF : ", url)
+}
+
+fich_ttf <- list.files(dest_ttf)
+print(setNames(format(file.info(file.path(dest_ttf, fich_ttf))$size, big.mark = " "),
+               fich_ttf))
