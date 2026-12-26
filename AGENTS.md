@@ -260,6 +260,9 @@ consignées dans `PLAN.md`, chantier D).
   nature sans prévisionnel → Prévisionnel 0 (sémantique D9) et Part
   « — » ; sans prévisionnel (rep NULL) → colonnes Prévisionnel / Part
   / Disponible omises ; sans dépenses → Consommé = 0.
+  **Texte des cellules ET des en-têtes à 14 px** (demande utilisateur
+  du 26/12/2026 — `#tuile_conso_budget .rt-td, #tuile_conso_budget
+  .rt-th { font-size: 14px }`, plus lisible que le défaut).
   Panneau **« Informations générales »** (`meta_panel` — quand des
   métadonnées sont chargées) : carte à icône `circle-info`
   (décision du 26/12/2026 — même icône que la note de la tuile
@@ -302,7 +305,9 @@ consignées dans `PLAN.md`, chantier D).
   (le titre de la carte de la page et les commentaires internes restent
   « Détail des dépenses »). Les trois entrées racine portent une **icône**
   (`nav_panel(icon = ...)` — argument NOMMÉ, un argument positionnel est
-  interprété comme du contenu) : `house` / `chart-simple` / `euro-sign` —
+  interprété comme du contenu) : `gauge-high` (tableau de bord —
+  Synthèse, ex-`house` — S21, décision utilisateur du 26/12/2026) /
+  `chart-simple` / `euro-sign` —
   les MÊMES icônes que les titres du tiroir d'aide contextuelle (cohérence
   visuelle) ; l'icône est un `<i>` sans texte, donc le textContent de
   l'onglet reste son titre et les JS clé = TITRE ne changent pas. Seul
@@ -689,11 +694,33 @@ consignées dans `PLAN.md`, chantier D).
   géré par **DÉLÉGATION** (listener document sur `.cellule-edition` dans
   le `<head>`) — PAS d'`onclick` inline : reactR sérialise onclick en
   onClick React (piège documenté) et la délégation ne dépend pas de la
-  sémantique de `this` ; le clic ouvre un contrôle positionné **JUSTE
-  SOUS la cellule** (select des rubriques / textarea de note ;
-  `.edition-cellule` en absolute `top: 100 %`, le td passe en
-  `position: relative` via `.cellule-edition-ouverte` + z-index — pas
-  de reflow de la table) ; UN seul contrôle ouvert à la fois ; clic en
+  sémantique de `this` ; le clic ouvre un contrôle ancré **À
+  L'EMPLACEMENT de la cellule cliquée et immobile au défilement**
+  (décision utilisateur du 26/12/2026) : `.edition-cellule` ajouté à
+  `<body>`, en `position: fixed`, coordonnées de viewport calculées en
+  JS (`afficher`) — le contrôle ne bouge pas quand on scrolle (ni le
+  défilement horizontal de la table dans `.rt-table`, qui rognerait
+  tout contrôle ancré dans la cellule près du bord droit, ni le
+  défilement vertical de la page) ; ancrages : select des rubriques —
+  coin HAUT GAUCHE du contrôle sur le coin haut gauche de la cellule
+  (le contrôle recouvre la cellule) ; note — SOUS le TEXTE cliquable
+  (pas sous la cellule entière, qui peut être très haute), bord DROIT
+  aligné sur le bord droit de la cellule près du bord droit de la
+  fenêtre ; largeur bridée à l'espace disponible (la liste déroulante
+  native s'affiche pleine largeur) ; la cellule est marquée par
+  `.cellule-edition-ouverte` ; UN seul contrôle ouvert à la fois ;
+  **en-tête du contrôle** (décision utilisateur du 26/12/2026 —
+  `.edition-entete`) : rappel de l'**identifiant de la dépense** (le
+  contrôle étant FIXED, il ne suit pas la cellule au défilement —
+  l'identifiant confirme la cible) + boutons **croix** (fermer sans
+  enregistrer) et, pour la note, **coche** (enregistrer à la souris) ;
+  le blur de la note N'VALIDE PAS quand le focus passe vers un bouton
+  du contrôle (relatedTarget dans `.edition-cellule` — sinon le blur
+  enregistrerait avant le clic) ; **cibles de clic agrandies** à
+  ~28×24 px (l'icône seule faisait 17×15 px : viser la coche et
+  toucher la croix — « enregistrement qui ne prend pas » constaté par
+  l'utilisateur) ; **un seul envoi par ouverture** de la note (drapeau
+  `envoye`) ; clic en
   dehors et Échap ferment (Échap sur la note = ANNULER, drapeau
   `annuler`) ; Entrée (sans Maj) ou perte de focus valide la note (le
   clic sur une autre cellule enchaîne : blur → validation → ouverture
@@ -737,9 +764,30 @@ consignées dans `PLAN.md`, chantier D).
   26/12/2026) ; bandeaux de facettes à gauche **HORIZONTAUX** (angle 0 —
   S19 ; le défaut `theme_minimal` 90° rognait les noms longs) avec
   **wrap** des rubriques à 22 caractères (`labeller = label_wrap_gen(22)`)
-  + table HTML de synthèse
-  (`tableau_consommation_ventilation` — lignes d'en-tête de groupe,
-  « Non ventilées »). L'**affichage/jointures** utilisent la
+  + **DEUX tableaux, chacun dans sa tuile** (S21 — décision utilisateur
+  du 26/12/2026 : l'ancienne table HTML de synthèse dans la tuile du
+  graphe — `tableau_consommation_ventilation` — est remplacée, et la
+  note d'information au-dessus du graphe est supprimée) :
+  « **Consommation du budget** » (`tableau_conso_budget_rubrique` —
+  MÊME format que la tuile homonyme de la Synthèse : Prévisionnel /
+  Consommé / Part consommée / Disponible + ligne « Total » en gras,
+  négatifs en rouge, part > 100 % + barre ; **colonnes numériques
+  réduites** — `colonnes_largeur` (95–105 px, demande utilisateur du
+  26/12/2026 : la colonne des INTITULÉS, groupe/rubrique, prend
+  l'espace restant)) et « **Consommation
+  annuelle** » (`tableau_conso_annuelle_rubrique` — MÊME format que le
+  tableau homonyme de la Vue annuelle : une colonne par année +
+  « Total » en gras, négatifs en rouge ; PAS de ligne « Total ») —
+  **seul le regroupement des lignes change** : rubriques groupées par
+  GROUPE (squelette partagé `lignes_groupees_ventilation` — ligne
+  d'en-tête par groupe avec les sommes du groupe, puis rubriques,
+  « NON GROUPÉES », « Non ventilées ») ; intitulés de groupe en **tan
+  ASSOMBRIDI** `#8f6f56` (`creer_style_ligne_groupe` — le tan clair
+  `#c9b3a1` des intertitres sidebar est conçu pour le pétrole et tombe
+  à ~2:1 sur blanc) ; montants NUMÉRIQUES + `reactable_std` (pas de
+  pagination ni de recherche — le regroupement doit rester intact ;
+  colonne technique `type_ligne` masquée). L'**affichage/jointures**
+  utilisent la
   configuration NORMALISÉE (`config_ventilation_etat()` — déduplication
   : des identifiants en doublon dans le fichier ne dupliqueraient pas
   les dépenses) ; les **alertes** et le « non ventilé » utilisent la

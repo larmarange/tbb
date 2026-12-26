@@ -63,7 +63,9 @@ test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en l
   expect_false(grepl("Vue d'ensemble", nav, fixed = TRUE))
   expect_false(grepl("Détail des dépenses", nav, fixed = TRUE))
   # Icônes des trois entrées racine (mêmes icônes que le tiroir d'aide).
-  expect_match(nav, "fa-house", fixed = TRUE)
+  # Synthèse : « gauge-high » (tableau de bord — S21, décision
+  # utilisateur du 26/12/2026 ; ex-« house »).
+  expect_match(nav, "fa-gauge-high", fixed = TRUE)
   expect_match(nav, "fa-chart-simple", fixed = TRUE)
   expect_match(nav, "fa-euro-sign", fixed = TRUE)
   # « Ventilation » reste le seul menu déroulant — avec SES TROIS

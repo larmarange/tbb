@@ -402,7 +402,7 @@ test_that("v2 ventilation : depenses_ventilees et consommation_ventilation", {
   expect_null(env$depenses_ventilees(NULL, aff, cfg))
 })
 
-test_that("v2 ventilation : tableau_consommation_ventilation — groupes et spéciaux", {
+test_that("v2 ventilation : tableau_conso_budget_rubrique — groupes et spéciaux (S21)", {
   env <- tbb_v2_charger()
   conso <- tibble::tibble(
     annee = c(2019, 2019, 2020),
@@ -413,26 +413,85 @@ test_that("v2 ventilation : tableau_consommation_ventilation — groupes et spé
     id_ventilation = c("1", "2"), rubrique = c("R1", "R2"),
     groupe = c("g1", "g1"), previsionnel = c(100, 50),
     notes = c(NA, NA))
-  tt <- env$tableau_consommation_ventilation(conso, cfg, 40)
+  tt <- env$tableau_conso_budget_rubrique(conso, cfg, 40)
   expect_true("GROUPE / rubrique de ventilation" %in% names(tt))
-  # lignes : total du groupe g1, R1, NON GROUPÉES, Non ventilées
+  expect_true("type_ligne" %in% names(tt))
+  # lignes dans l'ordre : en-tête du groupe g1, R1, R2, NON GROUPÉES,
+  # Non ventilées, Total (ligne d'en-tête AVANT ses rubriques)
   lbl <- tt$`GROUPE / rubrique de ventilation`
-  expect_true(any(grepl("G1", lbl, fixed = TRUE)))     # capitales HTML
-  expect_true("R1" %in% lbl)
-  expect_true("Non ventilées" %in% lbl)
-  expect_true(any(grepl("NON GROUPÉES", lbl, fixed = TRUE)))
+  expect_equal(lbl, c("G1", "R1", "R2", "NON GROUPÉES",
+                      "Non ventilées", "Total"))
+  expect_equal(tt$type_ligne, c("groupe", "rubrique", "rubrique",
+                                "groupe", "rubrique", "total"))
   # le prévisionnel non ventilé (40) alimente la ligne « Non ventilées »
   i_nv <- which(lbl == "Non ventilées")
   expect_equal(tt$Prévisionnel[i_nv], 40)
-  expect_equal(tt$`Total consommé`[i_nv], 20)
-  # part consommée protégée (div_protegee) et disponible
-  expect_match(tt$`Part consommée`[i_nv], "50,0%")
+  expect_equal(tt$Consommé[i_nv], 20)
+  # part consommée NUMÉRIQUE (div_protegee — le renderer fait label_pourcent)
+  expect_equal(tt$`Part consommée`[i_nv], 0.5)
   expect_equal(tt$Disponible[i_nv], 20)
-  # sans prévisionnel : « — » (A10)
-  tt2 <- env$tableau_consommation_ventilation(conso, cfg, NULL)
-  i_r1 <- which(tt2$`GROUPE / rubrique de ventilation` == "R1")
-  expect_equal(tt2$Prévisionnel[i_r1], 100)
-  expect_null(env$tableau_consommation_ventilation(NULL, cfg, NULL))
+  # ligne d'en-tête du groupe : sommes du groupe (R1 + R2)
+  i_g1 <- which(lbl == "G1")
+  expect_equal(tt$Prévisionnel[i_g1], 150)
+  expect_equal(tt$Consommé[i_g1], 40)
+  # ligne « Total » : somme des lignes RUBRIQUE (pas des en-têtes de
+  # groupe — sinon double comptage) ; sa Part = ratio des TOTAUX
+  i_tot <- which(lbl == "Total")
+  expect_equal(tt$Prévisionnel[i_tot], 190)   # 100 + 50 + 40
+  expect_equal(tt$Consommé[i_tot], 60)        # 40 + 0 + 20
+  expect_equal(tt$`Part consommée`[i_tot], 60 / 190)
+  expect_equal(tt$Disponible[i_tot], 130)
+  # sans budget non ventilé : la ligne « Non ventilées » subsiste (dépense
+  # sans affectation) avec prévisionnel 0 et Part « — » (A10 : div_protegee
+  # → NA quand le prévisionnel est nul)
+  tt2 <- env$tableau_conso_budget_rubrique(conso, cfg, NULL)
+  lbl2 <- tt2$`GROUPE / rubrique de ventilation`
+  i_nv2 <- which(lbl2 == "Non ventilées")
+  expect_equal(tt2$Prévisionnel[i_nv2], 0)
+  expect_true(is.na(tt2$`Part consommée`[i_nv2]))
+  # rubrique sans consommation : montant 0 (jointure avec la configuration)
+  i_r2 <- which(lbl2 == "R2")
+  expect_equal(tt2$Consommé[i_r2], 0)
+  expect_equal(tt2$Prévisionnel[i_r2], 50)
+  expect_null(env$tableau_conso_budget_rubrique(NULL, cfg, NULL))
+})
+
+test_that("v2 ventilation : tableau_conso_annuelle_rubrique — années + Total (S21)", {
+  env <- tbb_v2_charger()
+  conso <- tibble::tibble(
+    annee = c(2019, 2019, 2020),
+    id_ventilation = c("1", NA, "1"),
+    reserve = c(1, 2, 3), engage = c(3, 4, 5), paye = c(5, 6, 7),
+    bloque = c(7, 8, 9), consomme = c(16, 20, 24))
+  cfg <- tibble::tibble(
+    id_ventilation = c("1", "2"), rubrique = c("R1", "R2"),
+    groupe = c("g1", "g1"), previsionnel = c(100, 50),
+    notes = c(NA, NA))
+  tt <- env$tableau_conso_annuelle_rubrique(conso, cfg, 40)
+  # colonnes : libellé + type_ligne (masqué) + années croissantes + Total
+  expect_equal(names(tt), c("GROUPE / rubrique de ventilation",
+                            "type_ligne", "2019", "2020", "Total"))
+  # PAS de ligne « Total » (comme le tableau de référence de la Vue
+  # annuelle — seule la colonne « Total » existe)
+  lbl <- tt$`GROUPE / rubrique de ventilation`
+  expect_equal(lbl, c("G1", "R1", "R2", "NON GROUPÉES", "Non ventilées"))
+  expect_false("total" %in% tt$type_ligne)
+  # R1 : 16 (2019) + 24 (2020) = 40 ; R2 (sans dépense) : 0
+  i_r1 <- which(lbl == "R1")
+  expect_equal(tt$`2019`[i_r1], 16)
+  expect_equal(tt$`2020`[i_r1], 24)
+  expect_equal(tt$Total[i_r1], 40)
+  i_r2 <- which(lbl == "R2")
+  expect_equal(tt$Total[i_r2], 0)
+  # « Non ventilées » : dépense sans affectation de 2019 (2020 = 0)
+  i_nv <- which(lbl == "Non ventilées")
+  expect_equal(tt$`2019`[i_nv], 20)
+  expect_equal(tt$`2020`[i_nv], 0)
+  # en-tête du groupe g1 : sommes par année
+  i_g1 <- which(lbl == "G1")
+  expect_equal(tt$`2019`[i_g1], 16)
+  expect_equal(tt$Total[i_g1], 40)
+  expect_null(env$tableau_conso_annuelle_rubrique(NULL, cfg, NULL))
 })
 
 test_that("v2 ventilation : plot_conso_ventilation — ggplot statique", {
@@ -687,32 +746,50 @@ test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles
   expect_null(env$filtres_affectation_ui(dep[0, ], inter))
 })
 
-test_that("v2 ventilation E4 : table_consommation_ventilation_html", {
+test_that("v2 ventilation : lignes_groupees_ventilation — squelette partagé (S21)", {
   env <- tbb_v2_charger()
-  # NULL / 0 ligne
-  expect_null(env$table_consommation_ventilation_html(NULL))
-  expect_null(env$table_consommation_ventilation_html(
-    tibble::tibble(a = character())))
-  # table réaliste : rubrique, ligne de groupe (HTML), « Non ventilées »
-  tbl <- tibble::tibble(
-    `GROUPE / rubrique de ventilation` = c(
-      "Rub 1", "<strong class='groupe_ventilation'>G1</strong>",
-      "Non ventilées"),
-    `2024` = c(100, 150, 50),
-    `Total consommé` = c(100, 150, 50),
-    `Prévisionnel` = c(200, 300, 100),
-    `Part consommée` = c("50,0 %", "50,0 %", "—"),
-    `Disponible` = c(100, 150, 50))
-  h <- paste(as.character(env$table_consommation_ventilation_html(tbl)),
-             collapse = " ")
-  # ligne de groupe : classe de mise en gras + HTML préservé (non échappé)
-  expect_match(h, "ligne-groupe-ventilation")
-  expect_match(h, "groupe_ventilation")
-  # colonnes numériques en label_euro (locale fr)
-  expect_match(h, "100,00 €")
-  # « Part consommée » : chaîne rendue telle quelle (pas reformatée)
-  expect_match(h, "50,0 %")
-  expect_match(h, "Non ventilées")
+  # id « 2 » : groupe NA → NON GROUPÉES ; id NA : rubrique NA →
+  # « Non ventilées » (le prévisionnel non ventilé n'intervient pas ici —
+  # il est injecté par les fonctions de tableau, pas par le squelette).
+  donnees <- tibble::tibble(
+    id_ventilation = c("1", "2", NA),
+    rubrique = c("R1", "R2", NA),
+    groupe = c("g1", NA, NA),
+    montant = c(10, 20, 30))
+  tbl <- env$lignes_groupees_ventilation(donnees)
+  expect_equal(names(tbl), c("label", "type_ligne", "montant"))
+  # ordre : en-tête du groupe g1, R1, NON GROUPÉES (groupe NA), R2,
+  # Non ventilées (rubrique NA en dernier du bloc NA)
+  expect_equal(tbl$label, c("G1", "R1", "NON GROUPÉES", "R2",
+                            "Non ventilées"))
+  expect_equal(tbl$type_ligne, c("groupe", "rubrique", "groupe",
+                                 "rubrique", "rubrique"))
+  # sommes par groupe : g1 = 10 ; groupe NA = 20 + 30 = 50
+  expect_equal(tbl$montant[tbl$label == "G1"], 10)
+  expect_equal(tbl$montant[tbl$label == "NON GROUPÉES"], 50)
+  # capitales pour les intitulés de groupe (tan au rendu)
+  expect_true(all(tbl$label[tbl$type_ligne == "groupe"] ==
+                    toupper(tbl$label[tbl$type_ligne == "groupe"])))
+})
+
+test_that("v2 ventilation : creer_style_ligne_groupe — tan / gras (S21)", {
+  env <- tbb_v2_charger()
+  types <- c("rubrique", "groupe", "total")
+  st_tan <- env$creer_style_ligne_groupe(types, tan = TRUE)
+  # ligne de groupe : titre en tan ASSOMBRIDI de la sidebar (#8f6f56 —
+  # le tan clair #c9b3a1 de .sidebar-section-titre est conçu pour le
+  # pétrole ; sur fond blanc il tombe à ~2:1), gras + lettrage
+  st <- st_tan(NULL, 2)
+  expect_equal(st$color, "#8f6f56")
+  expect_equal(st$fontWeight, "bold")
+  expect_equal(st$letterSpacing, "0.06em")
+  # autres lignes : pas de style
+  expect_null(st_tan(NULL, 1))
+  expect_null(st_tan(NULL, 3))
+  # sans tan (colonnes numériques) : gras seul
+  st_gras <- env$creer_style_ligne_groupe(types)
+  expect_equal(st_gras(NULL, 2), list(fontWeight = "bold"))
+  expect_null(st_gras(NULL, 1))
 })
 
 test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
@@ -1025,7 +1102,13 @@ test_that("v2 ventilation E4 : pages — outputs attendus", {
 
   p3 <- paste(as.character(env$page_vent_conso()), collapse = " ")
   expect_match(p3, "vent_conso_plot_zone")
-  expect_match(p3, "vent_conso_table")
+  # S21 (décision utilisateur du 26/12/2026) : l'ancienne table unique
+  # (dans la tuile du graphe) est remplacée par DEUX tuiles de tableaux ;
+  # la note d'information au-dessus du graphe est supprimée.
+  expect_match(p3, "tuile_conso_budget_vent")
+  expect_match(p3, "tuile_conso_annuelle_vent")
+  expect_false(grepl("vent_conso_table", p3, fixed = TRUE))
+  expect_false(grepl("note-explicative", p3, fixed = TRUE))
 })
 
 # --- E4 étape 3 : intégration serveur (testServer) -----------------------
@@ -1580,12 +1663,17 @@ test_that("v2 serveur E4 : affectation (édition en place) et consommation", {
                  "note individuelle")
     expect_true(rv_vent$saisie_locale)
 
-    # --- consommation par rubrique : agrégat + table HTML + zone graphe
+    # --- consommation par rubrique : agrégat + DEUX tuiles de tableaux
+    # (S21) + zone graphe
     conso <- conso_vent()
     expect_false(is.null(conso))
     expect_gt(nrow(conso), 0)
-    tbl_html <- lit_output_vent(output, "vent_conso_table")
-    expect_match(tbl_html, "Matériel informatique")   # rubrique « informatique »
+    tuile_budget <- lit_output_vent(output, "tuile_conso_budget_vent")
+    expect_match(tuile_budget, "Consommation du budget")
+    expect_match(tuile_budget, "Matériel informatique")   # rubrique « informatique »
+    tuile_annuelle <- lit_output_vent(output, "tuile_conso_annuelle_vent")
+    expect_match(tuile_annuelle, "Consommation annuelle")
+    expect_match(tuile_annuelle, "Matériel informatique")
     zone <- lit_output_vent(output, "vent_conso_plot_zone")
     expect_match(zone, "vent_conso_plot")
   })

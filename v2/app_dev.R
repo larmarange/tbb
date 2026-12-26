@@ -718,7 +718,7 @@ tableau_consommation_annuelle <- function(conso) {
       values_fill = 0
     ) |>
     # Total par ligne (somme des années) — rowSums explicite, indépendant
-    # de l'état du regroupement (cf. tableau_consommation_ventilation).
+    # de l'état du regroupement (cf. lignes_groupees_ventilation).
     dplyr::mutate(Total = rowSums(across(where(is.numeric))))
 
   colonnes_annees <- setdiff(names(tbl), c("nature", "Total"))
@@ -1361,8 +1361,9 @@ creer_cellule_lien_description <- function(tbl) {
 # d'affectation (décision utilisateur du 26/12/2026 — remplacent la
 # modale individuelle « Affecter » et la sélection par lot) : la
 # cellule affiche la valeur courante (« — » si vide pour la note) et,
-# au clic, le script délégué du <head> ouvre un contrôle positionné
-# JUSTE SOUS la cellule (select des rubriques / textarea de note) ;
+# au clic, le script délégué du <head> ouvre un contrôle ancré sur la
+# cellule (select des rubriques : coin haut gauche ; textarea de note :
+# sous la cellule) ;
 # le contrôle envoie la valeur à Shiny (Shiny.setInputValue,
 # priorité « event ») avec l'IDENTIFIANT de la dépense (l'état des
 # affectations est clé par id_depense).
@@ -2294,7 +2295,7 @@ tableau_repartition <- function(repartition) {
       values_fill = 0
     ) |>
     # Total par ligne (somme des années) — rowSums explicite, indépendant
-    # de l'état du regroupement (cf. tableau_consommation_ventilation).
+    # de l'état du regroupement (cf. lignes_groupees_ventilation).
     dplyr::mutate(Total = rowSums(across(where(is.numeric))))
 
   colonnes_annees <- setdiff(names(tbl), c("type", "Total"))
@@ -3856,48 +3857,98 @@ consommation_ventilation <- function(dep_ventilees) {
     )
 }
 
-# Tableau de synthèse de la consommation par rubrique — port FIDÈLE du
-# tableau_consommation_ventilation v1 (A10 incluse) : une ligne par
-# rubrique (années en colonnes, Total consommé, Prévisionnel, Part
-# consommée, Disponible), lignes de TOTAL par groupe (capitales, en
-# HTML — rendues en HTML par le renderer de la première colonne) et
-# deux lignes spéciales : « NON GROUPÉES » (rubriques sans groupe, qui
-# agrègent aussi la ligne « Non ventilées » — comportement v1) et
-# « Non ventilées » (dépenses sans affectation + prévisionnel non
-# ventilé). `non_ventile` : budget non ventilé
-# (alertes_config_ventilation) — NULL si pas de budget.
-tableau_consommation_ventilation <- function(conso, config, non_ventile) {
+# --- Page « Consommation par rubrique » : les DEUX tableaux (S21) -----
+# Décision utilisateur du 26/12/2026 : l'ancienne table de synthèse HTML
+# (port v1, une seule table dans la tuile du graphe) est remplacée par
+# DEUX tableaux, chacun dans sa tuile — « Consommation du budget » (même
+# format que la tuile homonyme de la Synthèse : tableau_conso_budget) et
+# « Consommation annuelle » (même format que le tableau homonyme de la
+# Vue annuelle : tableau_consommation_annuelle). SEUL le regroupement
+# des lignes change : les rubriques sont groupées par GROUPE (ligne
+# d'en-tête par groupe — intitulé en tan — puis rubriques), avec les
+# lignes spéciales « NON GROUPÉES » et « Non ventilées » (même squelette
+# que l'ancienne table / la v1). Les montants sont NUMÉRIQUES (formatage
+# + styles côté rendu — reactable_std), comme les tableaux de référence.
+
+# Ligne « Non ventilées » : budget non ventilé (id NA) — la jointure
+# NA == NA (dplyr) y rattache la consommation des dépenses sans
+# affectation (comportement v1). NULL ou <= 0 : pas d'injection (la
+# ligne n'apparaît que s'il y a des dépenses sans affectation).
+config_avec_non_ventilees <- function(config, non_ventile) {
+  if (is.null(non_ventile) || non_ventile <= 0)
+    return(config)
+  bind_rows(
+    config,
+    tibble::tibble(
+      id_ventilation = NA_character_,
+      rubrique = NA_character_,
+      groupe = NA_character_,
+      previsionnel = non_ventile
+    )
+  )
+}
+
+# Squelette de regroupement partagé par les DEUX tableaux : une ligne
+# d'en-tête par GROUPE (intitulé = nom du groupe en CAPITALES, sommes
+# des colonnes numériques du groupe) suivie de ses rubriques, puis
+# « NON GROUPÉES » (rubriques sans groupe — qui agrègent aussi la ligne
+# « Non ventilées », comportement v1) et la ligne « Non ventilées ».
+# `donnees` : une ligne par id_ventilation (NA = « Non ventilées »),
+# colonnes id_ventilation, rubrique, groupe + colonnes NUMÉRIQUES
+# (celles du tableau appelant — l'ordre des colonnes numériques est
+# conservé). Retourne : tibble `label` (première colonne), `type_ligne`
+# ("groupe" | "rubrique" — stylage tan/gras et totaux, JAMAIS affichée :
+# colonne masquée au rendu) + les colonnes numériques.
+lignes_groupees_ventilation <- function(donnees) {
+  nums <- setdiff(names(donnees),
+                  c("id_ventilation", "rubrique", "groupe"))
+  lignes_groupe <- donnees |>
+    group_by(groupe) |>
+    summarise(across(all_of(nums), ~ sum(.x, na.rm = TRUE)),
+              .groups = "drop")
+
+  bind_rows(
+    mutate(donnees, type_ligne = "rubrique"),
+    mutate(lignes_groupe, type_ligne = "groupe")
+  ) |>
+    # La ligne d'en-tête précède ses rubriques ("groupe" < "rubrique"
+    # alphabétiquement) ; groupe NA en dernier (« NON GROUPÉES » après
+    # les groupes nommés) ; rubriques alphabétiques dans le groupe.
+    arrange(groupe, type_ligne, rubrique) |>
+    mutate(
+      label = ifelse(
+        type_ligne == "groupe",
+        ifelse(is.na(groupe), "NON GROUPÉES",
+               stringr::str_to_upper(groupe)),
+        ifelse(is.na(rubrique), "Non ventilées", rubrique)
+      )
+    ) |>
+    select(label, type_ligne, all_of(nums))
+}
+
+# « Consommation du budget » de la page — MÊME format que la tuile
+# homonyme de la Synthèse (tableau_conso_budget : Prévisionnel /
+# Consommé / Part consommée / Disponible + ligne « Total » en gras ;
+# négatifs en rouge et part > 100 % + barre au RENDU) — mais lignes
+# groupées par GROUPE (et non par nature). `conso` =
+# consommation_ventilation() ; `config` = état normalisé ; `non_ventile`
+# = budget non ventilé (NULL si pas de budget).
+tableau_conso_budget_rubrique <- function(conso, config, non_ventile) {
   if (is.null(conso))
     return(NULL)
-  config <- config_avec_colonnes(config)
+  config <- config_avec_non_ventilees(config_avec_colonnes(config),
+                                      non_ventile)
 
-  if (!is.null(non_ventile) && non_ventile > 0) {
-    # Ligne « Non ventilées » : prévisionnel non ventilé, id NA — la
-    # jointure NA == NA (dplyr) y rattache la consommation des dépenses
-    # sans affectation (comportement v1).
-    config <- bind_rows(
-      config,
-      tibble::tibble(
-        id_ventilation = NA_character_,
-        rubrique = NA_character_,
-        groupe = NA_character_,
-        previsionnel = non_ventile
-      )
-    )
-  }
-
-  tbl <- conso |>
-    group_by(id_ventilation, annee, .drop = FALSE) |>
-    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |>
+  # Consommé par rubrique (somme sur les années — années NA exclues,
+  # comme l'ancienne table) ; les rubriques sans consommation (ou sans
+  # dépenses du tout) restent via la jointure avec la configuration
+  # (montant 0 — D9 : prévisionnel sans consommation = budget non entamé).
+  consomme_par_id <- conso |>
     filter(!is.na(annee)) |>
-    pivot_wider(names_from = annee, values_from = consomme,
-                values_fill = 0) |>
-    # La v1 écrit sum(c_across(...)) en s'appuyant sur le regroupement
-    # résiduel par id_ventilation (une ligne par groupe après
-    # pivot_wider — équivalent). rowSums est explicite et indépendant
-    # de l'état du regroupement (som(across()) sans regroupement
-    # donnait le TOTAL GÉNÉRAL sur toutes les lignes — bug de port).
-    mutate(`Total consommé` = rowSums(across(where(is.numeric)))) |>
+    group_by(id_ventilation) |>
+    summarise(Consommé = sum(consomme, na.rm = TRUE), .groups = "drop")
+
+  donnees <- consomme_par_id |>
     full_join(
       config[, c("id_ventilation", "rubrique", "groupe", "previsionnel"),
              drop = FALSE],
@@ -3905,47 +3956,74 @@ tableau_consommation_ventilation <- function(conso, config, non_ventile) {
     ) |>
     mutate(across(where(is.numeric), ~ replace_na(.x, 0))) |>
     rename(Prévisionnel = previsionnel) |>
-    relocate(groupe, rubrique) |>
-    select(-id_ventilation) |>
-    mutate(type_rubrique = TRUE)
+    select(id_ventilation, rubrique, groupe, Prévisionnel, Consommé)
 
-  # Lignes de total par groupe (rubrique = NOM DU GROUPE en capitales,
-  # HTML — même balise que la v1 : .groupe_ventilation).
-  tbl_groupe <- tbl |>
-    group_by(groupe) |>
+  tbl <- lignes_groupees_ventilation(donnees)
+
+  # Ligne « Total » : somme des lignes RUBRIQUE (les lignes d'en-tête de
+  # groupe sont exclues — sinon double comptage) ; sa Part est le ratio
+  # des TOTAUX (pas la somme des ratios — comme la Synthèse).
+  total <- tbl |>
+    filter(type_ligne == "rubrique") |>
     summarise(across(where(is.numeric), ~ sum(.x, na.rm = TRUE)),
               .groups = "drop") |>
-    mutate(
-      rubrique = if_else(
-        is.na(groupe), NA_character_,
-        paste0("<strong class='groupe_ventilation'>",
-               stringr::str_to_upper(groupe), "</strong>")
-      ),
-      type_rubrique = FALSE
-    )
-
-  tbl <- bind_rows(tbl, tbl_groupe) |>
-    arrange(groupe, type_rubrique, rubrique) |>
-    mutate(
-      rubrique = case_when(
-        is.na(rubrique) & !type_rubrique ~
-          "<strong class='groupe_ventilation'>NON GROUPÉES</strong>",
-        is.na(rubrique) & type_rubrique ~ "Non ventilées",
-        TRUE ~ rubrique
-      )
-    ) |>
-    ungroup() |>
-    select(-groupe, -type_rubrique)
+    mutate(type_ligne = "total", label = "Total")
 
   tbl |>
+    bind_rows(total) |>
     mutate(
-      # A10 : « — » quand la rubrique n'a pas de prévisionnel.
-      `Part consommée` = label_pourcent(
-        div_protegee(`Total consommé`, Prévisionnel)
-      ),
-      Disponible = Prévisionnel - `Total consommé`
+      # A10 : NA (rendu « — ») quand la rubrique n'a pas de prévisionnel.
+      `Part consommée` = div_protegee(Consommé, Prévisionnel),
+      Disponible = Prévisionnel - Consommé
     ) |>
-    rename(`GROUPE / rubrique de ventilation` = rubrique)
+    rename(`GROUPE / rubrique de ventilation` = label) |>
+    select(`GROUPE / rubrique de ventilation`, type_ligne,
+           Prévisionnel, Consommé, `Part consommée`, Disponible)
+}
+
+# « Consommation annuelle » de la page — MÊME format que le tableau
+# homonyme de la Vue annuelle (tableau_consommation_annuelle : UNE
+# colonne par année + « Total » en gras ; négatifs en rouge au RENDU) —
+# mais lignes groupées par GROUPE. PAS de ligne « Total » (comme le
+# tableau de référence : seule la colonne « Total » existe).
+tableau_conso_annuelle_rubrique <- function(conso, config, non_ventile) {
+  if (is.null(conso))
+    return(NULL)
+  config <- config_avec_non_ventilees(config_avec_colonnes(config),
+                                      non_ventile)
+
+  # Consommation par (rubrique, année) — pivot large (même mécanique que
+  # tableau_consommation_annuelle ; années NA exclues). Le prévisionnel
+  # n'intervient PAS dans ce tableau (colonnes = années + Total).
+  conso_id_annee <- conso |>
+    filter(!is.na(annee)) |>
+    group_by(id_ventilation, annee) |>
+    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |>
+    pivot_wider(names_from = annee, values_from = consomme,
+                values_fill = 0) |>
+    mutate(Total = rowSums(across(where(is.numeric))))
+
+  # Colonnes d'années réordonnées CROISSANTES (noms produits par
+  # pivot_wider = chaînes — comme tableau_consommation_annuelle).
+  colonnes_annees <- setdiff(names(conso_id_annee),
+                             c("id_ventilation", "Total"))
+  nums <- suppressWarnings(as.numeric(colonnes_annees))
+  if (length(colonnes_annees) && !any(is.na(nums)))
+    colonnes_annees <- colonnes_annees[order(nums)]
+
+  donnees <- conso_id_annee |>
+    full_join(
+      config[, c("id_ventilation", "rubrique", "groupe"), drop = FALSE],
+      by = "id_ventilation"
+    ) |>
+    mutate(across(where(is.numeric), ~ replace_na(.x, 0))) |>
+    select(id_ventilation, all_of(colonnes_annees), Total,
+           rubrique, groupe)
+
+  lignes_groupees_ventilation(donnees) |>
+    rename(`GROUPE / rubrique de ventilation` = label) |>
+    select(`GROUPE / rubrique de ventilation`, type_ligne,
+           all_of(colonnes_annees), Total)
 }
 
 # Graphe de la consommation par rubrique — port de
@@ -4194,54 +4272,6 @@ encadre_sauvegarde_ventilation_ui <- function(suffixe, locale = FALSE) {
       downloadButton(paste0("vent_dl_ods_", suffixe), "ODS",
                      icon = icon("download"),
                      class = "btn-sm btn-primary")
-    )
-  )
-}
-
-# Table HTML de la « Consommation par rubrique » (page) : table STATIQUE
-# (pas de reactable — les lignes d'en-tête de groupe sont des lignes de
-# données HTML et le tableau est une synthèse figée ; même rendu que la
-# v1 : renderTable + HTML brut). La première colonne peut contenir du
-# HTML (en-têtes de groupe — .groupe_ventilation) ; les colonnes
-# numériques sont formatées en label_euro (« Part consommée » est déjà
-# une chaîne — label_pourcent).
-table_consommation_ventilation_html <- function(tbl) {
-  if (is.null(tbl) || !nrow(tbl))
-    return(NULL)
-  nms <- names(tbl)
-  cols_euro <- setdiff(nms[-1], "Part consommée")
-  est_html_groupe <- function(v)
-    is.character(v) && length(v) == 1 && !is.na(v) && grepl("^<strong", v)
-  entetes <- tags$tr(lapply(nms, tags$th))
-  corps <- lapply(seq_len(nrow(tbl)), function(i) {
-    groupe <- est_html_groupe(tbl[[1]][i])
-    tags$tr(
-      class = if (groupe) "ligne-groupe-ventilation" else NULL,
-      lapply(nms, function(nm) {
-        v <- tbl[[nm]][i]
-        if (identical(nm, nms[1])) {
-          # Première colonne : HTML pour les en-têtes de groupe, texte
-          # sinon (échappement htmltools — les rubriques peuvent
-          # contenir des caractères spéciaux).
-          if (est_html_groupe(v))
-            tags$td(HTML(v))
-          else
-            tags$td(if (is.na(v)) "—" else as.character(v))
-        } else if (nm %in% cols_euro) {
-          tags$td(class = "num", label_euro(v))
-        } else {
-          tags$td(class = "num",
-                  if (is.na(v)) "—" else as.character(v))
-        }
-      })
-    )
-  })
-  tags$div(
-    class = "table-ventilation-defile",
-    tags$table(
-      class = "table table-sm table-ventilation mb-2",
-      tags$thead(entetes),
-      tags$tbody(corps)
     )
   )
 }
@@ -4523,7 +4553,7 @@ modale_confirmation_ecrasement_vent_ui <- function(nom_fichier,
 # 26/12/2026 (révision — décision utilisateur) — remplacée par l'ÉDITION
 # EN PLACE des cellules « Ventilation » / « Note » de la table
 # (creer_cellule_edition_affectation / creer_cellule_edition_note +
-# script délégué du <head> : un select / un textarea s'ouvre JUSTE SOUS
+# script délégué du <head> : un select / un textarea s'ouvre ancré sur
 # la cellule cliquée). L'affectation par lot (sélection par cases +
 # « Appliquer à la sélection ») est supprimée dans la même révision.
 
@@ -5522,10 +5552,16 @@ body, .navbar, .btn, .form-control, .form-select {
    utilisateur du 26/12/2026 — remplacent la modale « Affecter ») : le
    span remplit la cellule (block), curseur pointeur, teal de la marque
    au survol — même langage visuel que .description-lien. Le contrôle
-   d'édition (.edition-cellule — select / textarea) est positionné JUSTE
-   SOUS la cellule : le td passe en position relative + z-index
-   (.cellule-edition-ouverte), le contrôle en absolute (top: 100 %) —
-   pas de reflow de la table, contrôle au-dessus des lignes. */
+   d'édition (.edition-cellule — select / textarea) est ajouté à
+   <body> et positionné en coordonnées de viewport par le JS
+   (afficher, position: FIXED) : le contrôle s'ouvre À L'EMPLACEMENT
+   de la cellule cliquée et ne se déplace PAS au défilement ; la table
+   défile horizontalement dans .rt-table (overflow-x: auto), qui
+   rognerait tout contrôle ancré dans la cellule près du bord droit.
+   Ancrages (décisions utilisateur du 26/12/2026) : select de
+   rubrique — coin HAUT GAUCHE du contrôle sur le coin haut gauche de
+   la cellule ; note — sous le texte cliquable (bord droit aligné près
+   du bord droit de la fenêtre). */
 .cellule-edition {
   display: block;
   color: inherit;
@@ -5535,8 +5571,8 @@ body, .navbar, .btn, .form-control, .form-select {
 .cellule-edition:hover {
   color: #3b9e95;
 }
-/* Cellule ouverte : la cellule passe en position relative + z-index —
-   le contrôle .edition-cellule (absolute, top: 100 %) s'ancre SOUS elle.
+/* Cellule ouverte : marqueur de la cellule en cours d'édition (ajouté
+   et retiré par afficher / fermer — le contrôle, lui, vit dans <body>).
    DEUX sélecteurs : reactable rend ses cellules en DIV .rt-td (PAS en
    <td> — constat de validation navigateur du 26/12/2026) ; le <td>
    couvre une table HTML classique. */
@@ -5546,10 +5582,12 @@ td.cellule-edition-ouverte {
   overflow: visible;
   z-index: 10;
 }
+/* Le contrôle est ajouté à <body> et positionné en coordonnées de
+   VIEWPORT par le JS (afficher) — position: FIXED : le contrôle ne se
+   déplace pas au défilement (ni table ni page) ; il se ferme au clic
+   en dehors / Échap. Pas d'ancrage CSS (top / left calculés côté JS). */
 .edition-cellule {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  position: fixed;
   z-index: 1060;
   min-width: 240px;
   max-width: 340px;
@@ -5561,6 +5599,56 @@ td.cellule-edition-ouverte {
 .edition-cellule .form-select,
 .edition-cellule .form-control {
   width: 100%;
+}
+/* En-tête du contrôle d'édition (décision utilisateur du
+   26/12/2026) : rappel de l'identifiant de la dépense (le contrôle est
+   FIXED — il ne suit pas la cellule au défilement — l'identifiant
+   confirme la cible) + boutons croix (fermer sans enregistrer) /
+   coche (enregistrer la note à la souris). */
+.edition-entete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #e9ecef;
+}
+.edition-entete .edition-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: #6c757d;
+}
+/* Cible de clic ~28×24 px : l'icône seule (17×15 px) était trop petite
+   — risque de viser la coche et de toucher la croix (fermer sans
+   enregistrer), d'où un « enregistrement qui ne prend pas » constaté
+   par l'utilisateur le 26/12/2026. */
+.edition-entete .edition-btn {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  padding: 4px 7px;
+  border-radius: 4px;
+  line-height: 1;
+  font-size: 1rem;
+  cursor: pointer;
+  color: #6c757d;
+}
+.edition-entete .edition-btn:hover {
+  color: #343a40;
+  background: #f1f3f5;
+}
+.edition-entete .edition-btn-valider:hover {
+  color: #3b9e95; /* teal de la marque (coche — enregistrer) */
+}
+/* Tuile « Consommation du budget » (onglet Synthèse) : font-size 14 px
+   (demande utilisateur du 26/12/2026 — plus lisible que le défaut). */
+#tuile_conso_budget .rt-td,
+#tuile_conso_budget .rt-th {
+  font-size: 14px;
 }
 /* Modale de détail d'une dépense (modale_depense) */
 .modale-entete {
@@ -5767,21 +5855,6 @@ td.cellule-edition-ouverte {
 .depenses-actions .shiny-input-container {
   width: auto;
   margin-bottom: 0;
-}
-/* Ventilation (E4) — consommation par rubrique : table HTML statique,
-   colonnes numériques à droite (nowrap — les montants ne se coupent
-   pas), lignes d'en-tête de groupe en GRAS (même effet que la v1 :
-   tr:has(.groupe_ventilation) td { font-weight: bold }). Défilement
-   horizontal si nombreuses années. */
-.table-ventilation-defile {
-  overflow-x: auto;
-}
-.table-ventilation td.num {
-  text-align: right;
-  white-space: nowrap;
-}
-.ligne-groupe-ventilation td {
-  font-weight: bold;
 }
 .modale-table {
   width: 100%;
@@ -6077,7 +6150,7 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
   contenu <- switch(
     onglet %||% "",
     "Synthèse" = tags$div(
-      tags$h6(icon("house"), " Page « Synthèse »"),
+      tags$h6(icon("gauge-high"), " Page « Synthèse »"),
       tags$p(
         "Vue d'ensemble du budget du projet : value boxes (budget total, ",
         "consommation), les quatre composantes de la dépense (réservé, ",
@@ -6264,10 +6337,12 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
         tags$li(
           tags$strong("En place : "),
           "cliquez sur la cellule « Ventilation » d'une ligne — un ",
-          "sélect s'ouvre juste sous la cellule, la valeur est ",
+          "sélect s'ouvre À L'EMPLACEMENT de la cellule (le contrôle ",
+          "remplace la cellule), la valeur est ",
           "enregistrée à la sélection (« — Non ventilée » pour retirer ",
           "l'affectation) ; cliquez sur la cellule « Note » pour la ",
-          "modifier (Entrée ou clic en dehors valide, Échap annule)."
+          "modifier (elle s'ouvre SOUS le texte ; Entrée ou clic en ",
+          "dehors valide, Échap annule)."
         ),
         tags$li(
           tags$strong("Page masquée : "),
@@ -6297,12 +6372,16 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$p(
         "Consommation par rubrique (options d'affichage appliquées, comme ",
         "le tableau des dépenses) face au prévisionnel : barres empilées ",
-        "HORIZONTALES (une facette par rubrique) et tableau de synthèse."
+        "HORIZONTALES (une facette par rubrique), puis DEUX tableaux — ",
+        "« Consommation du budget » (prévisionnel, consommé, part ",
+        "consommée, disponible) et « Consommation annuelle » ",
+        "(consommation par année)."
       ),
       tags$ul(
         tags$li(
           tags$strong("Groupes : "),
-          "ligne de total par groupe (en capitales), puis « NON GROUPÉES » ",
+          "ligne d'en-tête par groupe (intitulé en tan, en capitales — ",
+          "mêmes sommes que le groupe), puis « NON GROUPÉES » ",
           "et « Non ventilées »."
         ),
         tags$li(
@@ -6700,6 +6779,30 @@ creer_style_part_consommee <- function() {
   }
 }
 
+# Style « ligne de groupe » des DEUX tableaux de la page « Consommation
+# par rubrique » (S21 — décision utilisateur du 26/12/2026) : la ligne
+# d'en-tête d'un groupe (nom du groupe en capitales, sommes) est mise en
+# valeur — TITRE en tan (première colonne, `tan = TRUE`) et ligne en GRAS
+# (colonnes numériques). Tan de la sidebar (.sidebar-section-titre —
+# intertitres « Fichiers de données » / « Options ») : le tan clair
+# #c9b3a1 est conçu pour le pétrole (contraste ~6:1) et tombe à ~2:1 sur
+# fond blanc — on assombrit la MÊME teinte (#8f6f56, ~4,6:1) pour la
+# lisibilité sur les tableaux clairs. `type_ligne` est capturé par
+# closure (même principe que est_total de la tuile « Consommation du
+# budget » de la Synthèse — pas de piège force() : lapply crée une frame
+# par itération).
+creer_style_ligne_groupe <- function(type_ligne, tan = FALSE) {
+  function(value, rowIndex) {
+    if (!identical(type_ligne[rowIndex], "groupe"))
+      return(NULL)
+    if (tan)
+      list(color = "#8f6f56", fontWeight = "bold",
+           letterSpacing = "0.06em")
+    else
+      list(fontWeight = "bold")
+  }
+}
+
 page_accueil <- function() {
   tags$div(
     class = "accueil-tbb",
@@ -6902,9 +7005,11 @@ page_vent_affectation <- function() {
         class = "note-explicative",
         icon("circle-info"),
         " Affectez les dépenses aux rubriques : cliquez sur la cellule ",
-        "« Ventilation » d'une ligne — un sélect s'ouvre juste sous la ",
-        "cellule, la valeur est enregistrée à la sélection ; cliquez sur ",
-        "la cellule « Note » pour la modifier (Entrée ou clic en dehors ",
+        "« Ventilation » d'une ligne — un sélect s'ouvre À L'EMPLACEMENT ",
+        "de la cellule, la valeur est enregistrée à la sélection ; ",
+        "cliquez sur ",
+        "la cellule « Note » pour la modifier (elle s'ouvre SOUS le ",
+        "texte ; Entrée ou clic en dehors ",
         "valide, Échap annule). La page est masquée de la navigation tant ",
         "qu'aucune rubrique n'est définie ou qu'aucune dépense n'est ",
         "chargée."
@@ -6932,21 +7037,22 @@ page_vent_conso <- function() {
     class = "page-vent",
     card(
       card_header(icon("chart-pie"), "Consommation par rubrique"),
-      tags$p(
-        class = "note-explicative",
-        icon("circle-info"),
-        " Consommation par rubrique (options d'affichage appliquées, ",
-        "comme le tableau des dépenses) face au prévisionnel. Les ",
-        "dépenses sans affectation et le prévisionnel non ventilé ",
-        "apparaissent dans la ligne « Non ventilées »."
-      ),
       # Zone graphe : hauteur DYNAMIQUE (une facette par rubrique —
       # plotOutput construit dans un renderUI dépendant de l'état).
-      uiOutput("vent_conso_plot_zone"),
-      # Table de synthèse HTML (table_consommation_ventilation_html —
-      # lignes d'en-tête de groupe).
-      uiOutput("vent_conso_table")
-    )
+      # La note d'information au-dessus du graphe a été SUPPRIMÉE
+      # (décision utilisateur du 26/12/2026 — « non pertinente ») ;
+      # l'explication vit dans le tiroir d'aide contextuelle.
+      uiOutput("vent_conso_plot_zone")
+    ),
+    # DEUX tableaux, chacun dans sa tuile (décision utilisateur du
+    # 26/12/2026 — S21) : « Consommation du budget » (format de la tuile
+    # homonyme de la Synthèse) et « Consommation annuelle » (format du
+    # tableau homonyme de la Vue annuelle) — lignes groupées par GROUPE
+    # (intitulés en tan). Outputs rendus côté serveur (cartes complètes :
+    # mêmes gardes que la tuile « Consommation du budget » de la
+    # Synthèse — rien à afficher sans dépense ventilée).
+    uiOutput("tuile_conso_budget_vent"),
+    uiOutput("tuile_conso_annuelle_vent")
   )
 }
 
@@ -7351,8 +7457,9 @@ ui <- tagList(
     # cellule (rendue par creer_cellule_edition_affectation /
     # creer_cellule_edition_note — classes .cellule-edition + data-*)
     # ouvre un contrôle (select des rubriques / textarea de note)
-    # positionné JUSTE SOUS la cellule (.edition-cellule, absolute ; le
-    # td passe en position relative via .cellule-edition-ouverte — CSS).
+    # positionné en coordonnées de viewport (.edition-cellule, FIXED —
+    # ajouté à <body>, ancrage calculé dans afficher ; la cellule est
+    # marquée par .cellule-edition-ouverte).
     # Un seul contrôle ouvert à la fois ; clic en dehors et Échap
     # ferment (Échap sur la note = ANNULER sans enregistrer) ; Entrée
     # (sans Maj) valide la note ; la perte de focus valide aussi la
@@ -7390,10 +7497,64 @@ ui <- tagList(
           }
         }
 
-        function afficher(td, wrap) {
+        /* Bord DROIT (décision utilisateur du 26/12/2026) — NOTES
+           (textarea) : la colonne « Notes » est TOUT À DROITE de la
+           table d'affectation — un contrôle débordait de la fenêtre.
+           Si la cellule est près du bord droit (seuil : largeur
+           MAXIMALE du contrôle 340 px + 8 px de marge), la bordure
+           DROITE du contrôle est alignée sur la bordure droite de la
+           cellule (calculé dans afficher). NE s'applique PAS au select
+           de rubrique (ancré coin haut gauche sur la cellule). */
+        function versLaDroite(td) {
+          var r = td.getBoundingClientRect();
+          return r.right + 348 > document.documentElement.clientWidth;
+        }
+
+        /* Le contrôle est ajouté à <body> (PAS à la cellule) et
+           positionné en coordonnées de VIEWPORT (position: FIXED) :
+           il s'ouvre À L'EMPLACEMENT de la cellule cliquée et ne se
+           déplace PAS au défilement — ni le défilement horizontal de
+           la table dans .rt-table (qui rognerait tout contrôle ancré
+           dans la cellule près du bord droit), ni le défilement
+           vertical de la page ; il se ferme au clic en dehors / Échap.
+           Ancrages (décisions utilisateur du 26/12/2026) : « select »
+           (rubrique de ventilation) — le coin HAUT GAUCHE du contrôle
+           sur le coin haut gauche de la cellule (le contrôle recouvre
+           la cellule) ; « note » — SOUS le TEXTE cliquable (pas sous la
+           cellule entière, qui peut être très haute), bord DROIT aligné
+           sur le bord droit de la cellule si elle est près du bord
+           droit de la fenêtre. */
+        function afficher(td, wrap, type, lien) {
           fermer();
           td.classList.add('cellule-edition-ouverte');
-          td.appendChild(wrap);
+          document.body.appendChild(wrap);
+          var r = td.getBoundingClientRect();
+          var rs = lien.getBoundingClientRect();
+          var w = wrap.offsetWidth;
+          var top;
+          var left;
+          if (type === 'select') {
+            top = r.top;
+            left = r.left;
+          } else {
+            top = rs.bottom;
+            left = versLaDroite(td) ? r.right - w : r.left;
+          }
+          /* Bridage à la fenêtre (marge 8 px) : si le contrôle est plus
+             large que l'espace disponible à droite de son ancrage, on
+             réduit sa largeur maximale (la liste déroulante NATIVE
+             s'affiche pleine largeur quelle que soit la largeur du
+             contrôle fermé — aucune perte de lisibilité des intitulés
+             de rubriques). */
+          var lim = document.documentElement.clientWidth - 8;
+          if (left + w > lim) {
+            wrap.style.minWidth = '0';
+            wrap.style.maxWidth = Math.max(lim - left, 120) + 'px';
+            w = wrap.offsetWidth;
+            if (left + w > lim) left = Math.max(8, lim - w);
+          }
+          wrap.style.top = top + 'px';
+          wrap.style.left = left + 'px';
           ouvert = {td: td, wrap: wrap};
         }
 
@@ -7404,9 +7565,61 @@ ui <- tagList(
           sel.appendChild(o);
         }
 
-        function ouvrirAffectation(td, id, valeur) {
+        function iconfa(nom) {
+          var i = document.createElement('i');
+          i.className = 'fas ' + nom;
+          i.setAttribute('aria-hidden', 'true');
+          return i;
+        }
+
+        /* En-tête du contrôle (décision utilisateur du 26/12/2026) :
+           rappel de l'identifiant de la dépense (le contrôle est FIXED
+           — il ne suit pas la cellule au défilement — l'identifiant
+           confirme la cible ; ellipse + infobulle native) et boutons
+           d'action : croix (fermer sans enregistrer — select ET note)
+           et, si `onValider` est fourni (note), coche (enregistrer à
+            la souris). Boutons de type button + stopPropagation (ne
+           pas déclencher la délégation du document). */
+        function creerEntete(id, onFermer, onValider) {
+          var ent = document.createElement('div');
+          ent.className = 'edition-entete';
+          var rap = document.createElement('span');
+          rap.className = 'edition-id';
+          rap.textContent = id;
+          rap.title = 'Dépense : ' + id;
+          ent.appendChild(rap);
+          var bx = document.createElement('button');
+          bx.type = 'button';
+          bx.className = 'edition-btn';
+          bx.title = 'Fermer sans enregistrer (Échap ou clic en dehors)';
+          bx.setAttribute('aria-label', 'Fermer sans enregistrer');
+          bx.appendChild(iconfa('fa-xmark'));
+          bx.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            onFermer();
+          });
+          ent.appendChild(bx);
+          if (onValider) {
+            var bv = document.createElement('button');
+            bv.type = 'button';
+            bv.className = 'edition-btn edition-btn-valider';
+            bv.title = 'Enregistrer la note (Entrée ou clic en dehors)';
+            bv.setAttribute('aria-label', 'Enregistrer la note');
+            bv.appendChild(iconfa('fa-check'));
+            bv.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              onValider();
+            });
+            ent.appendChild(bv);
+          }
+          return ent;
+        }
+
+        function ouvrirAffectation(td, lien, id, valeur) {
           var wrap = document.createElement('div');
           wrap.className = 'edition-cellule';
+          wrap.appendChild(
+            creerEntete(id, function() { fermer(); }, null));
           var sel = document.createElement('select');
           sel.className = 'form-select form-select-sm';
           option(sel, '', '— Non ventilée —');
@@ -7426,21 +7639,34 @@ ui <- tagList(
             fermer();
           });
           wrap.appendChild(sel);
-          afficher(td, wrap);
+          afficher(td, wrap, 'select', lien);
           sel.focus();
         }
 
-        function ouvrirNote(td, id, note) {
+        function ouvrirNote(td, lien, id, note) {
           annuler = false;
+          /* Un seul envoi par ouverture : la validation peut être
+             appelée deux fois dans certains chemins (clic sur la coche
+             + blur de la textarea à la fermeture du contrôle) — un
+             doublon n'est pas nuisible côté serveur mais salit le
+             flux ; ce drapeau le coupe. */
+          var envoye = false;
           var wrap = document.createElement('div');
           wrap.className = 'edition-cellule';
+          /* En-tête : identifiant + croix (fermer SANS enregistrer) +
+             coche (enregistrer à la souris). `validerNote` est une
+             déclaration de fonction (hissée) — utilisable ici. */
+          wrap.appendChild(creerEntete(
+            id,
+            function() { annuler = true; fermer(); },
+            validerNote));
           var ta = document.createElement('textarea');
           ta.className = 'form-control form-control-sm';
           ta.rows = 2;
           ta.placeholder = 'Note libre…';
           ta.value = note || '';
           function validerNote() {
-            if (annuler) return;
+            if (annuler || envoye) return;
             /* DOM remplacé entre-temps (re-rendu reactable) : la note
                n'est PAS renvoyée — la cellule n'existe plus et un envoi
                créerait une affectation fantôme (voire une orpheline si
@@ -7448,6 +7674,7 @@ ui <- tagList(
             if (!ta.isConnected) return;
             Shiny.setInputValue('vent_cellule_note',
               {id: id, note: ta.value}, {priority: 'event'});
+            envoye = true;
             fermer();
           }
           ta.addEventListener('keydown', function(ev) {
@@ -7459,9 +7686,17 @@ ui <- tagList(
               validerNote();
             }
           });
-          ta.addEventListener('blur', validerNote);
+          ta.addEventListener('blur', function(e) {
+            /* Le focus passe-t-il vers un bouton du contrôle (croix /
+               coche) ? L'action est portée par le bouton — sinon le
+               blur enregistrerait AVANT le clic (la croix, qui ne doit
+               rien enregistrer, serait inopérante). */
+            if (e.relatedTarget && wrap.contains(e.relatedTarget))
+              return;
+            validerNote();
+          });
           wrap.appendChild(ta);
-          afficher(td, wrap);
+          afficher(td, wrap, 'note', lien);
           ta.focus();
           ta.setSelectionRange(ta.value.length, ta.value.length);
         }
@@ -7484,10 +7719,10 @@ ui <- tagList(
             annuler = false;
             var id = lien.getAttribute('data-id') || '';
             if (lien.classList.contains('cellule-edition-vent'))
-              ouvrirAffectation(td, id,
+              ouvrirAffectation(td, lien, id,
                                 lien.getAttribute('data-valeur') || '');
             else
-              ouvrirNote(td, id, lien.getAttribute('data-note') || '');
+              ouvrirNote(td, lien, id, lien.getAttribute('data-note') || '');
             return;
           }
           if (ouvert && !e.target.closest('.edition-cellule'))
@@ -7663,7 +7898,11 @@ ui <- tagList(
     # contextuelle (cohérence visuelle ; l'icône est un <i> sans texte —
     # le textContent de l'onglet reste son titre, les JS clé = TITRE ne
     # changent pas).
-    nav_panel("Synthèse", icon = icon("house"), page_accueil()),
+    # Icône « gauge-high » (tableau de bord — FA 6.5.2) : plus adaptée à
+    # la notion de SYNTHÈSE que la maison d'origine (décision utilisateur
+    # du 26/12/2026) — MÊME icône que le titre du tiroir d'aide
+    # contextuelle (cohérence visuelle navbar ↔ tiroir).
+    nav_panel("Synthèse", icon = icon("gauge-high"), page_accueil()),
     nav_panel("Vue annuelle", icon = icon("chart-simple"),
               page_conso_annuelle()),
     nav_panel("Dépenses", icon = icon("euro-sign"), page_depenses()),
@@ -9243,7 +9482,7 @@ server <- function(input, output, session) {
   # supprimée — révision du 26/12/2026) ; les cellules « Ventilation »
   # et « Notes » sont CLIQUABLES (édition en place —
   # creer_cellule_edition_affectation / creer_cellule_edition_note +
-  # script délégué du <head> : le contrôle s'ouvre juste sous la
+  # script délégué du <head> : le contrôle s'ouvre ancré sur la
   # cellule). « Ventilation » PRÉCÈDE « Notes » (décision utilisateur
   # du 26/12/2026) ; la note vide affiche « — » (cellule restant
   # cliquable).
@@ -9490,16 +9729,133 @@ server <- function(input, output, session) {
     p
   })
 
-  # Table de synthèse HTML (lignes d'en-tête de groupe —
-  # table_consommation_ventilation_html ; même rendu que la v1 :
-  # renderTable + HTML brut).
-  output$vent_conso_table <- renderUI({
+  # --- Tuiles tableaux (S21 — décision utilisateur du 26/12/2026) -----
+  # L'ancienne table de synthèse HTML (dans la tuile du graphe) est
+  # remplacée par DEUX tableaux, chacun dans sa tuile — même format que
+  # les tableaux de référence (Synthèse / Vue annuelle), SEUL le
+  # regroupement des lignes change (groupes + rubriques, intitulés en
+  # tan — creer_style_ligne_groupe). Pas de pagination ni de recherche :
+  # le regroupement doit rester intact (l'ancienne table affichait toutes
+  # les lignes ; la recherche écarterait les lignes d'en-tête de groupe).
+
+  # « Consommation du budget » — format de la tuile homonyme de la
+  # Synthèse : Prévisionnel / Consommé / Part consommée / Disponible,
+  # ligne « Total » en GRAS, négatifs en rouge, part > 100 % en rouge +
+  # barre proportionnelle en fond (creer_style_part_consommee).
+  output$tuile_conso_budget_vent <- renderUI({
     conso <- conso_vent()
     if (is.null(conso))
       return(NULL)
-    tbl <- tableau_consommation_ventilation(
-      conso, config_ventilation_etat(), non_ventile_vent())
-    table_consommation_ventilation_html(tbl)
+    tbl <- tableau_conso_budget_rubrique(conso, config_ventilation_etat(),
+                                         non_ventile_vent())
+    if (is.null(tbl))
+      return(NULL)
+
+    col_label <- "GROUPE / rubrique de ventilation"
+    cols_montants <- intersect(
+      c("Prévisionnel", "Consommé", "Disponible"), names(tbl))
+
+    # Styles COMPOSÉS par colonne (même mécanisme que la tuile «
+    # Consommation du budget » de la Synthèse) : « Total » en gras ;
+    # lignes de groupe (titre tan / gras) ; négatifs en rouge (montants) ;
+    # part > 100 % en rouge + barre (Part consommée).
+    styles <- setNames(lapply(names(tbl), function(col) {
+      base <- NULL
+      if (identical(col, "Part consommée"))
+        base <- creer_style_part_consommee()
+      else if (col %in% cols_montants)
+        base <- style_rouge_negatif()
+      st_groupe <- creer_style_ligne_groupe(
+        tbl$type_ligne, tan = identical(col, col_label))
+      st_total <- function(value, rowIndex)
+        if (identical(tbl$type_ligne[rowIndex], "total"))
+          list(fontWeight = "bold")
+      function(value, rowIndex) {
+        out <- st_total(value, rowIndex)
+        out <- c(out, st_groupe(value, rowIndex))
+        if (!is.null(base)) {
+          r <- base(value, rowIndex)
+          if (!is.null(r))
+            out <- c(out, r)
+        }
+        out
+      }
+    }), names(tbl))
+
+    card(
+      card_header(icon("percent"), "Consommation du budget"),
+      reactable_std(
+        tbl,
+        colonnes_euro = cols_montants,
+        # Largeur des colonnes numériques (demande utilisateur du
+        # 26/12/2026) : réduites pour que la colonne des INTITULÉS
+        # (groupe / rubrique — largeur flexible) prenne l'espace restant.
+        colonnes_largeur = c("Prévisionnel" = 105, "Consommé" = 100,
+                             "Part consommée" = 95, "Disponible" = 105),
+        # « Part consommée » : pourcentage via le renderer (label_pourcent
+        # — « — » pour NA) ; les DONNÉES restent NUMÉRIQUES (tri + barre
+        # calculée sur la valeur brute — comme la Synthèse).
+        renderers = list(
+          `Part consommée` = function(value, rowIndex)
+            label_pourcent(value)
+        ),
+        pagination = FALSE,
+        searchable = FALSE,
+        styles = styles,
+        # Colonne technique de regroupement (stylage des lignes) — jamais
+        # affichée (même mécanisme que les colonnes masquées de tbl_depenses).
+        colonnes_cachees = "type_ligne"
+      )
+    )
+  })
+
+  # « Consommation annuelle » — format du tableau homonyme de la Vue
+  # annuelle : UNE colonne par année + « Total » en GRAS (colonne),
+  # négatifs en rouge. Pas de ligne « Total » (comme la référence).
+  output$tuile_conso_annuelle_vent <- renderUI({
+    conso <- conso_vent()
+    if (is.null(conso))
+      return(NULL)
+    tbl <- tableau_conso_annuelle_rubrique(conso, config_ventilation_etat(),
+                                           non_ventile_vent())
+    if (is.null(tbl))
+      return(NULL)
+
+    col_label <- "GROUPE / rubrique de ventilation"
+    cols_montants <- setdiff(names(tbl), col_label)
+
+    card(
+      card_header(icon("table"), "Consommation annuelle"),
+      reactable_std(
+        tbl,
+        colonnes_euro = cols_montants,
+        colonnes_grasses = "Total",
+        pagination = FALSE,
+        searchable = FALSE,
+        # Lignes de groupe : titre tan (première colonne) + gras ;
+        # montants : gras si ligne de groupe + rouge si négatif.
+        styles = setNames(lapply(names(tbl), function(col) {
+          fragments <- list()
+          if (identical(col, col_label))
+            fragments <- c(fragments, list(creer_style_ligne_groupe(
+              tbl$type_ligne, tan = TRUE)))
+          else if (col %in% cols_montants)
+            fragments <- c(fragments, list(
+              creer_style_ligne_groupe(tbl$type_ligne),
+              style_rouge_negatif()))
+          function(value, rowIndex) {
+            out <- list()
+            for (f in fragments) {
+              r <- f(value, rowIndex)
+              if (!is.null(r))
+                out <- c(out, r)
+            }
+            out
+          }
+        }), names(tbl)),
+        colonnes_cachees = "type_ligne"
+      )
+    )
   })
 
   # --- Page Synthèse : panneau métadonnées (E1.6b) ------------------
