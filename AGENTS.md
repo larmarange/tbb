@@ -131,6 +131,11 @@ tbb/
   le XLSX. Attention : les conversions ODS (LibreOffice) transforment les
   cellules datées en chaînes formatées « jj/mm/aaaa » — le repli ODS de
   `recoder_dates_excel()` (v2 uniquement) les reconvertit.
+   **Copie embarquée pour la v2** : `v2/www/modele/metadonnees_modele.{xlsx,ods}`
+   (décision onboarding O3 — l'onglet « Aide » de la v2 les sert en liens
+   relatifs, fonctionnement hors ligne / déploiement). Cette copie **duplique**
+   les fichiers de la racine : à **recopier** à chaque modification du modèle
+   de la racine, sinon la v2 servirait un modèle périmé.
 - `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier, lié
   depuis la page Aide via GitHub raw).
 - `exemples_donnees/` — jeux de données permettant de **tester l'application**
@@ -213,8 +218,20 @@ consignées dans `PLAN.md`, chantier D).
   (✔ fichier valide chargé), masquée une fois des dépenses importées ;
   sections d'import numérotées (1→4) dans la sidebar ; pas de modale
   de bienvenue (préférence utilisateur du 26/12/2026).
+  **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
+  est la référence utilisateur — modèle de métadonnées **embarqué**
+  (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
+  **générés depuis les constantes de colonnes** (`cols_map_requises`,
+  `cols_map_optionnelles_toutes`, `cols_sifac_requises`,
+  `cols_feuille_*` — source unique de vérité), options et mention
+  logiciel. Le **pied de page a été supprimé** (mention logiciel/GitHub
+  reportée dans cet onglet). Le tiroir « ? » reste l'aide contextuelle
+  par page + glossaire (à enrichir — E4+).
 - `www/fonts/` — polices **Open Sans** + **Crimson Text** auto-hébergées (pas de
   CDN/Google à l'exécution) ; générées par `scripts/get_fonts.R` (build).
+- `www/modele/` — copie embarquée du modèle de métadonnées
+  (`metadonnees_modele.xlsx` + `.ods`, **duplication** de la racine — à
+  recopier à chaque modification ; voir la note racine ci-dessus).
 - gabarit de rapport **Quarto/Typst** à venir (décision D11 ; remplacerait
   `rapport.Rmd`/LaTeX).
 

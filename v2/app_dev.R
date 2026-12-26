@@ -119,6 +119,16 @@ skip_feuille_repartition     <- 2
 skip_feuille_personnel       <- 6
 skip_feuille_autres_depenses <- 7
 
+# Colonnes requises de chaque feuille du fichier métadonnées (contrat figé,
+# AGENTS.md) — SOURCE UNIQUE DE VÉRITÉ : validation dans les lecture_* ET
+# attendus documentés sur la page « Aide » de la v2. « notes » est optionnel
+# (personnel, autres_depenses) ; la colonne éventuelle « total » est écartée.
+cols_feuille_metadonnees     <- c("id", "description", "valeur")
+cols_feuille_repartition     <- c("annee", "type", "montant")
+cols_feuille_personnel       <- c("id", "annee", "description", "reserve", "paye")
+cols_feuille_autres_depenses <- c("id", "nature", "annee", "description",
+                                  "reserve", "engage", "paye", "bloque")
+
 # Lecture d'une feuille — Excel (.xlsx) ou ODS (.ods), structure identique.
 # Détection par extension du nom de fichier ; readxl et readODS partagent
 # `sheet` et `skip`. Retourne NULL en cas d'échec (tryCatch) — la sidebar
@@ -144,7 +154,7 @@ lecture_metadonnees <- function(fichier) {
   if (is.null(metas_long))
     return(NULL)
 
-  cols_metadonnees <- c("id", "description", "valeur")
+  cols_metadonnees <- cols_feuille_metadonnees
   if (!all(cols_metadonnees %in% names(metas_long)))
     return(NULL)
 
@@ -187,7 +197,7 @@ lecture_repartition <- function(fichier) {
   repartition <- lire_feuille_donnees(fichier, "repartition",
                                       skip_feuille_repartition)
 
-  cols_repartition <- c("annee", "type", "montant")
+  cols_repartition <- cols_feuille_repartition
   if (!all(cols_repartition %in% names(repartition)))
     return(NULL)
 
@@ -207,7 +217,7 @@ lecture_personnel <- function(fichier) {
   personnel <- lire_feuille_donnees(fichier, "personnel",
                                     skip_feuille_personnel)
 
-  cols_personnel <- c("id", "annee", "description", "reserve", "paye")
+  cols_personnel <- cols_feuille_personnel
   if (!all(cols_personnel %in% names(personnel)))
     return(NULL)
 
@@ -239,8 +249,7 @@ lecture_autres_depenses <- function(fichier) {
   if (is.null(autres_dep))
     return(NULL)
 
-  cols_autres_dep <- c("id", "nature", "annee", "description",
-                       "reserve", "engage", "paye", "bloque")
+  cols_autres_dep <- cols_feuille_autres_depenses
   if (!all(cols_autres_dep %in% names(autres_dep)))
     return(NULL)
 
@@ -1362,36 +1371,17 @@ body, .navbar, .btn, .form-control, .form-select {
 .section-avenir { max-width: 46rem; margin-top: 1rem; }
 /* Badges de statut d'import (sidebar) — statiques au socle, dynamiques en E1 */
 .statut-import { font-size: 0.78rem; color: #6b6560; margin: -0.4rem 0 0.7rem; }
-/* Pied de page (bas de la zone de contenu, sous toutes les pages).
-   Sobre et discret : petite taille, gris, lien turquoise souligné.
-   Avec `fillable = TRUE`, page_navbar replie le conteneur des pages
-   (.tab-content, min-height: 0) à la hauteur disponible : le contenu
-   déborde alors VISUELLEMENT par-dessus le pied de page (constaté :
-   les tuiles « Composantes de la dépense » passaient sous le pied).
-   Correctif : le contenu défile dans SON propre conteneur
-   (.tab-content), le pied reste ancré en bas sans chevauchement ; la
-   marge du pied (héritée du flux normal) est neutralisée — le gap
-   flex de bslib suffit — et .main, qui ne scrolle plus rien, est
-   masqué (sinon une scrollbar secondaire parasite). */
+/* Défilement du contenu (fillable = TRUE). page_navbar replie le
+   conteneur des pages (.tab-content, min-height: 0) à la hauteur
+   disponible : le contenu doit défiler dans SON propre conteneur,
+   sinon il déborde de .main (constaté : les tuiles « Composantes de
+   la dépense » débordaient). .main, qui ne scrolle plus rien, est
+   masqué (sinon une scrollbar secondaire parasite).
+   NB : le pied de page a été SUPPRIMÉ (décision onboarding O3 — la
+   mention logiciel/GitHub est reportée dans l'onglet « Aide ») ; ces
+   règles de défilement ne dépendent plus de lui. */
 .bslib-page-main > .tab-content { overflow-y: auto; }
 .bslib-page-fill .main { overflow: hidden; }
-.pied-app {
-  margin-top: 0;
-  padding: 0.9rem 0 0.4rem;
-  border-top: 1px solid rgba(0, 61, 76, 0.12);
-  font-size: 0.8rem;
-  color: #9a938c;
-  text-align: center;
-}
-.pied-app a {
-  color: #6b6560;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(59, 158, 149, 0.45);
-}
-.pied-app a:hover {
-  color: #003d4c;
-  border-bottom-color: #3b9e95;
-}
 /* ── Sidebar gauche : fond pétrole, texte crème ──────────────────
    Objectif : trancher avec le contenu crème. Le crème sur pétrole donne
    10,2:1 (AAA). Libellés, statuts, séparateurs et champs sont réadaptés
@@ -1794,6 +1784,60 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-top: 0.5rem;
   margin-bottom: 0;
 }
+/* Page « Aide » (référence globale — onboarding O3) : cartes empilées,
+   listes de colonnes compactes, tableau des feuilles métadonnées. */
+.page-aide { max-width: 56rem; }
+.page-aide-intro { font-size: 1.05rem; margin-bottom: 0.75rem; }
+.aide-carte { margin-bottom: 1rem; border-left: 3px solid #a98d76; }
+.aide-carte .card-header {
+  background: #ebe7e0;
+  font-weight: 600;
+  color: #003d4c;
+}
+.aide-carte h6 {
+  margin-top: 0.9rem;
+  margin-bottom: 0.35rem;
+  color: #003d4c;
+  font-weight: 600;
+}
+.aide-telechargement { margin: 0.6rem 0; }
+.aide-note {
+  font-size: 0.85rem;
+  color: #5a544d;
+  background: #f2eee7;
+  border-left: 3px solid #c9b3a1;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.3rem;
+  margin: 0.6rem 0;
+}
+.aide-tableau { font-size: 0.85rem; margin-top: 0.5rem; }
+.aide-tableau code { color: #003d4c; }
+.aide-optionnel { font-weight: 400; color: #9a938c; font-size: 0.85em; }
+.liste-colonnes {
+  font-size: 0.85rem;
+  color: #5a544d;
+  columns: 2;
+  column-gap: 1.5rem;
+  margin-bottom: 0.5rem;
+  padding-left: 1.1rem;
+}
+.liste-colonnes li { margin-bottom: 0.15rem; break-inside: avoid; }
+.aide-logiciel {
+  margin-top: 1.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(0, 61, 76, 0.12);
+  font-size: 0.8rem;
+  color: #9a938c;
+}
+.aide-logiciel a {
+  color: #6b6560;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(59, 158, 149, 0.45);
+}
+.aide-logiciel a:hover {
+  color: #003d4c;
+  border-bottom-color: #3b9e95;
+}
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -2003,17 +2047,10 @@ bouton_tiroir <- tags$button(
   "?"
 )
 
-# --- Pied de page -----------------------------------------------
-# Mention discrète en bas de la zone de contenu + lien vers le dépôt
-# GitHub (code source). Rendu via l'argument `footer` de page_navbar.
+# --- Lien du dépôt (onglet « Aide ») ------------------------------
+# Le pied de page a été SUPPRIMÉ (décision onboarding O3) : la mention
+# logiciel/GitHub est reportée dans l'onglet « Aide » (page_aide).
 repo_tbb <- "https://github.com/larmarange/tbb"
-pied_app <- tags$div(
-  class = "pied-app",
-  "Propulsé par ",
-  tags$a(href = repo_tbb, "TBB", target = "_blank", rel = "noopener"),
-  " · Code source sur ",
-  tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener")
-)
 
 # --- Carte « Premiers pas » (onboarding, décision PLAN.md O2) --------
 # Checklist ordonnée des 4 sources d'import avec statut VIVANT (✔ quand
@@ -2163,6 +2200,192 @@ page_accueil <- function() {
   )
 }
 
+# --- Page « Aide » (référence globale — onboarding O3) --------------
+# Notice utilisateur de la v2 : modèle de métadonnées EMBARQUÉ
+# (v2/www/modele/, décision O3 — liens relatifs, fonctionne hors ligne
+# et au déploiement), attendus des fichiers MAP/SIFAC GÉNÉRÉS depuis
+# les constantes de colonnes (source unique de vérité, AGENTS.md),
+# options et mention logiciel — ex-pied de page SUPPRIMÉ (décision
+# O3 : l'info logiciel/GitHub est reportée ici). Contenu STATIQUE
+# (constantes + textes) : aucune réactivité nécessaire.
+
+# Lien de téléchargement d'un modèle embarqué (www/modele/) — URL
+# RELATIVE (résolue à la racine de l'app → compatible …/tbb/v2/ en prod).
+lien_modele <- function(fichier, libelle) {
+  tags$a(
+    class = "btn btn-sm btn-outline-primary",
+    href = paste0("modele/", fichier),
+    download = fichier,
+    icon("download"),
+    tags$span(" ", libelle)
+  )
+}
+
+# Liste de noms de colonnes (attendus MAP/SIFAC) — <ul> compact.
+liste_colonnes <- function(cols) {
+  tags$ul(class = "liste-colonnes", lapply(cols, tags$li))
+}
+
+page_aide <- function() {
+  tags$div(
+    class = "page-aide",
+    tags$h1("Aide"),
+    tags$p(
+      class = "accent-crimson page-aide-intro",
+      "Tableau de Bord Budgétaire — suivi des conventions de recherche. ",
+      "Cette page décrit les fichiers attendus et les options ; la carte ",
+      "« Premiers pas » de l'accueil guide l'import étape par étape."
+    ),
+    # Confidentialité — rappel (règle absolue du projet)
+    tags$div(
+      class = "confid-app",
+      icon("lock"),
+      tags$span(
+        tags$strong("Aucune donnée n'est conservée sur le serveur."),
+        " Les fichiers sont traités dans votre session, puis supprimés à la ",
+        "fermeture (ni base de données, ni cookie, ni journal)."
+      )
+    ),
+
+    # --- Fichier de métadonnées (facultatif) ------------------------
+    card(
+      class = "aide-carte",
+      card_header(tags$span(icon("table"), " Fichier de métadonnées (facultatif)")),
+      card_body(
+        tags$p(
+          "Fichier Excel ou ODS décrivant le projet : nom, porteur, budget, ",
+          "répartition budgétaire, personnel et autres dépenses. ",
+          tags$strong("Facultatif"), " — sans lui, le tableau de bord fonctionne ",
+          "en mode partiel (seules les dépenses MAP/SIFAC importées sont ",
+          "affichées, sans budget ni prévisionnel)."
+        ),
+        tags$p(
+          class = "aide-telechargement",
+          "Télécharger le modèle : ",
+          lien_modele("metadonnees_modele.xlsx", "modèle Excel (.xlsx)"),
+          " ",
+          lien_modele("metadonnees_modele.ods", "modèle LibreOffice (.ods)")
+        ),
+        tags$p(
+          class = "aide-note",
+          icon("circle-info"),
+          " Le modèle contient quatre feuilles. Respectez leurs en-têtes et ",
+          "l'offset d'en-tête (nombre de lignes ignorées avant la ligne de ",
+          "colonnes) — un écart rend le fichier invalide."
+        ),
+        tags$table(
+          class = "table table-sm aide-tableau",
+          tags$thead(tags$tr(
+            tags$th("Feuille"),
+            tags$th("En-tête (lignes ignorées)"),
+            tags$th("Colonnes requises")
+          )),
+          tags$tbody(
+            tags$tr(
+              tags$td(tags$code("metadonnees")),
+              tags$td("2"),
+              tags$td(paste(cols_feuille_metadonnees, collapse = ", "))
+            ),
+            tags$tr(
+              tags$td(tags$code("repartition")),
+              tags$td("2"),
+              tags$td(paste(cols_feuille_repartition, collapse = ", "))
+            ),
+            tags$tr(
+              tags$td(tags$code("personnel")),
+              tags$td("6"),
+              tags$td(paste0(paste(cols_feuille_personnel, collapse = ", "),
+                             " (+ « notes » optionnel)"))
+            ),
+            tags$tr(
+              tags$td(tags$code("autres_depenses")),
+              tags$td("7"),
+              tags$td(paste0(paste(cols_feuille_autres_depenses, collapse = ", "),
+                             " (+ « notes » optionnel)"))
+            )
+          )
+        ),
+        tags$p(
+          class = "aide-note",
+          icon("circle-info"),
+          " Format ODS : les cellules datées converties en chaînes ",
+          "« jj/mm/aaaa » (LibreOffice) sont reconvertes automatiquement."
+        )
+      )
+    ),
+
+    # --- Fichiers MAP IRD -------------------------------------------
+    card(
+      class = "aide-carte",
+      card_header(tags$span(icon("file-excel"), " Fichiers MAP IRD")),
+      card_body(
+        tags$p(
+          "Exports de dépenses MAP (un ou plusieurs fichiers .xlsx). Chaque ",
+          "fichier s'ajoute comme une puce retirable ; un fichier invalide ",
+          "n'est ignoré que lui-même (les autres restent pris en compte)."
+        ),
+        tags$h6("Colonnes requises"),
+        liste_colonnes(cols_map_requises),
+        tags$h6(
+          "Colonnes optionnelles ",
+          tags$span(class = "aide-optionnel",
+                    "(détail des dépenses et diagnostics)")
+        ),
+        liste_colonnes(cols_map_optionnelles_toutes)
+      )
+    ),
+
+    # --- Fichiers SIFAC ---------------------------------------------
+    card(
+      class = "aide-carte",
+      card_header(tags$span(icon("file-invoice-dollar"), " Fichiers SIFAC")),
+      card_body(
+        tags$p(
+          "Exports de flux SIFAC (un ou plusieurs fichiers .xlsx ; plusieurs ",
+          "lignes par n° de flux). Le nettoyage et le calcul des dépenses ",
+          "SIFAC arrivent à l'étape E3."
+        ),
+        tags$h6("Colonnes requises"),
+        liste_colonnes(cols_sifac_requises)
+      )
+    ),
+
+    # --- Options ----------------------------------------------------
+    card(
+      class = "aide-carte",
+      card_header(tags$span(icon("sliders"), " Options")),
+      card_body(
+        tags$ul(
+          tags$li(
+            tags$strong("Simplification des dépenses"), " (actif par défaut) — ",
+            "évite les engagements négatifs liés aux exercices précédents : ",
+            "simplifie la répartition engagé / payé / bloqué, sans modifier ",
+            "le montant total de chaque dépense."
+          ),
+          tags$li(
+            tags$strong("Exclure les dépenses nulles"), " — masque les lignes ",
+            "dont toutes les composantes (réservé, engagé, payé, bloqué) sont nulles."
+          )
+        )
+      )
+    ),
+
+    # --- Logiciel (ex-pied de page — décision O3) -------------------
+    tags$div(
+      class = "aide-logiciel",
+      icon("code-branch"),
+      tags$span(
+        "Propulsé par ",
+        tags$a(href = repo_tbb, "TBB", target = "_blank", rel = "noopener"),
+        " · Code source sur ",
+        tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener"),
+        " · ",
+        tags$a(href = "../v1/", "Version stable (flexdashboard)")
+      )
+    )
+  )
+}
+
 # --- UI ------------------------------------------------------------
 ui <- tagList(
   tags$head(
@@ -2190,8 +2413,8 @@ ui <- tagList(
     # Panneau du tiroir d'aide : hors du <nav> (voir commentaire sur
     # tiroir_aide) — `header` est rendu dans le body, sous la navbar.
     header         = tiroir_aide,
-    # Pied de page : en bas de la zone de contenu (sous les pages).
-    footer         = pied_app,
+    # Pied de page SUPPRIMÉ (décision onboarding O3) : la mention
+    # logiciel/GitHub est reportée dans l'onglet « Aide ».
     navbar_options = navbar_options(bg = "#003d4c"), # pétrole
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),
@@ -2213,9 +2436,7 @@ ui <- tagList(
              nav_panel("Ventilation budgétaire",
                        section_a_venir("E4", "Ventilation budgétaire",
                          "Configuration, affectation des dépenses et consommation par rubrique."))),
-    nav_panel("Aide",
-              section_a_venir("—", "Aide",
-                "Mode d'emploi utilisateur (fichiers attendus, options, exports) — page épurée mais conservée (D.5) ; la version actuelle reste lisible dans la v1.")),
+    nav_panel("Aide", page_aide()),
     # Éléments à droite : spacer puis liens.
     # NB : le lien externe n'a PAS la classe « nav-link » (voir css_tbb) —
     # Bootstrap Tab résoudrait son href comme sélecteur de panneau.

@@ -1055,6 +1055,29 @@ test_that("v2 serveur : carte « Premiers pas » — vivant puis masquée", {
   })
 })
 
+# --- Modèle embarqué (onboarding O3) : synchronisation ----------------
+
+test_that("v2 : modèle embarqué (www/modele/) synchrone avec la racine", {
+  # La v2 embarque une COPIE du modèle de la racine
+  # (v2/www/modele/metadonnees_modele.{xlsx,ods}, décision O3). AGENTS.md
+  # impose de la recopier à chaque modification du modèle racine ; ce test
+  # échoue si les deux divergent (la v2 servirait alors un modèle périmé).
+  racine <- getOption("tbb_racine")
+  skip_if(is.null(racine), "racine du dépôt inconnue")
+  for (f in c("metadonnees_modele.xlsx", "metadonnees_modele.ods")) {
+    src <- file.path(racine, f)
+    dst <- file.path(racine, "v2", "www", "modele", f)
+    skip_if_not(file.exists(src), paste("modèle racine absent :", f))
+    skip_if_not(file.exists(dst), paste("copie v2 absente :", f))
+    expect_identical(
+      unname(tools::md5sum(dst)),
+      unname(tools::md5sum(src)),
+      info = paste0(f, " : la copie v2/www/modele/ diverge de la racine — ",
+                    "la recopier (cp metadonnees_modele.* v2/www/modele/)")
+    )
+  }
+})
+
 # --- Chips d'import (E2) : intégration serveur -----------------------
 # NOTE testServer : le premier flush consomme la course « init » des
 # observeEvent (ignoreInit = TRUE) — sans échauffement (`flushReact()`),
