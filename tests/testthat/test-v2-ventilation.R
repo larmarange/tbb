@@ -630,7 +630,7 @@ test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", 
   expect_match(h, "vent_aff_note")
   expect_match(h, "\\[r2\\] Rub 2")
   expect_match(h, "note X")
-  # rubrique inconnue (orpheline cas B) : option dédiée, rien n'est perdu
+  # RUBRIQUE INCONNUE (orpheline cas B) : option dédiée, rien n'est perdu
   h2 <- paste(as.character(env$modale_affectation_ui(
     "d2", iv_actuelle = "rx", config = cfg)), collapse = " ")
   expect_match(h2, "rubrique inconnue")
@@ -638,6 +638,31 @@ test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", 
   h3 <- paste(as.character(env$modale_affectation_ui("d3", config = NULL)),
               collapse = " ")
   expect_match(h3, "__non_ventilees__")
+
+  # --- Régression (bug navigateur du 26/12/2026) : le garde-fou
+  # « rubrique inconnue » testait les LIBELLÉS (names) au lieu des
+  # VALEURS — une affectation VALIDE produisait une option en DOUBLE
+  # `selected` ; dans un select simple, le navigateur ne conserve la
+  # selectedness que sur la DERNIÈRE option en doublon, et selectize
+  # lisait `.selected` = FALSE sur la première → select initialisé
+  # SANS valeur. Assertions : une seule option par valeur, jamais de
+  # doublon « (rubrique inconnue) » pour une affectation valide.
+  nb_options <- function(h, valeur) {
+    length(regmatches(h, gregexpr(paste0('value="', valeur, '"'), h))[[1]])
+  }
+  # affectation valide → aucune option « (rubrique inconnue) », une seule
+  # option `selected` (sinon le navigateur désélectionne la première)
+  expect_equal(nb_options(h, "r2"), 1)
+  expect_false(grepl("rubrique inconnue", h, fixed = TRUE))
+  expect_equal(length(regmatches(h, gregexpr("selected", h))[[1]]), 1)
+  # non ventilée (iv NULL) → sentinelle sélectionnée, pas de doublon
+  expect_equal(nb_options(h3, "__non_ventilees__"), 1)
+  expect_false(grepl("rubrique inconnue", h3, fixed = TRUE))
+  # rubrique vraiment inconnue → l'option dédiée EST attendue (une seule)
+  expect_equal(nb_options(h2, "rx"), 1)
+  expect_equal(length(regmatches(h2, gregexpr("rubrique inconnue", h2))[[1]]), 1)
+  # select natif (pas de selectize — aucun script de config `data-for`)
+  expect_false(grepl('data-for="vent_aff_rubrique"', h, fixed = TRUE))
 })
 
 test_that("v2 ventilation E4 : modales orphelines (consultation, confirmation)", {
@@ -869,8 +894,10 @@ test_that("v2 serveur E4 : application par lot (sélection, puis tout-affiché)"
     expect_gt(length(ids), 2)
     expect_match(lit_output_vent(output, "vent_affectation_filtres"),
                  "filtre_aff_annee")
-    # select du lot : rubriques de la configuration
-    expect_match(lit_output_vent(output, "vent_lot_rubrique"), "stages")
+    # select du lot : rubriques de la configuration (output _output —
+    # le selectInput interne porte l'id « vent_lot_rubrique », input$)
+    expect_match(lit_output_vent(output, "vent_lot_rubrique_output"),
+                 "stages")
 
     # AVEC sélection : les 2 premières lignes affectées à « stages »
     session$setInputs(`vent_affectation_table__reactable__selected` = c(1, 2))

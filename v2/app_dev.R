@@ -4055,14 +4055,25 @@ modale_affectation_ui <- function(id_dep, iv_actuelle = NULL,
   sel_act <- if (is.null(iv_actuelle) ||
                  !nzchar(trimws(as.character(iv_actuelle))))
     "__non_ventilees__" else as.character(iv_actuelle)
-  if (!(sel_act %in% names(choix)))
+  # Le garde-fou teste les VALEURS des options (unname(choix)), pas les
+  # libellés (names) : sinon une affectation VALIDE produisait une
+  # option en DOUBLE « [id] (rubrique inconnue) » — et dans un select
+  # simple, quand deux options partagent `selected`, le navigateur ne
+  # conserve la selectedness que sur la DERNIÈRE : selectize lisait
+  # `.selected` = FALSE sur la première option (la bonne) et ignorait
+  # la seconde (doublon) → select initialisé SANS valeur (bug constaté
+  # en validation navigateur, 26/12/2026). selectize = FALSE par
+  # ailleurs (cohérence avec les autres selects de l'app — piège
+  # selectize / valeur vide, AGENTS.md).
+  if (!(sel_act %in% unname(choix)))
     choix <- c(choix,
                setNames(sel_act,
                         paste0("[", sel_act, "] (rubrique inconnue)")))
   modalDialog(
     title = tags$span(icon("arrows-turn-to-dots"), " Affectation — ",
                       tags$code(id_dep)),
-    selectInput("vent_aff_rubrique", "Rubrique", choix, selected = sel_act),
+    selectInput("vent_aff_rubrique", "Rubrique", choix, selected = sel_act,
+                selectize = FALSE),
     textInput("vent_aff_note", "Note (libre)",
               value = note_actuelle %||% ""),
     footer = tags$div(
@@ -6175,7 +6186,7 @@ page_vent_affectation <- function() {
       # sélection) + boutons STATIQUES + compteur (texte seul).
       tags$div(
         class = "depenses-actions",
-        uiOutput("vent_lot_rubrique"),
+        uiOutput("vent_lot_rubrique_output"),
         actionButton("vent_lot_appliquer", "Appliquer à la sélection",
                      icon = icon("check"), class = "btn-sm btn-primary"),
         actionButton("vent_lot_vidier", "Vider la sélection",
@@ -8058,8 +8069,10 @@ server <- function(input, output, session) {
 
   # Select « rubrique du lot » — output dédié : les choix ne dépendent
   # que de la CONFIGURATION (jamais de la sélection ni des filtres —
-  # sinon remontage et réinitialisation, piège AGENTS.md).
-  output$vent_lot_rubrique <- renderUI({
+  # sinon remontage et réinitialisation, piège AGENTS.md). L'output
+  # porte un suffixe _output : le selectInput interne a déjà l'id
+  # « vent_lot_rubrique » (input$) — pas de collision d'ids dans le DOM.
+  output$vent_lot_rubrique_output <- renderUI({
     cfg <- config_ventilation_etat()
     choix <- c(
       setNames("__non_ventilees__", "— Non ventilée —"),

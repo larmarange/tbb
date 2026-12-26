@@ -804,6 +804,23 @@ Détails SIFAC, Aide.
   selects de la ventilation (C1), utiliser des **sentinelles non vides**
   (« `__toutes__` », « `__vide__` », « `__non_ventilees__` ») et les traiter
   explicitement côté serveur.
+- **Options en DOUBLON avec `selected` dans un select simple** (bug v2 du
+  26/12/2026, modale d'affectation — régression testée) : quand deux
+  options partagent la même valeur ET l'attribut `selected`, le navigateur
+  **ne conserve la selectedness (propriété `.selected`) que sur la
+  DERNIÈRE** — la première (même avec l'attribut dans le HTML) la perd.
+  selectize lit `.selected` à l'initialisation : la bonne option rapporte
+  FALSE, la doublonne est écartée en doublon → **select initialisé SANS
+  valeur** (DOM réduit à `<option value="">` vide ; le dropdown fonctionne
+  quand même depuis l'état interne — d'où le symptôme trompeur). Déclencheur
+  ici : un garde-fou qui testait les **libellés** (`names(choix)`) au lieu
+  des **valeurs** (`unname(choix)`) ajoutait une option « [id] (rubrique
+  inconnue) » en doublon pour une affectation VALIDE. Parer : (1) tester les
+  valeurs, jamais les libellés, pour « la valeur existe-t-elle dans les
+  choix ? » ; (2) `selectize = FALSE` sur les selects à peu d'options (les
+  autres selects de la v2 sont natifs — cohérence). Symptôme à retenir :
+  un select selectizé qui s'affiche vide alors que le HTML serveur contient
+  les options.
 - **Shiny conserve `input$` après le démontage** d'un élément DOM (vérifié par
   test, C1) : la valeur n'est écrasée que par le **remontage** (valeur par
   défaut renvoyée par le binding). D'où, pour des inputs recréés dans un
