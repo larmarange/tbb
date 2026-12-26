@@ -461,3 +461,118 @@ test_that("v2 consommation_annuelle : agrégation par (année, nature)", {
   expect_equal(l25$consomme, 342)                 # 116 + 226
   expect_null(env$consommation_annuelle(NULL))
 })
+
+# --- E1.6 : helpers d'affichage (value boxes) + intégration serveur -------
+
+# Lecture d'un output rendu dans un testServer : `$.shinyoutput` et
+# `[[.shinyoutput` exigent l'option `shiny.allowoutputreads` ; on l'active
+# le temps de la lecture puis on la rétablit.
+out_html <- function(output, nom) {
+  old <- getOption("shiny.allowoutputreads")
+  options(shiny.allowoutputreads = TRUE)
+  on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+  output[[nom]]$html
+}
+
+test_that("v2 fg_lisible : noir sur fonds clairs, blanc sur fonds sombres", {
+  env <- tbb_v2_charger()
+  # Fonds clairs (luminance > seuil WCAG 0,179) -> texte noir
+  expect_equal(env$fg_lisible("#CCBB44"), "#000000")  # jaune (engagé)
+  expect_equal(env$fg_lisible("#66CCEE"), "#000000")  # cyan (réservé)
+  expect_equal(env$fg_lisible("#BBBBBB"), "#000000")  # gris (inconnu)
+  # Fonds sombres -> texte blanc
+  expect_equal(env$fg_lisible("#003d4c"), "#ffffff")  # pétrole (budget)
+  expect_equal(env$fg_lisible("#AA3377"), "#ffffff")  # violet (bloqué)
+  expect_equal(env$fg_lisible("#4477AA"), "#ffffff")  # bleu (prévisionnel)
+  # Toute la palette reçoit une réponse (noir ou blanc) : contraste AA
+  # garanti par construction.
+  pal <- unlist(env$couleurs_depenses)
+  expect_setequal(unique(vapply(pal, env$fg_lisible, character(1))),
+                c("#000000", "#ffffff"))
+})
+
+test_that("v2 couleur_conso : seuils de la v1 (50 / 85 / 100 %)", {
+  env <- tbb_v2_charger()
+  expect_equal(env$couleur_conso(NULL), "#BBBBBB")     # pas de budget
+  expect_equal(env$couleur_conso(0), "#228833")        # < 50 % : vert
+  expect_equal(env$couleur_conso(0.4999), "#228833")
+  expect_equal(env$couleur_conso(0.5), "#66CCEE")      # < 85 % : cyan
+  expect_equal(env$couleur_conso(0.85), "#CCBB44")     # < 100 % : jaune
+  expect_equal(env$couleur_conso(1), "#EE6677")        # >= 100 % : rouge
+  expect_equal(env$couleur_conso(1.5), "#EE6677")
+})
+
+test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
+  env <- tbb_v2_charger()
+  expect_equal(env$valeur_box_conso(NULL, NULL), "—")
+  v <- env$valeur_box_conso(1234.5, NULL)   # pas de budget : montant seul
+  expect_match(v, "234,50")
+  expect_match(v, "€")
+  v2 <- env$valeur_box_conso(1234.5, 0.25)
+  expect_match(v2, "234,50")
+  expect_match(v2, "25,0%")
+})
+
+test_that("v2 serveur : état initial sans fichier — mode partiel", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    # Aucun fichier chargé : totaux à « — », note « mode partiel »,
+    # statut en attente — le tableau de bord reste lançable (v2 : les
+    # métadonnées sont facultatives, cf. PLAN.md).
+    expect_match(out_html(output, "statut_metadonnees"), "En attente")
+    expect_match(out_html(output, "accueil_note"), "mode partiel")
+    expect_match(out_html(output, "vb_budget"), "—")
+    expect_match(out_html(output, "vb_composantes"), "—")
+  })
+})
+
+test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-titre", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+
+  # Valeurs attendues recalculées depuis les données (pas de codage en
+  # dur — leçon E1.4 : l'affichage R arrondit à 7 chiffres significatifs,
+  # 284814.36 s'affiche « 284814.4 »).
+  fil <- list(name = basename(f), datapath = f)
+  rep <- env$lecture_repartition(fil)
+  budget <- env$budget_total_hors_fg(rep)
+  dep <- env$assembler_depenses(
+    env$lecture_personnel(fil), env$lecture_autres_depenses(fil),
+    NULL, NULL, FALSE, TRUE
+  )
+  cons <- env$total_consomme(dep)
+  prop <- env$proportion_consomme(dep, rep)
+
+  shiny::testServer(env$server, {
+    session$setInputs(
+      metadonnees_fichier = fil,
+      simplification_ae = TRUE,     # défaut de l'UI v2
+      exclure_dep_nulles = FALSE
+    )
+
+    # Budget total + consommation (montant et proportion)
+    vb <- out_html(output, "vb_budget")
+    expect_match(vb, env$label_euro(budget), fixed = TRUE)
+    expect_match(vb, env$valeur_box_conso(cons, prop), fixed = TRUE)
+    # Proportion < 50 % -> tuile « Consommation » verte (disponible)
+    expect_match(vb, "background-color:#228833", fixed = TRUE)
+
+    # Composantes : la tuile « Payé » porte la totalité (autres dépenses)
+    comp <- out_html(output, "vb_composantes")
+    expect_match(comp, env$label_euro(sum(dep$paye, na.rm = TRUE)),
+                 fixed = TRUE)
+
+    # Statut : succès + nombre de dépenses fusionnées
+    statut <- out_html(output, "statut_metadonnees")
+    expect_match(statut, "✔")
+    expect_match(statut, paste0(nrow(dep), " dépense"), fixed = TRUE)
+
+    # Sous-titre : nom du projet (métadonnées chargées) — « & » échappé
+    note <- out_html(output, "accueil_note")
+    expect_match(note, "Dotations UPC", fixed = TRUE)
+    expect_match(note, "&amp;", fixed = TRUE)
+    expect_false(grepl("mode partiel", note, fixed = TRUE))
+  })
+})

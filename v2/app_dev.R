@@ -448,6 +448,19 @@ echelle_conso <- c(
   couleurs_depenses$paye           # payé
 )
 
+# Couleur de texte lisible (noir ou blanc) selon la luminance relative
+# d'un fond hex : seuil WCAG 0.179 (point où noir et blanc ont le même
+# contraste) — au-dessus, texte noir ; en dessous, texte blanc. Garantit
+# un contraste ≥ 4,5:1 (AA « texte large », le cas des value boxes) pour
+# toute la palette Paul Tol bright (certains fonds sont clairs : cyan,
+# jaune, gris — le blanc y serait illisible).
+fg_lisible <- function(bg) {
+  v <- grDevices::col2rgb(bg)[, 1] / 255
+  lin <- ifelse(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055)^2.4)
+  lum <- 0.2126 * lin[1] + 0.7152 * lin[2] + 0.0722 * lin[3]
+  if (lum > 0.179) "#000000" else "#ffffff"
+}
+
 # --- Helpers de formatage (E1.5) --------------------------------
 # Portés de la v1 : NA-safe, format français. label_euro : « — » pour les
 # valeurs manquantes (A1 — scales::label_dollar plante sur NA) ;
@@ -806,6 +819,68 @@ body, .navbar, .btn, .form-control, .form-select {
 .sidebar .aide-tip:focus {
   color: #e6d9cb; /* éclaircit au survol (fond sombre) */
 }
+/* Value boxes de la page Accueil (E1.6) : grilles responsive — les tuiles
+   se répartissent sur plusieurs colonnes selon la largeur disponible
+   (auto-fit + minmax). Deux grilles : la ligne « Budget / Consommation »
+   (2 grandes tuiles) puis les 5 composantes de la dépense. */
+.vb-grille-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+}
+.vb-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+}
+.vb-grille-2 .bslib-value-box,
+.vb-grille .bslib-value-box {
+  margin: 0; /* pas de marge propre : la grille gère l'espacement */
+}
+/* Icônes et valeurs des tuiles : bslib étire l'icône à 4rem (règle
+   .bslib-value-box .value-box-showcase .fas — spécificité 0,3,0) et
+   affiche les valeurs à ~2rem (elles se retournent dans les tuiles
+   étroites). On borne les deux avec une spécificité supérieure
+   (0,3,1) : icônes ~2rem (esprit valueBox de la v1), valeurs 1,5rem. */
+.vb-grille-2 .bslib-value-box .value-box-showcase i,
+.vb-grille .bslib-value-box .value-box-showcase i {
+  font-size: 2rem;
+}
+.vb-grille-2 .bslib-value-box .value-box-value,
+.vb-grille .bslib-value-box .value-box-value {
+  font-size: 1.5rem;
+}
+.titre-section-vb {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1.05rem;
+  color: #3d3935;
+}
+/* Sous-titre « nom du projet » (métadonnées chargées) sous le h1. */
+.accueil-projet {
+  font-size: 1.25rem;
+  font-style: italic;
+  margin: 0.25rem 0 0.75rem;
+}
+/* Statuts d'import (sidebar) : neutre (attente), vert (OK), cramoisi (KO). */
+.statut-import.statut-ok { color: #228833; }
+.statut-import.statut-ko { color: #b30e2a; }
+/* Note « mode partiel » de l'Accueil (métadonnées absentes) : encart tan
+   clair, accord avec l'identité « aide = tan » du tiroir. */
+.note-import {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  background: #ebe7e0;
+  border-left: 3px solid #a98d76;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.25rem;
+  font-size: 0.9rem;
+  color: #3d3935;
+  margin: 1rem 0;
+}
+.note-import .bi, .note-import svg { color: #a98d76; }
 "
 
 # --- Panneaux placeholder --------------------------------------
@@ -853,11 +928,28 @@ sidebar_tbb <- sidebar(
   # couvre le contenu au démarrage — constat test navigateur, socle D.0).
   open = list(desktop = "open", mobile = "closed"),
   width = 300,
-  # Imports (UI statique au socle — pipeline réactif en E1) — en HAUT de la
-  # sidebar : les sélections de fichiers sont immédiatement visibles.
-  fileInput("metadonnees_fichier", "Métadonnées (obligatoire)",
-            accept = ".xlsx"),
-  tags$div(class = "statut-import", "⏳ En attente de fichier"),
+  # Imports — en HAUT de la sidebar : les sélections de fichiers sont
+  # immédiatement visibles. Métadonnées FACULTATIVES (v2 — cf. PLAN.md,
+  # « Métadonnées facultatives ») : sans fichier, le tableau de bord
+  # fonctionne en mode partiel (seules les dépenses importées sont
+  # affichées — ni budget, ni prévisionnel ; comportement déjà effectif
+  # dans la v1, officialisé ici). Les statuts d'import sont réactifs
+  # (uiOutput) ; MAP/SIFAC/ventilation seront câblés en E2/E3/E4.
+  fileInput(
+    "metadonnees_fichier",
+    tags$span(
+      "Métadonnées (facultatif)",
+      aide_tip(paste0(
+        "Fichier Excel ou ODS du projet : nom, porteur, budget, ",
+        "répartition, personnel, autres dépenses. Facultatif — sans lui, ",
+        "chargez un fichier de dépenses (MAP ou SIFAC) : le tableau de ",
+        "bord affichera les dépenses importées, mais pas le budget ni le ",
+        "prévisionnel."
+      ))
+    ),
+    accept = c(".xlsx", ".ods")
+  ),
+  uiOutput("statut_metadonnees"),
   fileInput("map_fichier", "Dépenses MAP IRD (plusieurs fichiers)",
             accept = ".xlsx", multiple = TRUE),
   tags$div(class = "statut-import", "⏳ En attente de fichier"),
@@ -974,10 +1066,53 @@ pied_app <- tags$div(
   tags$a(href = repo_tbb, "GitHub", target = "_blank", rel = "noopener")
 )
 
-# --- Page Accueil (socle) ---------------------------------------
+# --- Page Accueil (E1.6) ----------------------------------------
+# Tableau de bord budgétaire : value boxes réactives (budget, consommation,
+# 5 composantes) rendues par le serveur ; la bannière confidentialité (D.5)
+# reste en tête. Le graph de consommation annuelle et le panneau
+# métadonnées s'ajouteront à la suite de E1.6.
+
+# Value box d'une composante de dépense : tuile bslib au fond de couleur
+# Paul Tol (couleurs_depenses) avec texte lisible (fg_lisible — noir ou
+# blanc selon la luminance). `valeur` est une chaîne déjà formatée
+# (« — » si le montant est absent).
+value_box_depense <- function(titre, valeur, icone, fond) {
+  value_box(
+    title = titre,
+    value = valeur,
+    theme = value_box_theme(bg = fond, fg = fg_lisible(fond)),
+    showcase = icon(icone)
+  )
+}
+
+# Couleur de la tuile « Consommation du budget » selon la proportion
+# consommée (logique de la v1) : < 50 % vert (disponible), < 85 % cyan
+# (réservé), < 100 % jaune (engagé), ≥ 100 % rouge (payé) ; proportion
+# inconnue (pas de budget) → gris (inconnu).
+couleur_conso <- function(prop) {
+  if (is.null(prop))
+    return(couleurs_depenses$inconnu)
+  if (prop < 0.5)  return(couleurs_depenses$disponible)
+  if (prop < 0.85) return(couleurs_depenses$reserve)
+  if (prop < 1)    return(couleurs_depenses$engage)
+  couleurs_depenses$paye
+}
+
+# Valeur affichée de la tuile « Consommation du budget » : « — » si rien ;
+# le montant seul si pas de budget (proportion inconnue) ; sinon
+# « montant (proportion) » (logique de la v1).
+valeur_box_conso <- function(consomme, prop) {
+  consomme <- consomme %||% NA_real_
+  if (is.null(prop)) {
+    if (is.na(consomme)) return("—")
+    return(label_euro(consomme))
+  }
+  paste0(label_euro(consomme), " (", label_pourcent(prop), ")")
+}
+
 page_accueil <- function() {
   tags$div(
-    class = "accueil-socle",
+    class = "accueil-tbb",
     tags$h1("Tableau de Bord Budgétaire"),
     tags$p(
       class = "accent-crimson",
@@ -996,25 +1131,11 @@ page_accueil <- function() {
         )
       )
     ),
-    card(
-      card_header("Socle D.0 — structure de l'interface"),
-      tags$ul(
-        tags$li("Thème Ceped + polices Open Sans / Crimson Text auto-hébergées"),
-        tags$li("Navbar haute : menus déroulants, lien « Version stable » (v1)"),
-        tags$li("Sidebar repliable à gauche (imports, options, exports)"),
-        tags$li("Tiroir d'aide contextuelle (bouton « ? » à droite)"),
-        tags$li(tags$strong("Pipeline de données : à venir (étape E1)"))
-      ),
-      tags$p(
-        class = "text-muted small",
-        paste0(
-          "Les fichiers chargés dans la sidebar ne sont pas encore traités : ",
-          "le pipeline réactif (lectures Excel, totaux, graphiques) arrive à ",
-          "l'étape E1. La structure des fichiers Excel importés ne changera ",
-          "pas (contrat figé — PLAN.md D.5)."
-        )
-      )
-    )
+    # Value boxes réactives (« — » tant qu'aucune métadonnée n'est chargée)
+    # + note d'aide à l'import (masquée une fois les métadonnées chargées).
+    uiOutput("vb_budget"),
+    uiOutput("vb_composantes"),
+    uiOutput("accueil_note")
   )
 }
 
@@ -1083,12 +1204,176 @@ ui <- tagList(
   )
 )
 
-# --- Server (socle : aucune logique) ------------------------------
-# Le pipeline réactif (lectures Excel, reactifs de fusion, totaux,
-# graphiques, ventilation) arrive à l'étape E1. Rappel : aucune donnée
-# n'est conservée sur le serveur (règle absolue — AGENTS.md).
+# --- Server ------------------------------------------------------
+# Pipeline réactif (E1.6) : imports, fusion des dépenses, totaux, value
+# boxes de l'Accueil. Rappel : aucune donnée n'est conservée sur le
+# serveur (règle absolue — AGENTS.md) ; les fichiers uploadés vivent dans
+# tempdir() et disparaissent à la fermeture de session.
 server <- function(input, output, session) {
-  NULL
+
+  # --- Imports ---------------------------------------------------
+  # Métadonnées FACULTATIVES (v2) : toutes les lecture_* retournent NULL
+  # sans fichier — le mode partiel (seules les dépenses importées) en
+  # découle naturellement, comme dans la v1. MAP/SIFAC (E2/E3) et la
+  # ventilation (E4) viendront s'ajouter à la fusion.
+  metas <- reactive(
+    transformer_metas(lecture_metadonnees(input$metadonnees_fichier))
+  )
+  repartition <- reactive(lecture_repartition(input$metadonnees_fichier))
+  personnel <- reactive(lecture_personnel(input$metadonnees_fichier))
+  autres_depenses <- reactive(
+    lecture_autres_depenses(input$metadonnees_fichier)
+  )
+
+  # Fusion des dépenses : corps du reactive v1 `depenses()`, extrait en
+  # fonction pure pour les tests (E1.3). Les sources MAP/SIFAC sont
+  # absentes (NULL) jusqu'à E2/E3.
+  depenses <- reactive({
+    assembler_depenses(
+      dep_p = personnel(),
+      dep_ad = autres_depenses(),
+      dep_map = NULL,        # E2
+      dep_sifac = NULL,      # E3
+      exclure_nulles = isTRUE(input$exclure_dep_nulles),
+      simplifier = isTRUE(input$simplification_ae)
+    )
+  })
+
+  # --- Totaux (mêmes formules que la v1, fonctions pures E1.4) -----
+  total_reserve <- reactive({
+    dep <- depenses()
+    if (is.null(dep)) return(NULL)
+    sum(dep$reserve, na.rm = TRUE)
+  })
+  total_engage <- reactive({
+    dep <- depenses()
+    if (is.null(dep)) return(NULL)
+    sum(dep$engage, na.rm = TRUE)
+  })
+  total_paye <- reactive({
+    dep <- depenses()
+    if (is.null(dep)) return(NULL)
+    sum(dep$paye, na.rm = TRUE)
+  })
+  total_bloque <- reactive({
+    dep <- depenses()
+    if (is.null(dep)) return(NULL)
+    sum(dep$bloque, na.rm = TRUE)
+  })
+  budget_total <- reactive(budget_total_hors_fg(repartition()))
+  consomme <- reactive(total_consomme(depenses()))
+  disponible <- reactive(total_disponible(depenses(), repartition()))
+  proportion <- reactive(proportion_consomme(depenses(), repartition()))
+
+  # --- Statut d'import des métadonnées (sidebar) -------------------
+  output$statut_metadonnees <- renderUI({
+    f <- input$metadonnees_fichier
+    if (is.null(f))
+      return(tags$div(class = "statut-import", "⏳ En attente de fichier"))
+
+    # Fichier chargé : comme la v1, on liste les feuilles manquantes ou
+    # illisibles (contrat : metadonnees, repartition, personnel,
+    # autres_depenses). Message COURT ici — le détail (colonnes, offsets
+    # « skip », modèle Excel) est renvoyé vers l'Aide.
+    manquantes <- character(0)
+    if (is.null(metas()))           manquantes <- c(manquantes, "metadonnees")
+    if (is.null(repartition()))     manquantes <- c(manquantes, "repartition")
+    if (is.null(personnel()))       manquantes <- c(manquantes, "personnel")
+    if (is.null(autres_depenses())) manquantes <- c(manquantes, "autres_depenses")
+
+    if (length(manquantes) > 0)
+      return(tags$div(
+        class = "statut-import statut-ko",
+        paste0(
+          "✖ Feuilles manquantes ou illisibles : ",
+          paste(manquantes, collapse = ", "),
+          ". Vérifiez le fichier (modèle disponible dans l'Aide)."
+        )
+      ))
+
+    n_dep <- nrow(depenses() %||% tibble::tibble())
+    tags$div(
+      class = "statut-import statut-ok",
+      paste0("✔ Métadonnées chargées — ", n_dep, " dépense(s) (RH + autres).")
+    )
+  })
+
+  # --- Page Accueil : value boxes ----------------------------------
+  output$vb_budget <- renderUI({
+    budget <- budget_total()
+    prop <- proportion()
+    csw <- consomme()
+
+    tags$div(
+      tags$h5(class = "titre-section-vb", "Budget"),
+      tags$div(
+        class = "vb-grille-2",
+        # Budget total (hors frais de gestion) — pétrole (marque).
+        value_box_depense(
+          "Budget total (hors frais de gestion)",
+          label_euro(budget %||% NA_real_),
+          "euro-sign",
+          "#003d4c"
+        ),
+        # Consommation du budget — couleur selon la proportion (v1).
+        value_box_depense(
+          "Consommation du budget",
+          valeur_box_conso(csw, prop),
+          "percent",
+          couleur_conso(prop)
+        )
+      )
+    )
+  })
+
+  output$vb_composantes <- renderUI({
+    tags$div(
+      tags$h5(class = "titre-section-vb", "Composantes de la dépense"),
+      tags$div(
+        class = "vb-grille",
+        value_box_depense(
+          "Réservé", label_euro(total_reserve() %||% NA_real_),
+          "circle-question", couleurs_depenses$reserve
+        ),
+        value_box_depense(
+          "Engagé (non payé)", label_euro(total_engage() %||% NA_real_),
+          "file-signature", couleurs_depenses$engage
+        ),
+        value_box_depense(
+          "Payé", label_euro(total_paye() %||% NA_real_),
+          "money-bill", couleurs_depenses$paye
+        ),
+        value_box_depense(
+          "Bloqué", label_euro(total_bloque() %||% NA_real_),
+          "ban", couleurs_depenses$bloque
+        ),
+        value_box_depense(
+          "Disponible", label_euro(disponible() %||% NA_real_),
+          "wallet", couleurs_depenses$disponible
+        )
+      )
+    )
+  })
+
+  # --- Accueil : sous-titre projet ou note « mode partiel » ---------
+  output$accueil_note <- renderUI({
+    m <- metas()
+    if (!is.null(m) && !is.null(m$nom))
+      return(tags$p(class = "accueil-projet accent-crimson", m$nom))
+
+    tags$div(
+      class = "note-import",
+      icon("circle-info"),
+      tags$span(
+        tags$strong("Aucune métadonnée chargée — mode partiel. "),
+        "Le fichier de métadonnées est facultatif : vous pouvez charger ",
+        "seulement un fichier de dépenses (MAP ou SIFAC). Le tableau de ",
+        "bord affichera alors les dépenses importées (totaux, ",
+        "consommation par année, détail), mais pas le budget ni le ",
+        "prévisionnel."
+      )
+    )
+  })
 }
 
 shinyApp(ui, server)

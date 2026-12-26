@@ -107,5 +107,15 @@ local({
     )
   }
 
+  # `input` factice (liste vide) : deux chunks v1 évaluent au premier plan
+  # des observeEvent(input$vent_lot_appli / vent_lot_vider) ; ils sont
+  # enregistrés dans l'environnement réactif par défaut et s'exécutent à
+  # CHAQUE flushReact() ultérieur — y compris ceux déclenchés par
+  # shiny::testServer (tests v2, E1.6). Sans `input`, leur eventExpr échoue
+  # (« objet 'input' introuvable ») ; avec une liste vide il vaut NULL et le
+  # handler est ignoré (ignoreNULL). Même logique pour tout chunk lisant
+  # input$... au premier plan.
+  assign("input", list(), envir = env_app)
+
   attach(env_app, name = "tbb_app", warn.conflicts = FALSE)
 })
