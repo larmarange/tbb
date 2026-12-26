@@ -1,6 +1,6 @@
 # Socle v2 (chantier D, D.0) — test de fumée.
 #
-# Vérifie que l'application bslib (v2/app_dev.R, à défaut v2/app.R) se
+# Vérifie que l'application bslib (v2/app.R, à défaut v2/app_dev.R) se
 # construit hors session Shiny, que les polices sont auto-hébergées
 # (RGPD : aucun appel Google/CDN à l'exécution) et que les éléments de
 # structure du socle sont présents (marque, badge confidentialité,

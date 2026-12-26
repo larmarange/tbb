@@ -45,15 +45,17 @@ local({
   assign("d_exemples", d_exemples_fonc, envir = globalenv())
 
   # --- v2 (bslib, chantier D) : application mono-fichier ----------
-  # app_dev.R (développement) à défaut app.R (production). Le fichier se
-  # termine par shinyApp(ui, server) : on évalue l'intégralité du fichier
-  # (sans effet de bord — shinyApp() ne fait que construire l'objet) puis
-  # on récupère `ui` et `server` directement dans l'environnement d'évaluation
-  # (shinyApp() les capture dans son httpHandler, inacessibles par ailleurs).
-  fichier_v2 <- if (file.exists(file.path(racine, "v2", "app_dev.R"))) {
-    file.path(racine, "v2", "app_dev.R")
-  } else if (file.exists(file.path(racine, "v2", "app.R"))) {
+  # app.R (production depuis la promotion v06 du 26/12/2026, ex-app_dev.R)
+  # à défaut app_dev.R (couple de développement recréé éventuellement).
+  # Le fichier se termine par shinyApp(ui, server) : on évalue l'intégralité
+  # du fichier (sans effet de bord — shinyApp() ne fait que construire
+  # l'objet) puis on récupère `ui` et `server` directement dans
+  # l'environnement d'évaluation (shinyApp() les capture dans son
+  # httpHandler, inacessibles par ailleurs).
+  fichier_v2 <- if (file.exists(file.path(racine, "v2", "app.R"))) {
     file.path(racine, "v2", "app.R")
+  } else if (file.exists(file.path(racine, "v2", "app_dev.R"))) {
+    file.path(racine, "v2", "app_dev.R")
   } else {
     NULL
   }
@@ -62,7 +64,7 @@ local({
   tbb_v2_charger_fonc <- function() {
     f <- getOption("tbb_v2_fichier")
     if (is.null(f)) {
-      skip("v2/app_dev.R (ou v2/app.R) absent")
+      skip("v2/app.R (ou v2/app_dev.R) absent")
     }
     env <- new.env(parent = globalenv())
     for (e in parse(f)) eval(e, envir = env)

@@ -1,6 +1,6 @@
 # v2/rapport.R — génération du rapport PDF Quarto/Typst (chantier E5).
 #
-# Ce module est CHARGÉ par app_dev.R (source() en tête — chemin robuste au
+# Ce module est CHARGÉ par app.R (source() en tête — chemin robuste au
 # répertoire courant : « rapport.R » en serveur Shiny, « v2/rapport.R »
 # depuis la racine du dépôt / le harnais de tests). Il ne dépend PAS de
 # Shiny : toutes les fonctions sont PURES (arguments explicites) ou
@@ -35,7 +35,7 @@
 #
 # Fonctions :
 #   - construire_donnees_rapport() : assemble les tibble du rapport depuis
-#     les données de l'app (appels aux fonctions pures de app_dev.R —
+#     les données de l'app (appels aux fonctions pures de app.R —
 #     même environnement une fois source() fait) ;
 #   - generer_qmd_rapport() : écrit le .qmd (YAML + chunks R + figures) ;
 #   - compiler_rapport() : `quarto render --to typst` + contrôle du PDF ;
@@ -69,14 +69,14 @@ echapper_yaml <- function(chaine) {
 
 # Assemble la liste `donnees` consommée par generer_qmd_rapport(). TOUT
 # est calculé depuis les arguments (données de l'app) via les fonctions
-# pures de app_dev.R (tableau_conso_budget, tableau_repartition,
+# pures de app.R (tableau_conso_budget, tableau_repartition,
 # tableau_consommation_annuelle, tableau_conso_exercice_cfi_eotp,
 # tbl_depenses, tableau_conso_budget_rubrique,
 # tableau_conso_annuelle_rubrique, lister_metas, label_euro,
 # label_pourcent, statuts_colonne_total, budget_total_hors_fg,
 # total_consomme, total_disponible, proportion_consomme,
 # consommation_annuelle) — même environnement une fois ce fichier source()
-# par app_dev.R.
+# par app.R.
 #
 # Arguments :
 #   metas        : liste wide des métadonnées (metas()) ou NULL ;
@@ -102,7 +102,7 @@ echapper_yaml <- function(chaine) {
 # Valeur de la tuile « Consommation du budget » du rapport — même rendu
 # que valeur_box_conso() de l'app (montant + taux entre parenthèses) ;
 # label_euro / label_pourcent sont disponibles (même environnement une
-# fois ce fichier source() par app_dev.R / le harnais de tests).
+# fois ce fichier source() par app.R / le harnais de tests).
 valeur_box_conso_rapport <- function(consomme, prop) {
   if (is.null(consomme))
     consomme <- NA_real_
@@ -153,7 +153,7 @@ construire_donnees_rapport <- function(metas, repartition, depenses, tbl_inter,
       lignes_comp <- list(
         c("Réservé", label_euro(sum(depenses$reserve, na.rm = TRUE))),
         # Espace INSÉCABLE dans « Engagé (non payé) » (contrat — cf.
-        # app_dev.R) : la chaîne est construite par échappement.
+        # app.R) : la chaîne est construite par échappement.
         c(paste0("Engagé (non\u00a0payé)"),
           label_euro(sum(depenses$engage, na.rm = TRUE))),
         c("Payé", label_euro(sum(depenses$paye, na.rm = TRUE))),
@@ -487,7 +487,7 @@ compiler_rapport <- function(dossier, timeout = 600) {
 
 # Nom du rapport exporté — convention v1 (nom_rapport de v1/index_dev.Rmd) :
 # « tbb_<slug>_<date>.pdf », repli « tbb_<date>.pdf » sans nom de projet.
-# Dépend de slug_projet() (app_dev.R — même environnement après source()).
+# Dépend de slug_projet() (app.R — même environnement après source()).
 nom_fichier_rapport <- function(projet = NULL, date = lubridate::today()) {
   if (is.null(projet))
     return(paste0("tbb_", date, ".pdf"))

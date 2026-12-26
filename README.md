@@ -21,7 +21,7 @@ mono-fichier**, sans base de données : toutes les données proviennent de
 fichiers Excel chargés par l'utilisateur et ne sont **jamais conservées sur le
 serveur** (règle absolue — voir `AGENTS.md`). La **version de développement
 (v2)** migre vers une app Shiny **bslib** (chantier D) ; son socle
-(`v2/app_dev.R`) ajoute `bslib` aux dépendances.
+(`v2/app.R`) ajoute `bslib` aux dépendances.
 
 **Packages R requis** (dépendances directes ; les dépendances transitives
 sont installées automatiquement) :

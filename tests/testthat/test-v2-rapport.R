@@ -3,9 +3,9 @@
 #
 # Deux environnements :
 #   - les fonctions du générateur (v2/rapport.R) vivent dans l'environnement
-#     de l'app (tbb_v2_charger() — app_dev.R le source avec local = TRUE) ;
+#     de l'app (tbb_v2_charger() — app.R le source avec local = TRUE) ;
 #   - les constructeurs gt (v2/rapport_tableaux.R) sont sourcés par le .qmd
-#     du rapport (PAS par app_dev.R — il tourne hors Shiny) : chargés ici
+#     du rapport (PAS par app.R — il tourne hors Shiny) : chargés ici
 #     dans un env dédié (sys.source).
 #
 # La compilation Quarto/Typst est testée en bout en bout (skip si quarto

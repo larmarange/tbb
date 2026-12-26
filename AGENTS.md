@@ -14,7 +14,7 @@ dans la sidebar. Tout le contenu (UI, commentaires, noms de variables, commits) 
 Les données importées (Excel) et les résultats calculés ne doivent **jamais** être
 conservées sur le serveur Shiny : elles doivent disparaître en fin de session.
 Contrainte valable pour tout le code (y compris `v1/index_dev.Rmd` et, le cas
-échéant, `v2/app_dev.R`).
+échéant, `v2/app.R`).
 
 - **Autorisé** : mémoire R de la session (reactives) et répertoire temporaire de
   session `tempdir()` (fichiers uploadés par Shiny, copie de `rapport.Rmd`,
@@ -34,8 +34,10 @@ Contrainte valable pour tout le code (y compris `v1/index_dev.Rmd` et, le cas
 
 > **Périmètre.** Ce workflow décrit la paire `_dev` de l'application
 > **flexdashboard**, qui vit dans **`v1/`** (version stable, gelée le temps du
-> chantier D). La nouvelle version **bslib** (`v2/`) suit un cycle analogue —
-> `app_dev.R` → `app.R`, promotion v06 — détaillé dans `PLAN.md`. Sous la
+> chantier D). La nouvelle version **bslib** (`v2/`) **n'a pas de paire
+> `_dev`** : la promotion v06 a été faite le 26/12/2026 (`app_dev.R` →
+> `app.R`, servi par Shiny Server) — le développement de la v2 se fait
+> directement dans `app.R` (lancement local : `v2/dev_run.R`). Sous la
 > nouvelle arborescence, les archives sont placées dans **`archives/`**.
 
 Le développement se fait dans une **paire** de fichiers `_dev`, parallèle aux
@@ -195,8 +197,10 @@ workflow de développement) vit ici.
 La nouvelle application, migrée de flexdashboard vers **Shiny bslib** (décisions
 consignées dans `PLAN.md`, chantier D).
 
-- `app_dev.R` — application Shiny bslib du socle D.0 (promue en `app.R` à la
-  v06) : thème aux couleurs Ceped, polices auto-hébergées (RGPD), navbar +
+- `app.R` — application Shiny bslib du socle D.0 (**production depuis la
+  promotion v06 du 26/12/2026** — ex-`app_dev.R`, renommé pour que Shiny
+  Server la serve ; le harnais testthat et `dev_run.R` s'y sont
+  recâblés) : thème aux couleurs Ceped, polices auto-hébergées (RGPD), navbar +
   sidebar repliable + tiroir d'aide. **Découpage en plusieurs fichiers .R
   possible si pertinent** (modules, `R/`) — la contrainte « mono-fichier »
   héritée de flexdashboard ne s'applique plus à la v2 (décision du
@@ -914,7 +918,7 @@ consignées dans `PLAN.md`, chantier D).
   - `v2/rapport/polices/` — TTF Open Sans (**300** / 400 / 700 / italique),
     téléchargés par `scripts/get_fonts.R` (phase 2) — embarqués dans le
     dossier de compilation (`font-paths`).
-  Intégration dans `app_dev.R` : `source("v2/rapport.R")` robuste
+  Intégration dans `app.R` : `source("v2/rapport.R")` robuste
   (chemin relatif cwd + option `tbb_v2_fichier`, `local = TRUE`) ;
   lien **« Rapport » dans la NAVBAR** (item de droite — icône `file-pdf`
   + « Rapport » ; décision utilisateur du 26/12/2026 : plus accessible
@@ -1099,9 +1103,11 @@ Détails SIFAC, Aide.
 
 - Lancer la **v1** (flexdashboard) : ouvrir `v1/index.Rmd` dans RStudio
   (`tbb.Rproj`) → "Run Document", ou `rmarkdown::run("v1/index.Rmd")`. La **v2**
-  (bslib) se lance via `shiny::runApp("v2", port = 7801)` — socle D.0 créé
-  (`v2/app_dev.R`) ; port 7801 en local, à côté de la prod 7790 et du dev
-  flexdashboard 7800. Tester avec les fichiers de `exemples_donnees/`.
+  (bslib) se lance via `shiny::runApp("v2", port = 7801)` (ou
+  `Rscript v2/dev_run.R`) — application `v2/app.R` (promotion v06 du
+  26/12/2026, ex-`app_dev.R`) ; port 7801 en local, à côté de la prod 7790
+  et du dev flexdashboard 7800. Tester avec les fichiers de
+  `exemples_donnees/`.
 - R 4.6.2, locale `fr_FR`. Packages (liste complète et script d'installation :
   `install_packages.R`, voir `README.md`) : flexdashboard, **bslib** (v2,
   chantier D), tidyverse (dplyr, tibble, tidyr, stringr, stringi, purrr,
@@ -1121,6 +1127,14 @@ Détails SIFAC, Aide.
   (analytics.huma-num.fr). Le miroir Posit Connect Cloud utilise rsconnect
   (`manifest.json` — à régénérer pour `v2/app.R` à la promotion v06). Voir
   README.md pour les URL de production.
+  **Paquets côté serveur** : TOUS les paquets de `install_packages.R` doivent
+  y être installés pour les deux versions (constat du 26/12/2026 : `readODS`
+  manquait — la v1 ne démarrait pas ; installé par l'utilisateur). Le
+  **cwd des apps sur Shiny Server = le répertoire de l'app** (vérifié par les
+  logs : knitr traite `index.Rmd` en chemin relatif) — d'où la résolution de
+  chemin `rapport.R` / `v2/rapport.R` du bloc E5 de `v2/app.R`. Le rapport
+  PDF v2 exige en plus **quarto + typst** sur le serveur (D11 — à vérifier
+  au déploiement).
 
 ## Pièges connus
 
@@ -1226,7 +1240,7 @@ Détails SIFAC, Aide.
   « 1.234,56 » a un point = séparateur de milliers français, le
   reformatter en direct le corromprait).
 - **`testServer` ne voit que les variables de l'environnement du serveur** :
-  les fonctions de premier niveau de `app_dev.R` ne sont PAS dans le bloc
+  les fonctions de premier niveau de `app.R` ne sont PAS dans le bloc
   de test — le harnais `tbb_v2_charger()` évalue le fichier dans un env
   dont les bindings sont accessibles via `env$fonction(...)` (les
   variables LOCALES du serveur — `rv_vent`, `output`, `chips_vent`… —
@@ -1311,7 +1325,7 @@ Détails SIFAC, Aide.
   ordinaire (`tbl$\`Engagé (non payé)\``) ne matche RIEN (silencieux),
   et les en-têtes des exports CSV/Excel/ODS portent le U+00A0. Ne pas
   « normaliser » cette chaîne ; note explicative en tête de
-  `couleurs_depenses` dans `app_dev.R`.
+  `couleurs_depenses` dans `app.R`.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

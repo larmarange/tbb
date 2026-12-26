@@ -20,8 +20,9 @@
 # Règle absolue (AGENTS.md) : aucune donnée utilisateur n'est conservée
 # sur le serveur — mémoire de session et tempdir() uniquement.
 #
-# Développement : ce fichier (app_dev.R) est promue en app.R à la
-# promotion v06, en équivalence fonctionnelle avec v1.
+# Production : ce fichier EST app.R (promotion v06 du 26/12/2026 — ex-
+# app_dev.R ; Shiny Server cherche app.R dans v2/). En équivalence
+# fonctionnelle avec v1.
 # Lancement local : shiny::runApp("v2", port = 7801)
 # =============================================================
 
@@ -46,7 +47,7 @@ library(reactable)
 # (cwd = v2/ — serveur Shiny), « v2/rapport.R » (racine du dépôt —
 # harnais de tests), sinon à côté de CE fichier (option tbb_v2_fichier du
 # harnais). `local = TRUE` évalue dans l'environnement appelant : les
-# fonctions atterrissent dans le même env que celles de app_dev.R
+# fonctions atterrissent dans le même env que celles de app.R
 # (vérifié — harnais tbb_v2_charger()). `dossier_v2` : répertoire absolu
 # de ce fichier — ressources du rapport (rapport_tableaux.R, polices/,
 # rapport/rapport-template.typ, www/brand/logo.svg) référencées par le
@@ -60,6 +61,9 @@ library(reactable)
     if (!is.null(f_opt))
       chemin_rapport <- file.path(dirname(f_opt), "rapport.R")
   }
+  if (!file.exists(chemin_rapport))
+    stop("v2/rapport.R introuvable (cwd = ", getwd(),
+         ") — résolution de chemin du bloc E5 de app.R à vérifier")
   source(chemin_rapport, local = TRUE)
   dossier_v2 <- dirname(normalizePath(chemin_rapport))
 }

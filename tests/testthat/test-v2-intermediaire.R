@@ -8,7 +8,7 @@
 # assembler_depenses() (« ne casse rien et renvoie la même chose »).
 #
 # Les fonctions v2 sont obtenues via tbb_v2_charger() (évaluation de
-# v2/app_dev.R hors session Shiny). Les tests sur jeux réels sont sautés si
+# v2/app.R hors session Shiny). Les tests sur jeux réels sont sautés si
 # exemples_donnees/ est absent.
 
 # --- Helpers ---------------------------------------------------------------

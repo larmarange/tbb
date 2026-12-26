@@ -1,6 +1,6 @@
 # Chantier E4 — Ventilation budgétaire : fonctions pures.
 #
-# Couvre la zone « Ventilation budgétaire (E4) » de v2/app_dev.R :
+# Couvre la zone « Ventilation budgétaire (E4) » de v2/app.R :
 # normalisation / alertes de configuration, état d'affectation
 # (initialisation fichier, mise à jour par lot, orphelines — décision
 # E4.5), filtrage, table d'affectation, consommation par rubrique

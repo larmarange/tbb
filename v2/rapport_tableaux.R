@@ -2,21 +2,21 @@
 # (chantier E5).
 #
 # Ce fichier est COPIÉ dans le tempdir() de la session par le
-# downloadHandler « Exporter en PDF » (v2/app_dev.R) et evalué par le
+# downloadHandler « Exporter en PDF » (v2/app.R) et evalué par le
 # .qmd généré (Quarto/Typst) via source(). Il doit être AUTOSUFFISANT :
-# aucune dépendance à app_dev.R (il tourne hors Shiny, dans la session
+# aucune dépendance à app.R (il tourne hors Shiny, dans la session
 # knitr du rapport).
 #
 # Tous les constructeurs sont PURS : ils reçoivent des tibble DÉJÀ
 # calculés par l'application (tableau_conso_budget, tableau_repartition,
 # tableau_consommation_annuelle, tableau_conso_exercice_cfi_eotp,
 # tbl_depenses, tableau_conso_budget_rubrique,
-# tableau_conso_annuelle_rubrique — cf. app_dev.R) et retournent des
+# tableau_conso_annuelle_rubrique — cf. app.R) et retournent des
 # objets gt. Les mises en forme reproduisent les tableaux de l'app
 # (en-tête beige de l'app, « Total » en gras, négatifs en rouge,
 # surbrillance des composantes, lignes de groupe tan, feu tricolore de la
 # « Part consommée », tags de statut) — PALETTE ET SEUILS À SYNCER AVEC
-# app_dev.R (couleurs_depenses, couleurs_conso, teinte_cellule,
+# app.R (couleurs_depenses, couleurs_conso, teinte_cellule,
 # fg_lisible, style_rouge_negatif, creer_style_ligne_groupe,
 # creer_style_part_consommee).
 #
@@ -34,7 +34,7 @@
 # v2/rapport/polices/ sont rendus accessibles à Typst par l'option de
 # format font-paths (cf. v2/rapport.R).
 
-# --- Palette et constantes du rapport (sync app_dev.R) --------------
+# --- Palette et constantes du rapport (sync app.R) --------------
 
 rapport_police <- "Open Sans"
 
@@ -59,7 +59,7 @@ rapport_couleurs_conso <- list(
 
 # Nom de la colonne « Engagé (non payé) » — l'espace entre « (non » et
 # « payé) » est un espace INSÉCABLE (U+00A0 — contrat figé, cf.
-# app_dev.R) : la chaîne est construite par ÉCHAPPEMENT pour éviter une
+# app.R) : la chaîne est construite par ÉCHAPPEMENT pour éviter une
 # coquille silencieuse (un espace ordinaire ne matcherait aucune
 # colonne).
 rapport_col_engage <- paste0("Engagé (non\u00a0payé)")
@@ -78,7 +78,7 @@ names(rapport_couleurs_composantes) <- rapport_composantes
 # --- Helpers de couleur ---------------------------------------------
 
 # Teinte CLAIRE d'une couleur de composante (mélange à du blanc) —
-# copie de teinte_cellule() de app_dev.R (fonds de cellules pastel).
+# copie de teinte_cellule() de app.R (fonds de cellules pastel).
 rapport_teinte_cellule <- function(couleur, part_couleur = 0.2) {
   rgb <- grDevices::col2rgb(couleur)[, 1]
   melange <- round(rgb * part_couleur + 255 * (1 - part_couleur))
@@ -86,7 +86,7 @@ rapport_teinte_cellule <- function(couleur, part_couleur = 0.2) {
 }
 
 # Couleur de texte lisible (noir ou blanc) selon la luminance d'un fond —
-# copie de fg_lisible() de app_dev.R (même exception : les couleurs
+# copie de fg_lisible() de app.R (même exception : les couleurs
 # saturées payé / bloqué / teal portent du texte blanc).
 rapport_fg_lisible <- function(bg) {
   blanc_force <- c("#228833", "#B24C59", "#3b9e95")
@@ -134,7 +134,7 @@ rapport_couleur_part <- function(v) {
 }
 
 # Couleur de sévérité selon la proportion consommée — copie de
-# couleur_conso() de app_dev.R (seuils de la v1).
+# couleur_conso() de app.R (seuils de la v1).
 rapport_couleur_conso <- function(prop) {
   if (is.null(prop))
     return(rapport_couleurs_conso$inconnu)
@@ -226,7 +226,7 @@ rapport_gras_colonne <- function(g, colonnes, tbl) {
 }
 
 # Négatifs en ROUGE et (optionnellement) zéros GRISÉS, colonne par
-# colonne — équivalent de style_rouge_negatif() de app_dev.R (tolérance
+# colonne — équivalent de style_rouge_negatif() de app.R (tolérance
 # demi-centime ; les indices sont calculés depuis le tibble NUMÉRIQUE).
 rapport_style_montants <- function(g, tbl, colonnes, gris_si_nul = FALSE) {
   for (col in intersect(colonnes, names(tbl))) {
@@ -277,7 +277,7 @@ rapport_style_surbrillance <- function(g, tbl,
 # TAGS DE STATUT de la colonne « Total » (équivalent du renderer
 # creer_cellule_statut de l'app : fond plein de la couleur du statut,
 # texte lisible (fg_lisible), gras). `statuts` = liste (label, couleur)
-# produite par statuts_colonne_total() (app_dev.R) — NA/vide = pas de
+# produite par statuts_colonne_total() (app.R) — NA/vide = pas de
 # tag. `tbl` = tibble source (garde défensive : colonne « Total »
 # absente → pas de tag). Les lignes sont regroupées par couleur (peu
 # d'appels tab_style).
@@ -641,7 +641,7 @@ rapport_gt_depenses <- function(tbl, statuts = NULL) {
 # envelopperait les clôtures ; cf. v2/rapport.R) — les clôtures
 # ```{=typst} font partie du retour, pandoc en fait un bloc brut.
 
-# Couleurs de marque (sync app_dev.R — couleurs_depenses) : pétrole pour
+# Couleurs de marque (sync app.R — couleurs_depenses) : pétrole pour
 # « Budget total (hors frais de gestion) », teal de la marque pour
 # « Disponible ».
 rapport_couleurs_marque <- c(
@@ -663,7 +663,7 @@ rapport_echapper_typst <- function(x) {
 # Fond d'une tuile selon son libellé — même palette que les value boxes
 # de l'app : couleurs de marque, TEINTE CLAIRE du feu tricolore pour la
 # consommation, couleurs PLEINES des composantes (fg_lisible pour le
-# texte — cf. value_box_depense de app_dev.R).
+# texte — cf. value_box_depense de app.R).
 rapport_fond_tuile <- function(label, taux = NULL) {
   if (label %in% names(rapport_couleurs_marque))
     return(unname(rapport_couleurs_marque[label]))

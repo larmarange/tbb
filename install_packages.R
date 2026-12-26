@@ -4,7 +4,7 @@
 # Usage : Rscript install_packages.R   (depuis la racine du dépôt)
 #
 # Liste des dépendances directes (v1 : v1/index_dev.Rmd / v1/rapport_dev.Rmd ;
-# v2 : v2/app_dev.R — framework bslib). Les dépendances transitives — dplyr,
+# v2 : v2/app.R — framework bslib). Les dépendances transitives — dplyr,
 # tibble, tidyr, stringr, stringi, purrr, ggplot2, forcats (via tidyverse) ;
 # htmltools, jsonlite, … (via shiny / flexdashboard / bslib) — sont installées
 # automatiquement par R.

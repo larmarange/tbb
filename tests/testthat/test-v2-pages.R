@@ -2,7 +2,7 @@
 #
 # Vérifie le portage depuis la v1 en FONCTIONS PURES (tableau de synthèse,
 # alerte D9, grapge ggplot, table du détail, mécanisme d'export) —
-# obtenues via tbb_v2_charger() (évaluation de v2/app_dev.R hors session
+# obtenues via tbb_v2_charger() (évaluation de v2/app.R hors session
 # Shiny). Les rendus Shiny (plot/tableau/alerte) sont vérifiés au
 # navigateur ; ici on teste la logique.
 
@@ -393,7 +393,7 @@ test_that("v2 : slug_projet fonctionne avec uniquement les paquets de l'app", {
   skip_if(is.null(f))
   script <- paste0(
     # cwd = répertoire de l'app — comme dans l'application réelle (Shiny
-    # exécute app.R avec cwd = répertoire de l'app) : app_dev.R y source
+    # exécute app.R avec cwd = répertoire de l'app) : app.R y source
     # « rapport.R » par chemin relatif (E5). test_dir() évalue sinon les
     # tests depuis tests/testthat/ (cwd hérité par le sous-processus).
     "setwd(dirname(", shQuote(f), ")); ",

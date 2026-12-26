@@ -5,7 +5,7 @@
 # test-metadonnees.R) et que l'import ODS des métadonnées fonctionne
 # (structure identique à l'Excel, seul le conteneur change — note ODS du
 # PLAN). Les fonctions v2 sont obtenues via tbb_v2_charger() (évaluation
-# de v2/app_dev.R hors session Shiny).
+# de v2/app.R hors session Shiny).
 
 test_that("v2 dates : recoder_dates_excel (série Excel + POSIX, identique v1)", {
   env <- tbb_v2_charger()

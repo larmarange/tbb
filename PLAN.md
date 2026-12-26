@@ -257,7 +257,7 @@ gelée comme version stable). Feuille de décisions complète.
 
 | Sujet | Décision |
 |-------|----------|
-| Framework d'interface | **Shiny autonome + bslib 0.12** (Bootstrap 5), en remplacement de flexdashboard. `v2/app_dev.R` (dev) → `v2/app.R` (prod, promotion v06). **Découpage en plusieurs fichiers .R possible si pertinent** (entrée + modules + `R/` ; la contrainte « mono-fichier », héritée de flexdashboard, ne s'applique plus à la v2 — décision utilisateur du 25/12/2026 ; le harnais testthat s'adaptera au chargement des fichiers sources). `bslib` confirmé (règle des paquets). |
+| Framework d'interface | **Shiny autonome + bslib 0.12** (Bootstrap 5), en remplacement de flexdashboard. `v2/app_dev.R` (dev) → `v2/app.R` (prod, promotion v06 — **FAITE le 26/12/2026** : `app.R` est le fichier servi par Shiny Server ; plus de paire `_dev` pour la v2, cf. AGENTS.md workflow). **Découpage en plusieurs fichiers .R possible si pertinent** (entrée + modules + `R/` ; la contrainte « mono-fichier », héritée de flexdashboard, ne s'applique plus à la v2 — décision utilisateur du 25/12/2026 ; le harnais testthat s'adaptera au chargement des fichiers sources). `bslib` confirmé (règle des paquets). |
 | Versions majeures futures | Une prochaine version avec **changement majeur** irait dans un **sous-répertoire `v3/`** (convention analogue à `v1/`, `v2/`, `archives/`) — décision utilisateur du 25/12/2026. |
 | Dépôt | **Dépôt unique `tbb`** (pas de `tbb2`) : documentation, tests et code serveur partagés. |
 | Cohabitation Shiny Server | **Sous-répertoires** : `v1/` (stable), `v2/` (dev), `archives/` + `index.html` à la racine (page d'accueil avec boutons « Version stable » / « Version de développement », renommés « Version historique » / « Version moderne » après finalisation). **Pas d'app à la racine** → chaque sous-répertoire est servi à son URL (`…/tbb/v1/`, `…/tbb/v2/`, `…/tbb/archives/index_vNN.Rmd`). |
@@ -1073,8 +1073,10 @@ dépôt, déployées en sous-répertoires sur Shiny Server :
 
 - **`v1/`** — version stable (flexdashboard) : `index.Rmd`, `rapport.Rmd`,
   `styles.css` + le couple `_dev`.
-- **`v2/`** — version de développement (bslib, chantier D) : `app_dev.R` (à créer
-  en D.0) + `www/fonts/`.
+- **`v2/`** — version de développement (bslib, chantier D) : `app.R`
+  (production depuis la promotion v06 du 26/12/2026, ex-`app_dev.R`) +
+  `rapport.R` / `rapport_tableaux.R` (E5) + `www/` (polices, marque,
+  modèle).
 - **`archives/`** — versions archivées (`index_v01`–`v05`, `rapport_v03`–`v05`,
   `styles_v01`–`v05`).
 - **`index.html`** à la racine — page d'accueil statique (« Version stable » →
