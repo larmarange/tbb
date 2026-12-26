@@ -4517,8 +4517,10 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
         )
       )
     ),
-    "Détail des dépenses" = tags$div(
-      tags$h6(icon("euro-sign"), " Page « Détail des dépenses »"),
+    # Onglet « Dépenses » (ex-« Détail des dépenses », renommé le
+    # 26/12/2026 — lien direct dans la navbar).
+    "Dépenses" = tags$div(
+      tags$h6(icon("euro-sign"), " Page « Dépenses »"),
       tags$p(
         "Tableau récapitulatif des dépenses (toutes sources : métadonnées, ",
         "MAP, SIFAC) : identifiant, nature, année, description, total et ",
@@ -5255,7 +5257,8 @@ nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
   sources_depenses <- metas_ok || map_ok || sifac_ok
   c(
     conso       = sources_depenses,   # Vue annuelle
-    detail      = sources_depenses,   # Détail des dépenses
+    detail      = sources_depenses,   # Dépenses (onglet « Détail des
+                                      # dépenses » renommé le 26/12/2026)
     ventilation = vent_ok || sources_depenses  # Ventilation budgétaire
   )
 }
@@ -5369,7 +5372,7 @@ ui <- tagList(
       (function() {
         var CLES = {
           'Vue annuelle': 'conso',
-          'Détail des dépenses': 'detail',
+          'Dépenses': 'detail',
           'Ventilation budgétaire': 'ventilation'
         };
         function titre(el) {
@@ -5443,14 +5446,20 @@ ui <- tagList(
     # Pied de page SUPPRIMÉ (décision onboarding O3) : la mention
     # logiciel/GitHub est reportée dans l'onglet « Aide ».
     navbar_options = navbar_options(bg = "#003d4c"), # pétrole
-    # Menus (gauche) — pages placeholders jusqu'à E1–E5
-    nav_menu("Vue d'ensemble", icon = icon("compass"),
-             nav_panel("Synthèse", page_accueil()),
-             nav_panel("Vue annuelle",
-                       page_conso_annuelle())),
-    nav_menu("Dépenses", icon = icon("euro-sign"),
-             nav_panel("Détail des dépenses",
-                       page_depenses())),
+    # Menus (gauche) — « Synthèse », « Vue annuelle » et « Dépenses » en
+    # LIENS DIRECTS (décision utilisateur du 26/12/2026 : les pages
+    # « Détails MAP » / « Détails SIFAC » ayant été supprimées — absorbées
+    # par la modale de détail, S10 —, les menus à un ou deux items ne se
+    # justifient plus ; le menu « Vue d'ensemble » disparaît et l'onglet
+    # « Détail des dépenses » est renommé « Dépenses »). Icônes des trois
+    # entrées racine = mêmes icônes que les titres du tiroir d'aide
+    # contextuelle (cohérence visuelle ; l'icône est un <i> sans texte —
+    # le textContent de l'onglet reste son titre, les JS clé = TITRE ne
+    # changent pas).
+    nav_panel("Synthèse", icon = icon("house"), page_accueil()),
+    nav_panel("Vue annuelle", icon = icon("chart-simple"),
+              page_conso_annuelle()),
+    nav_panel("Dépenses", icon = icon("euro-sign"), page_depenses()),
     nav_menu("Ventilation", icon = icon("chart-pie"),
              nav_panel("Ventilation budgétaire",
                        section_a_venir("E4", "Ventilation budgétaire",

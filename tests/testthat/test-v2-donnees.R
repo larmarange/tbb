@@ -1520,19 +1520,23 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   h_aide <- to_html("Aide")
   expect_match(h_aide, "référence globale", fixed = TRUE)
 
-  # « Détail des dépenses » : sémantique des composantes déplacée des
+  # « Dépenses » (ex-« Détail des dépenses », renommé le 26/12/2026 — lien
+  # direct dans la navbar) : sémantique des composantes déplacée des
   # « Explications » en tête de page (décision du 26/12/2026)
-  h_dep <- to_html("Détail des dépenses")
+  h_dep <- to_html("Dépenses")
   expect_match(h_dep, "blocage de fonds", fixed = TRUE)
   expect_match(h_dep, "réservation de crédits", fixed = TRUE)
   expect_match(h_dep, "Imprimer", fixed = TRUE)
   # Détail par clic (modale de détail — décision du 26/12/2026)
   expect_match(h_dep, "Détail par clic", fixed = TRUE)
   expect_match(h_dep, "modale", fixed = TRUE)
+  # L'ancien titre d'onglet ne doit plus correspondre à une page réelle
+  expect_match(to_html("Détail des dépenses"), "L'aide de la page affichée",
+               fixed = TRUE)
   # Note de simplification MAP : absente par défaut, présente si map_charge
   expect_false(grepl("outil MAP de l'IRD", h_dep, fixed = TRUE))
   h_dep_map <- paste(as.character(
-    env$aide_contextuelle_page("Détail des dépenses", map_charge = TRUE)
+    env$aide_contextuelle_page("Dépenses", map_charge = TRUE)
   ), collapse = " ")
   expect_match(h_dep_map, "outil MAP de l'IRD", fixed = TRUE)
   expect_match(h_dep_map, "Simplification MAP", fixed = TRUE)

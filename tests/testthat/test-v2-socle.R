@@ -37,3 +37,43 @@ test_that("l'UI v2 est rendue, polices auto-hébergées (RGPD)", {
   expect_match(corps, "Version stable", fixed = TRUE,
                label = "lien vers la version stable (v1)")
 })
+
+test_that("v2 : navbar simplifiée — Synthèse / Vue annuelle / Dépenses en liens directs", {
+  env <- tbb_v2_charger()
+  rt <- htmltools::renderTags(env$ui)
+  corps <- paste(rt$html, collapse = "\n")
+  # Zone navbar : du <nav> à sa fermeture (le reste du corps — tiroir,
+  # contenu des pages — ne sert pas à ces assertions ; le titre de carte
+  # « Détail des dépenses » de la page vit en dehors du <nav>).
+  i_nav <- regexpr("<nav", corps)[1]
+  j_nav <- regexpr("</nav>", corps)[1]
+  expect_gt(i_nav, 0)
+  expect_gt(j_nav, i_nav)
+  nav <- substr(corps, i_nav, j_nav)
+
+  # Décision utilisateur du 26/12/2026 : les pages « Détails MAP » /
+  # « Détails SIFAC » ayant été supprimées (S10), « Synthèse »,
+  # « Vue annuelle » et « Dépenses » passent en LIENS DIRECTS (menus
+  # « Vue d'ensemble » et « Dépenses » supprimés) ; l'onglet
+  # « Détail des dépenses » est renommé « Dépenses ». Les entrées sont
+  # cibles par data-value (robuste à l'icône qui précède le texte).
+  expect_match(nav, 'data-value="Synthèse"', fixed = TRUE)
+  expect_match(nav, 'data-value="Vue annuelle"', fixed = TRUE)
+  expect_match(nav, 'data-value="Dépenses"', fixed = TRUE)
+  expect_false(grepl("Vue d'ensemble", nav, fixed = TRUE))
+  expect_false(grepl("Détail des dépenses", nav, fixed = TRUE))
+  # Icônes des trois entrées racine (mêmes icônes que le tiroir d'aide).
+  expect_match(nav, "fa-house", fixed = TRUE)
+  expect_match(nav, "fa-chart-simple", fixed = TRUE)
+  expect_match(nav, "fa-euro-sign", fixed = TRUE)
+  # Seul « Ventilation » reste en menu déroulant (entrée unique pour
+  # l'instant — E4, sous-items attendus au prochain chantier). Le toggle
+  # du menu porte une icône entre « > » et le texte : on le cible par son
+  # data-value (propre au toggle — l'entrée du menu porte
+  # « Ventilation budgétaire »).
+  expect_match(nav, "dropdown", fixed = TRUE)
+  expect_match(nav, 'data-value="Ventilation"', fixed = TRUE)
+  expect_match(nav, ">Ventilation budgétaire<", fixed = TRUE)
+  # « Aide » en lien direct (inchangé, sans icône).
+  expect_match(nav, 'data-value="Aide"', fixed = TRUE)
+})

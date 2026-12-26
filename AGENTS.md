@@ -272,19 +272,39 @@ consignées dans `PLAN.md`, chantier D).
   le toggle bslib `.collapse-toggle` étant à 1000 et l'ordre du DOM
   laissant sinon la sidebar passer devant — CSS scoped
   `.navbar .dropdown-menu`).
+  **Navbar simplifiée (décision utilisateur du 26/12/2026)** : depuis la
+  suppression des pages « Détails MAP » / « Détails SIFAC » (S10),
+  « Synthèse », « Vue annuelle » et « Dépenses » sont des **liens
+  directs** — plus de menus « Vue d'ensemble » (2 items) ni « Dépenses »
+  (1 item) ; l'onglet « Détail des dépenses » est renommé « **Dépenses** »
+  (le titre de la carte de la page et les commentaires internes restent
+  « Détail des dépenses »). Les trois entrées racine portent une **icône**
+  (`nav_panel(icon = ...)` — argument NOMMÉ, un argument positionnel est
+  interprété comme du contenu) : `house` / `chart-simple` / `euro-sign` —
+  les MÊMES icônes que les titres du tiroir d'aide contextuelle (cohérence
+  visuelle) ; l'icône est un `<i>` sans texte, donc le textContent de
+  l'onglet reste son titre et les JS clé = TITRE ne changent pas. Seul
+  « Ventilation » reste en menu déroulant (entrée unique pour l'instant —
+  E4, **sous-items attendus au prochain chantier**). JS de visibilité et
+  de suivi d'onglet inchangés (clé = TITRE) ; **piège vérifié au
+  navigateur (26/12/2026)** : le HTML statique des onglets ne porte PAS
+  `role="tab"` (bslib ne le rend côté serveur), mais le DOM runtime oui —
+  ajouté par le mécanisme d'accessibilité de bslib/shiny —, donc les
+  sélecteurs JS `.navbar a[role='tab']` fonctionnent (ne pas conclure à
+  un selector mort en inspectant le HTML source).
   **Visibilité des onglets selon les fichiers chargés (décision
   utilisateur du 26/12/2026)** : au démarrage, seuls « Synthèse » et
   « Aide » sont accessibles ; les autres entrées dépendent des sources
   chargées (critère « au moins un fichier valide », celui de la
-  checklist « Premiers pas ») — « Vue annuelle » et « Détail
-  des dépenses » : métadonnées OU MAP OU SIFAC ; « Ventilation
-  budgétaire » : au moins une source chargée (dépenses à affecter, ou
-  fichier de ventilation — la configuration peut se construire dans
-  l'app sans fichier importé, E4). NB : les onglets « Détails MAP » /
-  « Détails SIFAC » ont été **supprimés** (26/12/2026 — absorbés par la
-  modale de détail d'une dépense, S10 ; cf. plus bas). Un menu
-  déroulant dont toutes les entrées sont masquées est masqué ; si
-  l'onglet actif est masqué, retour automatique sur « Synthèse ».
+  checklist « Premiers pas ») — « Vue annuelle » et « Dépenses » :
+  métadonnées OU MAP OU SIFAC ; « Ventilation budgétaire » : au moins
+  une source chargée (dépenses à affecter, ou fichier de ventilation —
+  la configuration peut se construire dans l'app sans fichier importé,
+  E4). NB : les onglets « Détails MAP » / « Détails SIFAC » ont été
+  **supprimés** (26/12/2026 — absorbés par la modale de détail d'une
+  dépense, S10 ; cf. plus bas). Un menu déroulant dont toutes les
+  entrées sont masquées est masqué ; si l'onglet actif est masqué,
+  retour automatique sur « Synthèse ».
   Calcul en **fonction pure testable** (`nav_dispo_calc`) + reactive
   `nav_dispo` ; envoi au client par **message personnalisé**
   `nav_visibilite` ; le JS (dans le `<head>`, clé = TITRE de l'onglet —
