@@ -260,6 +260,11 @@ consignées dans `PLAN.md`, chantier D).
   nature sans prévisionnel → Prévisionnel 0 (sémantique D9) et Part
   « — » ; sans prévisionnel (rep NULL) → colonnes Prévisionnel / Part
   / Disponible omises ; sans dépenses → Consommé = 0.
+  Panneau **« Informations générales »** (`meta_panel` — quand des
+  métadonnées sont chargées) : carte à icône `circle-info`
+  (décision du 26/12/2026 — même icône que la note de la tuile
+  « Consommation du budget », cohérence visuelle) listant les
+  métadonnées du projet (`lister_metas()`).
   **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur la
   page **Synthèse** (ex-« Accueil », renommée) — checklist des 4 sources
   avec statut vivant (✔ fichier valide chargé) ; **l'ordre de chargement
@@ -347,7 +352,24 @@ consignées dans `PLAN.md`, chantier D).
   d'aide re-calés sur le nouveau titre) et « Détail des
   dépenses » implémentées (avant E2). Vue annuelle : graphe
   ggplot **statique** (décision D5 — PNG via `plotOutput`, comme la v1 ;
-  libellés de l'axe x tournés à 45° pour éviter le chevauchement ;
+  **barres HORIZONTALES** — décision du 26/12/2026, harmonisation avec
+  le graphe « Consommation par rubrique » : un bandeau par exercice
+  (facettes en LIGNES), deux barres par exercice « prévisionnel » /
+  « consommé » ; hauteur DYNAMIQUE via `uiOutput` dédié
+  (`conso_annuelle_plot_zone`, même principe que le graphe ventilation) ;
+  **thème ggplot moderne** (`theme_gg_tbb` — dérivé de `theme_minimal` :
+  police Open Sans, ni ticks ni grille mineure, bandeaux de facettes en
+  gras pétrole de marque **et HORIZONTAUX** (angle 0 — S19), texte des
+  axes adouci, **légende en BAS**) +
+  **grille claire** `grey90` sur l'axe des valeurs SEUL (axe catégoriel
+  éteint) ;
+  **couleurs des graphes écartées des composantes** (`echelle_conso`) :
+  engagé (non payé) → **cyan `#66CCEE`** (« début du process », plus
+  clair — la limite bleu/vert était difficile à distinguer ; le bleu
+  RESTE la couleur d'Engagé dans tuiles/tableaux) et prévisionnel
+  → **pétrole `#003d4c`** (cohérent avec le badge « Budget total » de la
+  Synthèse, dont c'est la somme du prévisionnel) ; même traitement pour
+  le graphe de ventilation) ;
   **pas de colonne « TOTAL »** — la barre TOTAL écrasait les années —
   et **prévisionnel seul
   affiché** quand il n'y a pas de dépense mais des métadonnées ;
@@ -359,12 +381,13 @@ consignées dans `PLAN.md`, chantier D).
   prévisionnel par année a la table « **Prévisionnel annuel** »
   (`tableau_repartition`, même orientation, carte renommée) et la
   consommation par nature sa tuile « Consommation du budget » sur la
-  Synthèse — ; **négatifs en rouge**) + alerte D9
-  (natures consommées sans prévisionnel) ; fonctions pures
+  Synthèse — ; **négatifs en rouge**) ; fonctions pures
   `tableau_consommation_annuelle(conso)` (le paramètre `rep` a été
   supprimé),
-  `alertes_natures_sans_previsionnel(conso, rep)`,
-  `plot_conso_annuelle(conso, rep)`. Tuile **« Consommation par
+  `plot_conso_annuelle(conso, rep)`. L'alerte D9 « natures
+  consommées sans prévisionnel » (`alertes_natures_sans_previsionnel`)
+  a été **supprimée** le 26/12/2026 (S17 — la garde D9 reste dans les
+  tableaux : prévisionnel 0 et part « — »). Tuile **« Consommation par
   exercice, CFI et eOTP »** (décision du 26/12/2026, PLAN.md S9) :
   tableau agrégé par compte (`tableau_conso_exercice_cfi_eotp`, depuis
   `tableau_agrege(tbl_inter())`) — la nature reste colonne (clé de
@@ -707,7 +730,14 @@ consignées dans `PLAN.md`, chantier D).
   note, orphelines conservées ; `nom_export_ventilation` — nomenclature v1
   `ventilation_budgetaire_<slug>.<ext>`, sans date). **Page
   Consommation** : graphe ggplot STATIQUE (D5 — une facette par
-  rubrique, hauteur dynamique) + table HTML de synthèse
+  rubrique, hauteur dynamique **55 px/facette + 30 px de marge pour la
+  légende** ; mêmes **thème ggplot moderne**
+  (`theme_gg_tbb`) + **grille claire** `grey90` sur l'axe des valeurs
+  que le graphe annuel — lisibilité, retours utilisateur du
+  26/12/2026) ; bandeaux de facettes à gauche **HORIZONTAUX** (angle 0 —
+  S19 ; le défaut `theme_minimal` 90° rognait les noms longs) avec
+  **wrap** des rubriques à 22 caractères (`labeller = label_wrap_gen(22)`)
+  + table HTML de synthèse
   (`tableau_consommation_ventilation` — lignes d'en-tête de groupe,
   « Non ventilées »). L'**affichage/jointures** utilisent la
   configuration NORMALISÉE (`config_ventilation_etat()` — déduplication
@@ -1098,6 +1128,17 @@ Détails SIFAC, Aide.
   garde défensive dans `table_modale` (`if (is.logical(v)) v <-
   as.numeric(v)`). Test : « v2 intermédiaire : colonnes vides
   (logiques) des métadonnées coercées en numérique ».
+- **Espace INSÉCABLE (U+00A0) dans le libellé « Engagé (non payé) »**
+  (v2, S20 — décision utilisateur du 26/12/2026 : la parenthèse ne doit
+  jamais se couper) : l'espace entre « (non » et « payé) » est un
+  **espace insécable** (octets `C2 A0`), pas un espace ordinaire — y
+  compris dans les **noms de colonnes** backtick (`Engagé (non payé)`)
+  de `tbl_depenses` / `tableau_conso_exercice_cfi_eotp` et dans les
+  tests. Symptôme d'une coquille : une référence tapée avec un espace
+  ordinaire (`tbl$\`Engagé (non payé)\``) ne matche RIEN (silencieux),
+  et les en-têtes des exports CSV/Excel/ODS portent le U+00A0. Ne pas
+  « normaliser » cette chaîne ; note explicative en tête de
+  `couleurs_depenses` dans `app_dev.R`.
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

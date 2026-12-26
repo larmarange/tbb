@@ -486,8 +486,10 @@ proportion_consomme <- function(dep, repartition) {
 # utilisateur du 26/12/2026) : engagé (bleu, point de départ) →
 # réservé (jaune, « en attente », vigilance) → payé (vert, fin du
 # processus) ; bloqué (rouge, situation problématique). Prévisionnel
-# (cyan, planification) ; Disponible = teal de la marque — solde
-# structurel, PAS une composante de la dépense (hors palette Tol).
+# (PÉTROLE de marque — même couleur que le badge « Budget total » de la
+# Synthèse, dont c'est la somme du prévisionnel) ; Disponible = teal de
+# la marque — solde structurel, PAS une composante de la dépense (hors
+# palette Tol).
 # Remplace l'ancienne rampe « froid→chaud » réservé→engagé→payé, où le
 # rouge « payé » se lisait comme un danger. La v1 (gelée) conserve son
 # ancienne palette — divergence assumée pour la v2. Le thème
@@ -501,7 +503,9 @@ couleurs_depenses <- list(
   bloque       = "#B24C59",  # rouge foncé (bloqué — situation problématique ;
                              # #EE6677 assombri de 25 % pour le contraste AA
                              # du texte blanc — décision du 26/12/2026)
-  previsionnel = "#66CCEE",  # cyan   (prévisionnel — planification)
+  previsionnel = "#003d4c",  # pétrole de marque (prévisionnel — cohérent
+                             # avec le badge « Budget total » ; utilisé
+                             # uniquement par echelle_conso, les graphes)
   inconnu      = "#BBBBBB"   # gris
 )
 
@@ -522,16 +526,32 @@ couleurs_conso <- list(
   inconnu   = "#BBBBBB"   # gris     #BBBBBB (budget inconnu)
 )
 
+# NOTE — libellé « Engagé (non payé) » : l'espace entre « (non » et « payé) »
+# est un espace INSÉCABLE (U+00A0 — octets C2 A0 en UTF-8) et non un espace
+# ordinaire (décision utilisateur du 26/12/2026) : la chaîne ne doit jamais
+# se couper entre « (non » et « payé) » (tuiles, en-têtes de colonnes,
+# légendes des graphes). L'espace insécable est utilisé PARTOUT (y compris
+# dans les noms de colonnes et les tests) — ne pas le remplacer par un
+# espace ordinaire, sinon les références/jointures sur la colonne cassent.
+
 # Échelle des graphiques de consommation : les 5 niveaux dans l'ordre des
 # factors de plot_conso_annuelle (prévisionnel, bloqué, réservé, engagé
-# (non payé), payé) — mêmes NIVEAUX que la v1, dérivée de
+# (non payé), payé) — mêmes NIVEAUX que la v1, dérivée de
 # couleurs_depenses (couleurs DIFFÉRENTES : v2 recolorées selon le sens
 # métier, décision du 26/12/2026 — la v1 gelée conserve son ancienne rampe).
+# DEUX ÉCARTS PAR RAPPORT AUX COMPOSANTES (décision utilisateur du
+# 26/12/2026 — lisibilité des barres empilées) :
+#   - engagé (non payé) → CYAN #66CCEE (l'ancien cyan du prévisionnel) :
+#     « début du process », plus clair — la limite avec le vert « payé »
+#     était difficile à distinguer avec le BLEU des composantes. Le bleu
+#     RESTE la couleur d'Engagé ailleurs (tuiles, tableaux, tags) ;
+#   - prévisionnel → PÉTROLE de marque #003d4c (cf. couleurs_depenses et
+#     le badge « Budget total » de la Synthèse — la somme du prévisionnel).
 echelle_conso <- c(
-  couleurs_depenses$previsionnel,  # prévisionnel (cyan)
+  couleurs_depenses$previsionnel,  # prévisionnel (pétrole de marque)
   couleurs_depenses$bloque,        # bloqué (rouge)
   couleurs_depenses$reserve,       # réservé (jaune)
-  couleurs_depenses$engage,        # engagé (non payé) (bleu)
+  "#66CCEE",                       # engagé (non payé) — cyan (cf. ci-dessus)
   couleurs_depenses$paye           # payé (vert)
 )
 
@@ -648,12 +668,15 @@ consommation_annuelle <- function(dep) {
     )
 }
 
-# --- Consommation annuelle : tableau, alerte et graphe (E1) -------
-# Portés de la v1 (reactives tableau_consommation_annuelle,
-# alertes_natures_sans_previsionnel et plot_conso_annuelle) en fonctions
-# PURES prenant (conso, rep) — testables hors session. `conso` est
-# l'agrégation de consommation_annuelle() ; `rep` la feuille
-# `repartition` des métadonnées (NULL si pas de prévisionnel).
+# --- Consommation annuelle : tableau et graphe (E1) ----------------
+# Portés de la v1 (reactives tableau_consommation_annuelle et
+# plot_conso_annuelle) en fonctions PURES prenant (conso, rep) —
+# testables hors session. `conso` est l'agrégation de
+# consommation_annuelle() ; `rep` la feuille `repartition` des
+# métadonnées (NULL si pas de prévisionnel). L'alerte « natures sans
+# prévisionnel » (alertes_natures_sans_previsionnel) a été SUPPRIMÉE le
+# 26/12/2026 (décision S17) — la garde D9 reste dans les tableaux
+# (prévisionnel 0 et part « — »).
 
 # Tableau de synthèse de la consommation annuelle — orientation NON
 # transposée (décision utilisateur du 26/12/2026) : une ligne par nature
@@ -707,34 +730,63 @@ tableau_consommation_annuelle <- function(conso) {
     dplyr::rename(`Nature des dépenses` = nature)
 }
 
-# A10 / décision D9 : alerte lorsqu'une nature de dépense présente des
-# consommations mais n'est pas prévisionnée (aucune ligne dans la feuille
-# `repartition` du fichier de métadonnées). Le prévisionnel affiché est
-# alors de 0 et la part consommée ne peut être calculée (« — »).
-alertes_natures_sans_previsionnel <- function(conso, rep) {
-  if (is.null(conso) || is.null(rep))
-    return(character(0))
-
-  consommees <- conso |>
-    group_by(nature) |>
-    summarise(consomme = sum(consomme, na.rm = TRUE), .groups = "drop") |>
-    filter(consomme != 0) |>
-    pull(nature)
-
-  setdiff(consommees, unique(rep$type))
+# Thème ggplot des graphes de consommation (décision utilisateur du
+# 26/12/2026 — « un thème plus moderne », remplace theme_classic) :
+# dérivé de theme_minimal, accordé à l'identité de l'app :
+#   - police Open Sans (installée système — rendu PNG serveur ; même
+#     police que l'interface) ;
+#   - ni ticks, ni grille mineure — zéro chartjunk ; la grille CLAIRE
+#     de l'axe des valeurs est réglée graphe par graphe (y pour le
+#     graphe annuel, x pour le graphe ventilation en barres
+#     horizontales — l'axe catégoriel est éteint explicitement) ;
+#   - bandeaux de facettes en GRAS PÉTROLE de marque, sans fond, et
+#     HORIZONTAUX (angle = 0 — décision du 26/12/2026) : le défaut de
+#     theme_minimal (angle 90°) rendait les libellés difficilement
+#     lisibles et ROGNAIL les noms longs (graphe ventilation) ;
+#   - texte des axes adouci (gris chaud, assorti au charbon de l'app) ;
+#   - LÉGENDE EN BAS (décision utilisateur du 26/12/2026 — harmonisation
+#     des deux graphes en barres horizontales : la légende à droite
+#     compressait la surface de tracé).
+theme_gg_tbb <- function(base_size = 12) {
+  ggplot2::theme_minimal(base_size = base_size) +
+    ggplot2::theme(
+      text = ggplot2::element_text(family = "Open Sans"),
+      panel.grid.minor = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(colour = "#55514c"),
+      strip.text = ggplot2::element_text(face = "bold", colour = "#003d4c"),
+      # Bandeaux des facettes de LIGNES (à gauche) : HORIZONTAUX.
+      # Hérite de strip.text (gras pétrole) — seul l'angle change.
+      strip.text.y.left = ggplot2::element_text(angle = 0),
+      strip.background = ggplot2::element_blank(),
+      legend.background = ggplot2::element_blank(),
+      legend.position = "bottom"
+    )
 }
 
-# Graphe : barres empilées, une colonne par exercice — prévisionnel
+# Graphe : barres empilées HORIZONTALES, un bandeau par exercice —
+# prévisionnel
 # (feuille repartition) et composantes consommées. C6 / décision D5 :
 # ggplot statique (et non plotly) ; les montants exacts restent dans le
 # tableau de synthèse. Mêmes NIVEAUX que la v1 (echelle_conso) mais
 # couleurs v2 recolorées selon le sens métier (décision du 26/12/2026 —
 # la v1 gelée conserve son ancienne rampe).
-# Deux ajustements (décision utilisateur du 26/12/2026) :
+# Ajustements (décisions utilisateur du 26/12/2026) :
 #   - PAS de colonne « TOTAL » dans le graphe : la barre TOTAL (somme des
 #     exercices) écrasait les colonnes annuelles ;
 #   - sans dépense mais avec métadonnées (feuille repartition) : le
-#     graphe affiche SEULEMENT le prévisionnel (un seul groupe).
+#     graphe affiche SEULEMENT le prévisionnel (un seul groupe) ;
+#   - thème MODERNE (theme_gg_tbb) + grille claire sur l'axe des valeurs
+#     (lisibilité). Une bordure blanche des segments avait été envisagée
+#     (limite bleu/vert difficile à distinguer), puis écartée :
+#     l'échange de couleurs de echelle_conso (S16 — cyan/pétrole) rend
+#     la délimitation inutile ;
+#   - BARRES HORIZONTALES (décision du 26/12/2026 — harmonisation avec
+#     le graphe « Consommation par rubrique ») : un bandeau par exercice
+#     (facettes en LIGNES), deux barres par exercice (« prévisionnel » /
+#     « consommé » en y) — les exercices passent de colonnes étroites à
+#     des lignes pleine largeur, et la rotation 45° des libellés n'est
+#     plus nécessaire.
 plot_conso_annuelle <- function(conso, rep) {
   if (is.null(conso) && is.null(rep))
     return(NULL)
@@ -776,28 +828,27 @@ plot_conso_annuelle <- function(conso, rep) {
   conso$type <- factor(
     conso$type,
     levels = c("prévisionnel", "bloque", "reserve", "engage", "paye"),
-    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)", "payé")
+    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)", "payé")
   )
 
   ggplot(conso) +
-    aes(x = groupe, fill = type, weight = montant) +
+    aes(y = groupe, fill = type, weight = montant) +
     geom_bar(position = "stack") +
-    facet_grid(cols = vars(annee), switch = "both") +
+    facet_grid(rows = vars(annee), switch = "y", drop = FALSE) +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(
       values = echelle_conso,
       drop = FALSE
     ) +
-    scale_y_continuous(label = label_euro) +
-    theme_classic(base_size = 12) +
+    scale_x_continuous(label = label_euro) +
+    theme_gg_tbb() +
     theme(
-      panel.grid.major.x = element_blank(),
-      strip.placement = "outside",
-      strip.text = element_text(face = "bold"),
-      # Libellés des groupes (« prévisionnel » / « consommé ») sous chaque
-      # facette : à plat ils se chevauchaient (panneaux étroits × 7 facettes,
-      # y compris en v1) — rotation à 45° pour les rendre lisibles.
-      axis.text.x = element_text(angle = 45, hjust = 1)
+      # Grille claire sur l'axe des valeurs (x — barres HORIZONTALES)
+      # SEULEMENT ; l'axe catégoriel (y) est éteint explicitement (la
+      # grille mineure et les ticks sont déjà éteints par theme_gg_tbb).
+      panel.grid.major.y = element_blank(),
+      panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.4),
+      strip.placement = "outside"
     )
 }
 
@@ -1266,7 +1317,7 @@ creer_cellule_statut <- function(statuts) {
 # tbl (colonnes françaises de tbl_depenses — donc après simplification).
 # Retourne la liste attendue par reactable_std (paramètre `tags_statut`).
 statuts_colonne_total <- function(tbl) {
-  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
                        tbl$`Payé`, tbl$`Bloqué`)
   list(colonne = "Total", label = st$label, couleur = st$couleur)
 }
@@ -1690,7 +1741,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
     tags$div(
       class = "modale-composantes",
       tuile("Réservé", reserve, couleurs_depenses$reserve),
-      tuile("Engagé (non payé)", engage, couleurs_depenses$engage),
+      tuile("Engagé (non payé)", engage, couleurs_depenses$engage),
       tuile("Payé", paye, couleurs_depenses$paye),
       tuile("Bloqué", bloque, couleurs_depenses$bloque)
     )
@@ -1758,7 +1809,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
   if (!is.null(inter) && nrow(inter)) {
     lignes <- inter[inter$id == id, , drop = FALSE]
     if (nrow(lignes)) {
-      euros_rep <- c("Total", "Réservé", "Engagé (non payé)", "Payé",
+      euros_rep <- c("Total", "Réservé", "Engagé (non payé)", "Payé",
                      "Bloqué", "AE consommés", "CP consommés")
       rep_df <- tibble::tibble(
         Année = lignes$annee,
@@ -1767,7 +1818,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
         eOTP = lignes$eotp,
         Total = lignes$reserve + lignes$engage + lignes$paye + lignes$bloque,
         `Réservé` = lignes$reserve,
-        `Engagé (non payé)` = lignes$engage,
+        `Engagé (non payé)` = lignes$engage,
         `Payé` = lignes$paye,
         `Bloqué` = lignes$bloque
       )
@@ -1786,7 +1837,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
           colonne_tag = "Total", statuts_tag = st_rep,
           surbrillance = list(
             `Réservé` = couleurs_depenses$reserve,
-            `Engagé (non payé)` = couleurs_depenses$engage,
+            `Engagé (non payé)` = couleurs_depenses$engage,
             `Payé` = couleurs_depenses$paye,
             `Bloqué` = couleurs_depenses$bloque
           )
@@ -1887,7 +1938,7 @@ modale_depense <- function(dep, id, inter = NULL, map_brut = NULL,
   do.call(tags$div, c(list(class = "modale-contenu"), sections))
 }
 
-# Renderer de cellule « info-bulle » pour la colonne « Engagé (non payé) »
+# Renderer de cellule « info-bulle » pour la colonne « Engagé (non payé) »
 # de la tuile « Consommation par exercice, CFI et eOTP » (décision
 # utilisateur du 26/12/2026) : les valeurs brutes AE/CP (colonnes masquées
 # du tableau — S1) sont exposées en info-bulle native (title), SUR UNE
@@ -1932,7 +1983,7 @@ creer_cellule_survol_ae_cp <- function(tbl) {
 # mais jamais affichées ni exportées ; décision du 26/12/2026) — sont
 # écartées par select(any_of(...)) dans tbl_depenses().
 cols_tbl_depenses <- c(
-  "Année", "Description", "Total", "Réservé", "Engagé (non payé)", "Payé",
+  "Année", "Description", "Total", "Réservé", "Engagé (non payé)", "Payé",
   "Bloqué", "Nature de la dépense", "Identifiant", "Notes"
 )
 
@@ -1947,7 +1998,7 @@ tbl_depenses <- function(dep, vent = NULL, config = NULL) {
       `Description` = description,
       `Total` = montant,
       `Réservé` = reserve,
-      `Engagé (non payé)` = engage,
+      `Engagé (non payé)` = engage,
       `Payé` = paye,
       `Bloqué` = bloque,
       `Notes` = notes
@@ -2047,7 +2098,7 @@ filtrer_tbl_depenses <- function(tbl, filtres = list(), ids = NULL) {
     keep <- keep &
       vapply(tbl$Identifiant, source_depense, character(1)) == f$source
   if (!tous(f$statut)) {
-    st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+    st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
                          tbl$`Payé`, tbl$`Bloqué`)
     lbl <- ifelse(is.na(st$label) | !nzchar(st$label), "__aucun__", st$label)
     keep <- keep & lbl == f$statut
@@ -2110,7 +2161,7 @@ filtres_depenses_ui <- function(tbl, inter = NULL) {
   }
   # Statut de la dépense (mêmes règles que la colonne « Total » —
   # statuts calculés sur la table COMPLÈTE).
-  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+  st <- statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
                        tbl$`Payé`, tbl$`Bloqué`)
   lbls <- st$label
   statuts <- sort(unique(lbls[!is.na(lbls) & nzchar(lbls)]))
@@ -2951,12 +3002,12 @@ tableau_agrege <- function(inter) {
 # de la v1 (calcul_consommation_map). NULL si pas de données.
 cols_conso_exercice_cfi_eotp <- c(
   "Exercice", "Nature de la dépense", "CFI", "eOTP", "Total", "Réservé",
-  "Engagé (non payé)", "Payé", "Bloqué"
+  "Engagé (non payé)", "Payé", "Bloqué"
 )
 
 # Colonnes MASQUÉES de la tuile : les valeurs brutes AE/CP (auxiliaires —
 # S1 : jamais affichées en colonnes) sont portées dans le tableau (en fin)
-# pour être exposées en info-bulle sur la cellule « Engagé (non payé) »
+# pour être exposées en info-bulle sur la cellule « Engagé (non payé) »
 # (décision du 26/12/2026 — creer_cellule_survol_ae_cp). Elles restent
 # NUMÉRIQUES (l'info-bulle les formate elle-même via label_euro).
 cols_conso_exercice_cfi_eotp_cachees <- c("AE consommés", "CP consommés")
@@ -2965,7 +3016,7 @@ cols_conso_exercice_cfi_eotp_cachees <- c("AE consommés", "CP consommés")
 # (décision utilisateur du 26/12/2026 — « 1 234,56 € », comme les
 # tableaux de synthèse) ; « Exercice » (année) n'est pas un montant.
 cols_conso_exercice_cfi_eotp_euros <- c(
-  "Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"
+  "Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"
 )
 
 # Table NUMÉRIQUE (montants non formatés) — même philosophie que
@@ -2987,7 +3038,7 @@ tableau_conso_exercice_cfi_eotp <- function(inter) {
       `eOTP` = eotp,
       `Total` = montant,
       `Réservé` = reserve,
-      `Engagé (non payé)` = engage,
+      `Engagé (non payé)` = engage,
       `Payé` = paye,
       `Bloqué` = bloque,
       `AE consommés` = ae,
@@ -3954,22 +4005,33 @@ plot_conso_ventilation <- function(conso, config, non_ventile) {
   conso_long$type <- factor(
     conso_long$type,
     levels = c("prévisionnel", "bloque", "reserve", "engage", "paye"),
-    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)",
+    labels = c("prévisionnel", "bloqué", "réservé", "engagé (non payé)",
                "payé")
   )
 
   ggplot(conso_long) +
     aes(y = groupe, fill = type, weight = montant) +
     geom_bar(position = "stack") +
-    facet_grid(rows = vars(rubrique), switch = "y", drop = FALSE) +
+    facet_grid(rows = vars(rubrique), switch = "y", drop = FALSE,
+               labeller = label_wrap_gen(22)) +
     labs(x = NULL, y = NULL, fill = NULL) +
     scale_fill_manual(values = echelle_conso, drop = FALSE) +
     scale_x_continuous(label = label_euro) +
-    theme_classic(base_size = 12) +
+    theme_gg_tbb() +
     theme(
-      panel.grid.major.x = element_blank(),
-      strip.placement = "outside",
-      strip.text.y.left = element_text(face = "bold", angle = 0)
+      # Grille claire sur l'axe des valeurs (x — barres HORIZONTALES)
+      # SEULEMENT ; l'axe catégoriel (y) est éteint explicitement
+      # (la grille mineure et les ticks sont déjà éteints par
+      # theme_gg_tbb).
+      # BANDEAUX DE FACETTES À GAUCHE : HORIZONTAUX (angle = 0 — hérité
+      # de theme_gg_tbb) + WRAP des noms de rubriques à 22 caractères
+      # (labeller label_wrap_gen — décision du 26/12/2026). Le défaut de
+      # theme_minimal (angle 90°) ROGNAIL les noms longs ; le wrap les
+      # rend lisibles sur 1–3 lignes sans élargir la colonne des
+      # bandeaux (d'où la hauteur par facette portée à 75 px).
+      panel.grid.major.y = element_blank(),
+      panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.4),
+      strip.placement = "outside"
     )
 }
 
@@ -5036,6 +5098,30 @@ body, .navbar, .btn, .form-control, .form-select {
 .vb-grille .bslib-value-box .value-box-value {
   font-size: 1.5rem;
 }
+/* Tuiles « value box » de la Synthèse (Budget + Composantes) : icône
+   ALIGNÉE À GAUCHE (et non centrée en haut) et espacement vertical
+   RÉDUIT entre l'icône et le texte (décision utilisateur du
+   26/12/2026). Par défaut bslib centre l'icône (.value-box-showcase :
+   flex column + align-items center, rangée de 64 px) et pousse
+   titre/valeur en bas de leur zone (.value-box-area : justify-content
+   end + padding haut 24 px) — d'où un grand espace vertical. On aligne
+   à gauche, on resserre les marges et la pile (icône, titre, valeur)
+   se compresse autour de son contenu. */
+.vb-grille .bslib-value-box .value-box-grid,
+.vb-grille-2 .bslib-value-box .value-box-grid {
+  height: auto;
+}
+.vb-grille .bslib-value-box .value-box-showcase,
+.vb-grille-2 .bslib-value-box .value-box-showcase {
+  align-items: flex-start; /* icône à gauche (cross-axis d'une flex column) */
+  height: auto;            /* rangée icône à sa hauteur (+ marge), plus 64 px */
+  padding: 16px 16px 6px;  /* marge resserrée sous l'icône */
+}
+.vb-grille .bslib-value-box .value-box-area,
+.vb-grille-2 .bslib-value-box .value-box-area {
+  justify-content: flex-start; /* titre/valeur en HAUT de la zone (et non bas) */
+  padding: 6px 16px 16px;      /* marge resserrée au-dessus du titre */
+}
 .titre-section-vb {
   margin: 1.25rem 0 0.25rem;
   font-size: 1.05rem;
@@ -5398,12 +5484,6 @@ body, .navbar, .btn, .form-control, .form-select {
 .page-conso-annuelle .rt-page-jump,
 .page-conso-annuelle .rt-page-size-select {
   font-size: 14px !important;
-}
-/* Alerte D9 (natures sans prévisionnel) au-dessus du tableau de
-   consommation annuelle : texte légèrement réduit (décision utilisateur
-   du 26/12/2026). */
-.page-conso-annuelle .alert {
-  font-size: 0.9rem;
 }
 /* Tag « statut » de la colonne Total du détail des dépenses (statut
    dépense, décision du 26/12/2026) : pill au fond de la couleur du
@@ -6033,8 +6113,9 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$h6(icon("chart-simple"),
               " Page « Vue annuelle »"),
       tags$p(
-        "Consommation par exercice, en barres empilées : une colonne par ",
-        "année, avec le prévisionnel (feuille ",
+        "Consommation par exercice, en barres empilées HORIZONTALES : un ",
+        "bandeau par année (le prévisionnel face au consommé), avec le ",
+        "prévisionnel (feuille ",
         tags$code("repartition"),
         " des métadonnées) et les composantes consommées (bloqué, réservé, ",
         "engagé non payé, payé). Sans dépense mais avec métadonnées, seul ",
@@ -6057,18 +6138,12 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
           "du budget » (Synthèse)."
         ),
         tags$li(
-          tags$strong("Alerte : "),
-          "une nature avec consommation mais sans prévisionnel (feuille ",
-          tags$code("repartition"),
-          " incomplète) est signalée sous le graphique."
-        ),
-        tags$li(
           tags$strong("Tableau « Consommation par exercice, CFI et eOTP » : "),
           "consommation agrégée par compte (exercice, nature, CFI, eOTP) : ",
           "total et composantes (réservé, engagé non payé, payé, bloqué). ",
           "Calculé AVANT simplification — les reports d'engagement ",
           "(engagements négatifs d'une année à l'autre) y restent visibles. ",
-          "Le survol de « Engagé (non payé) » révèle les valeurs brutes des ",
+          "Le survol de « Engagé (non payé) » révèle les valeurs brutes des ",
           "AE et CP consommés."
         )
       )
@@ -6097,7 +6172,7 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
           "régler ultérieurement ou pour des salaires)."
         ),
         tags$li(
-          tags$em("Engagé (non payé) : "),
+          tags$em("Engagé (non payé) : "),
           "engagement de crédits qui ne sont pas encore payés (par exemple ",
           "dans le cas d'une commande non livrée). Techniquement correspond ",
           "aux AE consommés moins les CP consommés moins les blocages de fonds."
@@ -6222,7 +6297,7 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
       tags$p(
         "Consommation par rubrique (options d'affichage appliquées, comme ",
         "le tableau des dépenses) face au prévisionnel : barres empilées ",
-        "(une facette par rubrique) et tableau de synthèse."
+        "HORIZONTALES (une facette par rubrique) et tableau de synthèse."
       ),
       tags$ul(
         tags$li(
@@ -6284,7 +6359,7 @@ tiroir_aide <- offcanvas(
       "Réservation de crédits (typiquement pour des frais de missions à ",
       "régler ultérieurement ou pour des salaires)."
     )),
-    tags$dt("Engagé (non payé)"),
+    tags$dt("Engagé (non payé)"),
     tags$dd(paste0(
       "Engagement de crédits pas encore payés (ex. commande non livrée). ",
       "Techniquement : AE consommés − CP consommés − blocages de fonds."
@@ -6677,7 +6752,10 @@ page_conso_annuelle <- function() {
     class = "page-conso-annuelle",
     card(
       card_header(icon("chart-simple"), "Synthèse"),
-      plotOutput("conso_annuelle_plot", height = "420px")
+      # Hauteur DYNAMIQUE (un bandeau par exercice depuis l'harmonisation
+      # en barres horizontales) — zone dédiée, cf.
+      # output$conso_annuelle_plot_zone côté serveur.
+      uiOutput("conso_annuelle_plot_zone")
     ),
     card(
       card_header(icon("table"), "Prévisionnel annuel"),
@@ -6685,7 +6763,6 @@ page_conso_annuelle <- function() {
     ),
     card(
       card_header(icon("table"), "Consommation annuelle"),
-      uiOutput("conso_annuelle_alerte"),
       uiOutput("conso_annuelle_table")
     ),
     card(
@@ -8127,7 +8204,7 @@ server <- function(input, output, session) {
           "hourglass-start", couleurs_depenses$reserve
         ),
         value_box_depense(
-          "Engagé (non payé)", label_euro(total_engage() %||% NA_real_),
+          "Engagé (non payé)", label_euro(total_engage() %||% NA_real_),
           "file-signature", couleurs_depenses$engage
         ),
         value_box_depense(
@@ -8363,14 +8440,33 @@ server <- function(input, output, session) {
   })
 
   # --- Page « Vue annuelle » (E1) ---------------------------------
-  # Fonctions pures (tableau_consommation_annuelle,
-  # alertes_natures_sans_previsionnel, plot_conso_annuelle) appliquées à
-  # depenses() + repartition() — mêmes données que la v1. L'onglet
-  # « Prévisionnel & Consommation annuelle » a été renommé « Vue annuelle »
-  # et agrémenté de la tuile « Consommation par exercice, CFI et eOTP »
-  # (décision utilisateur du 26/12/2026).
+  # Fonctions pures (tableau_consommation_annuelle, plot_conso_annuelle)
+  # appliquées à depenses() + repartition() — mêmes données que la v1.
+  # L'onglet « Prévisionnel & Consommation annuelle » a été renommé
+  # « Vue annuelle » et agrémenté de la tuile « Consommation par
+  # exercice, CFI et eOTP » (décision utilisateur du 26/12/2026).
+  # L'alerte « natures sans prévisionnel » (output
+  # conso_annuelle_alerte) a été SUPPRIMÉE le 26/12/2026 (S17).
 
   conso_annuelle <- reactive(consommation_annuelle(depenses()))
+
+  # Zone du graphe : hauteur DYNAMIQUE (même principe que le graphe de
+  # ventilation « Consommation par rubrique » — facet_grid rows = vars).
+  # Un bandeau par exercice ; exercices = union des années consommées
+  # (conso) et prévisionnées (repartition) — le graphe facettes les deux.
+  output$conso_annuelle_plot_zone <- renderUI({
+    conso <- conso_annuelle()
+    rep <- repartition()
+    annees <- union(
+      if (is.null(conso)) character(0) else as.character(conso$annee),
+      if (is.null(rep)) character(0) else as.character(rep$annee)
+    )
+    n <- max(1L, length(unique(annees)))
+    # 55 px par facette + 30 px de marge pour la légende (décision
+    # utilisateur du 26/12/2026) ; plafond de sécurité 2400 px.
+    hauteur <- min(2400, 55 * n + 30)
+    plotOutput("conso_annuelle_plot", height = hauteur)
+  })
 
   output$conso_annuelle_plot <- renderPlot({
     p <- plot_conso_annuelle(conso_annuelle(), repartition())
@@ -8396,27 +8492,6 @@ server <- function(input, output, session) {
       rep,
       colonnes_euro = setdiff(names(rep), "Nature des dépenses"),
       colonnes_grasses = "Total"
-    )
-  })
-
-  # A10 / décision D9 : alerte si une nature a des consommations mais
-  # n'est pas prévisionnée (feuille `repartition` des métadonnées).
-  output$conso_annuelle_alerte <- renderUI({
-    alertes <- alertes_natures_sans_previsionnel(conso_annuelle(), repartition())
-    if (length(alertes) == 0)
-      return(NULL)
-    tags$div(
-      class = "alert alert-warning",
-      role = "alert",
-      tags$p(
-        tags$strong("Natures de dépenses sans prévisionnel : "),
-        paste(alertes, collapse = ", "),
-        ". Ces natures présentent des consommations mais aucune ligne dans la feuille ",
-        tags$code("repartition"),
-        " du fichier de métadonnées. Leur prévisionnel est considéré comme nul et leur part consommée ne peut être calculée (« — »). Complétez la feuille ",
-        tags$code("repartition"),
-        " si ces natures doivent être prévisionnées."
-      )
     )
   })
 
@@ -8455,7 +8530,7 @@ server <- function(input, output, session) {
   # - montants NÉGATIFS en rouge et À ZÉRO grisés (style_rouge_negatif,
   #   gris_si_nul = TRUE — reports d'engagement, décision du 26/12/2026) ;
   # - valeurs brutes AE/CP (auxiliaires S1) en colonnes MASQUÉES
-  #   (numériques), exposées en info-bulle sur « Engagé (non payé) »
+  #   (numériques), exposées en info-bulle sur « Engagé (non payé) »
   #   (creer_cellule_survol_ae_cp — « AE consommés : X € - CP consommés :
   #   Y € »).
   # Colonnes Exercice / CFI / eOTP réduites : les autres absorbent
@@ -8480,7 +8555,7 @@ server <- function(input, output, session) {
       # + gras) — « Total » (déjà gras + tags de statut) non concerné.
       surbrillance_non_nul = c(
         `Réservé` = couleurs_depenses$reserve,
-        `Engagé (non payé)` = couleurs_depenses$engage,
+        `Engagé (non payé)` = couleurs_depenses$engage,
         `Payé` = couleurs_depenses$paye,
         `Bloqué` = couleurs_depenses$bloque
       ),
@@ -8491,11 +8566,11 @@ server <- function(input, output, session) {
       styles = list(
         Total = style_rouge_negatif(gris_si_nul = TRUE),
         `Réservé` = style_rouge_negatif(gris_si_nul = TRUE),
-        `Engagé (non payé)` = style_rouge_negatif(gris_si_nul = TRUE),
+        `Engagé (non payé)` = style_rouge_negatif(gris_si_nul = TRUE),
         `Payé` = style_rouge_negatif(gris_si_nul = TRUE),
         `Bloqué` = style_rouge_negatif(gris_si_nul = TRUE)
       ),
-      renderers = list(`Engagé (non payé)` = creer_cellule_survol_ae_cp(tbl))
+      renderers = list(`Engagé (non payé)` = creer_cellule_survol_ae_cp(tbl))
     )
   })
 
@@ -8668,7 +8743,7 @@ server <- function(input, output, session) {
   # moyenne ; sur écran plus étroit, défilement horizontal (10 colonnes).
   # La définition « Ventilation » est filtrée par reactable_std si le
   # fichier n'est pas chargé.
-  depenses_euro <- c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué")
+  depenses_euro <- c("Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué")
   depenses_grasses <- c("Année", "Total")
   depenses_largeur <- c(
     `Identifiant` = 85,
@@ -8676,7 +8751,7 @@ server <- function(input, output, session) {
     `Année` = 60,
     Total = 85,
     `Réservé` = 85,
-    `Engagé (non payé)` = 95,
+    `Engagé (non payé)` = 95,
     `Payé` = 85,
     `Bloqué` = 85,
     `Notes` = 100,
@@ -8689,7 +8764,7 @@ server <- function(input, output, session) {
   # concernée.
   depenses_surbrillance <- c(
     `Réservé`          = couleurs_depenses$reserve,
-    `Engagé (non payé)` = couleurs_depenses$engage,
+    `Engagé (non payé)` = couleurs_depenses$engage,
     `Payé`             = couleurs_depenses$paye,
     `Bloqué`           = couleurs_depenses$bloque
   )
@@ -8729,7 +8804,7 @@ server <- function(input, output, session) {
       styles = list(
         Total = style_rouge_negatif(),
         `Réservé` = style_rouge_negatif(),
-        `Engagé (non payé)` = style_rouge_negatif(),
+        `Engagé (non payé)` = style_rouge_negatif(),
         `Payé` = style_rouge_negatif(),
         `Bloqué` = style_rouge_negatif()
       ),
@@ -8766,7 +8841,7 @@ server <- function(input, output, session) {
       styles = list(
         Total = style_rouge_negatif(),
         `Réservé` = style_rouge_negatif(),
-        `Engagé (non payé)` = style_rouge_negatif(),
+        `Engagé (non payé)` = style_rouge_negatif(),
         `Payé` = style_rouge_negatif(),
         `Bloqué` = style_rouge_negatif()
       ),
@@ -9390,7 +9465,9 @@ server <- function(input, output, session) {
     }
     # Hauteur DYNAMIQUE : une facette par rubrique (configuration +
     # consommation), plus une pour « Non ventilées » si prévisionnel non
-    # ventilé — comme la v1 (facet_grid rows = vars(rubrique)).
+    # ventilé — comme la v1 (facet_grid rows = vars(rubrique)). 55 px par
+    # facette + 30 px de marge pour la légende (décision utilisateur du
+    # 26/12/2026) ; plafond de sécurité 2400 px.
     cfg <- config_ventilation_etat()
     nv <- non_ventile_vent()
     n_rub <- length(union(
@@ -9398,7 +9475,7 @@ server <- function(input, output, session) {
       conso$id_ventilation[!is.na(conso$id_ventilation)]))
     if (!is.null(nv) && nv != 0)
       n_rub <- n_rub + 1
-    hauteur <- min(2400, max(260, 130 + 55 * n_rub))
+    hauteur <- min(2400, 55 * n_rub + 30)
     plotOutput("vent_conso_plot", height = hauteur)
   })
 
@@ -9435,7 +9512,10 @@ server <- function(input, output, session) {
 
     infos <- card(
       class = "meta-card",
-      card_header("Informations générales"),
+      # Icône « i cerclé » (même icône que la note de la tuile
+      # « Consommation du budget » — cohérence visuelle, retour
+      # utilisateur du 26/12/2026).
+      card_header(icon("circle-info"), "Informations générales"),
       tags$dl(
         class = "meta-dl",
         lapply(lignes, function(l) {

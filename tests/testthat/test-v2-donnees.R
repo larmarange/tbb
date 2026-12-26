@@ -520,19 +520,23 @@ test_that("v2 palette dépenses : sens métier (décision utilisateur 26/12/2026
   cd <- env$couleurs_depenses
   # Chaque couleur porte le sens métier de l'état : engagé (bleu, départ),
   # réservé (jaune, en attente), payé (vert, fin du processus), bloqué
-  # (rouge, problématique) ; prévisionnel (cyan) ; disponible = teal de
-  # la marque (solde, pas une composante).
+  # (rouge, problématique) ; prévisionnel (pétrole de marque — cohérent
+  # avec le badge « Budget total ») ; disponible = teal de la marque
+  # (solde, pas une composante).
   expect_equal(cd$disponible, "#3b9e95")   # teal marque (solde)
   expect_equal(cd$reserve, "#CCBB44")      # jaune (en attente)
   expect_equal(cd$engage, "#4477AA")       # bleu (point de départ)
   expect_equal(cd$paye, "#228833")         # vert (fin du processus)
   expect_equal(cd$bloque, "#B24C59")       # rouge foncé (problématique)
-  expect_equal(cd$previsionnel, "#66CCEE") # cyan (planification)
+  expect_equal(cd$previsionnel, "#003d4c") # pétrole de marque (graphes)
   expect_equal(cd$inconnu, "#BBBBBB")
   # échelle conso : 5 niveaux, ordre (prévisionnel, bloqué, réservé, engagé,
-  # payé) — dérivée de couleurs_depenses
+  # payé) — dérivée de couleurs_depenses, avec DEUX ÉCARTS pour la
+  # lisibilité des barres empilées (décision du 26/12/2026) : engagé
+  # (non payé) → cyan (le bleu reste la couleur d'Engagé dans
+  # tuiles/tableaux) et prévisionnel → pétrole de marque.
   expect_equal(env$echelle_conso,
-               c("#66CCEE", "#B24C59", "#CCBB44", "#4477AA", "#228833"))
+               c("#003d4c", "#B24C59", "#CCBB44", "#66CCEE", "#228833"))
   # feu tricolore : DÉCOUPLÉ des composantes — séquence propre (vert →
   # moutarde → rouge → violet), hex littéraux
   cc <- env$couleurs_conso
@@ -621,7 +625,7 @@ test_that("v2 fg_lisible : noir/blanc selon la luminance, exceptions en blanc", 
   expect_equal(env$fg_lisible("#3b9e95"), "#ffffff")  # teal (disponible)
   # Fonds clairs (luminance > seuil WCAG 0,179) -> texte noir
   expect_equal(env$fg_lisible("#CCBB44"), "#000000")  # jaune (réservé)
-  expect_equal(env$fg_lisible("#66CCEE"), "#000000")  # cyan (prévisionnel)
+  expect_equal(env$fg_lisible("#66CCEE"), "#000000")  # cyan (engagé — graphes)
   expect_equal(env$fg_lisible("#BBBBBB"), "#000000")  # gris (inconnu)
   # Fonds sombres -> texte blanc
   expect_equal(env$fg_lisible("#003d4c"), "#ffffff")  # pétrole (budget)

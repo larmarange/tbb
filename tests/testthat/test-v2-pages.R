@@ -151,18 +151,6 @@ test_that("v2 creer_style_part_consommee : rouge > 100 % + barre bornée 0–100
   expect_null(style(0, 1))
 })
 
-test_that("v2 alertes_natures_sans_previsionnel : D9", {
-  env <- tbb_v2_charger()
-  conso <- env$consommation_annuelle(dep_syn())
-  expect_equal(env$alertes_natures_sans_previsionnel(conso, rep_syn()), character(0))
-  # Missions consommée mais absente de repartition → alerte
-  rep_part <- tibble::tibble(annee = 2025, type = "Fonctionnement", montant = 2000)
-  expect_equal(env$alertes_natures_sans_previsionnel(conso, rep_part), "Missions")
-  # Pas de repartition → pas d'alerte (rien à comparer)
-  expect_equal(env$alertes_natures_sans_previsionnel(conso, NULL), character(0))
-  expect_equal(env$alertes_natures_sans_previsionnel(NULL, rep_syn()), character(0))
-})
-
 test_that("v2 plot_conso_annuelle : ggplot statique (D5), sans TOTAL", {
   env <- tbb_v2_charger()
   conso <- env$consommation_annuelle(dep_syn())
@@ -189,6 +177,29 @@ test_that("v2 plot_conso_annuelle : prévisionnel seul sans dépense", {
   expect_equal(as.character(unique(p$data$type)), "prévisionnel")
   # Ni NULL des deux côtés
   expect_null(env$plot_conso_annuelle(NULL, NULL))
+})
+
+test_that("v2 plot_conso_annuelle : thème moderne + grille claire, sans bordure (26/12/2026)", {
+  env <- tbb_v2_charger()
+  p <- env$plot_conso_annuelle(env$consommation_annuelle(dep_syn()),
+                               rep_syn())
+  # PAS de bordure sur les segments : l'échange de couleurs
+  # (echelle_conso — cyan/pétrole) a supprimé le besoin de délimiter
+  # bleu/vert (la bordure blanche envisagée a été écartée).
+  expect_null(p$layers[[1]]$aes_params$colour)
+  # Barres HORIZONTALES (harmonisation, 26/12/2026) : grille claire sur
+  # l'axe des valeurs (x) SEULEMENT ; l'axe catégoriel (y) est éteint.
+  expect_identical(p$theme$panel.grid.major.x$colour, "grey90")
+  expect_s3_class(p$theme$panel.grid.major.y, "element_blank")
+  # Thème moderne (theme_gg_tbb) : ni ticks, ni grille mineure,
+  # police Open Sans, légende en BAS.
+  expect_s3_class(p$theme$axis.ticks, "element_blank")
+  expect_s3_class(p$theme$panel.grid.minor, "element_blank")
+  expect_identical(p$theme$text$family, "Open Sans")
+  expect_identical(p$theme$legend.position, "bottom")
+  # Bandeaux de facettes HORIZONTAUX (angle = 0 — décision 26/12/2026 ;
+  # le défaut theme_minimal 90° rognait les libellés).
+  expect_identical(p$theme$strip.text.y.left$angle, 0)
 })
 
 test_that("v2 tbl_depenses : sans ventilation ni avec", {
@@ -247,7 +258,7 @@ test_that("v2 tbl_depenses : colonnes auxiliaires ae/cp/bf/sr exclues (mémoire 
   expect_false("sr" %in% names(tbl))
   expect_equal(
     names(tbl),
-    c("Année", "Description", "Total", "Réservé", "Engagé (non payé)",
+    c("Année", "Description", "Total", "Réservé", "Engagé (non payé)",
       "Payé", "Bloqué", "Nature de la dépense", "Identifiant", "Notes")
   )
 
@@ -574,7 +585,7 @@ test_that("v2 reactable_std : paramètre styles (composition gras + rouge si né
     Exercice = c(2025L, 2026L),
     Total = c(70, -3374),
     `Réservé` = c(0, 100),
-    `Engagé (non payé)` = c(0, -3374)
+    `Engagé (non payé)` = c(0, -3374)
   )
   # « Total » cumule gras (colonnes_grasses) et rouge si négatif (styles) ;
   # « Réservé » cumule surbrillance des non-nuls et rouge ; « Engagé » :
@@ -586,7 +597,7 @@ test_that("v2 reactable_std : paramètre styles (composition gras + rouge si né
     styles = list(
       Total = env$style_rouge_negatif(),
       `Réservé` = env$style_rouge_negatif(),
-      `Engagé (non payé)` = env$style_rouge_negatif()
+      `Engagé (non payé)` = env$style_rouge_negatif()
     )
   )
   expect_s3_class(rt, "reactable")
@@ -620,7 +631,7 @@ test_that("v2 reactable_std : paramètre styles (composition gras + rouge si né
   expect_equal(st_r[[2]]$fontWeight, "bold")
   # Engagé (1 fragment : rouge) — DERNIÈRE colonne de la boucle ici :
   # avec le bug, les colonnes précédentes hériteraient de SES fragments
-  st_e <- styles_col("Engagé (non payé)")
+  st_e <- styles_col("Engagé (non payé)")
   expect_length(st_e[[1]], 0)
   expect_equal(st_e[[2]]$color, unname(env$couleurs_depenses$bloque))
 })
@@ -811,7 +822,7 @@ test_that("v2 statuts_colonne_total : aligné sur les colonnes de tbl_depenses",
   tbl <- tibble::tibble(
     `Total` = c(200, 100),
     `Réservé` = c(0, 30),
-    `Engagé (non payé)` = c(0, 0),
+    `Engagé (non payé)` = c(0, 0),
     `Payé` = c(200, 70),
     `Bloqué` = c(0, 0)
   )
@@ -839,7 +850,7 @@ test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / fi
     Description = c("A", "B", "C"),
     Total = c(100, 200, 300),
     `Réservé` = c(0, 0, 0),
-    `Engagé (non payé)` = c(100, 200, 300),
+    `Engagé (non payé)` = c(100, 200, 300),
     `Payé` = c(0, 0, 0),
     `Bloqué` = c(0, 0, 0),
     `Nature de la dépense` = c("Fonct.", "Fonct.", "RH"),
@@ -867,7 +878,7 @@ test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / fi
   expect_equal(nrow(f(rubrique = "Rub1")), 2)
   expect_equal(nrow(f(rubrique = "__non_ventilees__")), 1)
   # statut : les 3 lignes sont « Engagée, non payée » (engage > 0, payé nul)
-  st <- env$statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
+  st <- env$statut_depense(tbl$`Réservé`, tbl$`Engagé (non payé)`,
                            tbl$`Payé`, tbl$`Bloqué`)
   expect_equal(st$label[[1]], "Engagée, non payée")
   expect_equal(nrow(f(statut = "Engagée, non payée")), 3)

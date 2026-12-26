@@ -450,6 +450,43 @@ test_that("v2 ventilation : plot_conso_ventilation — ggplot statique", {
   expect_s3_class(p2, "ggplot")
 })
 
+test_that("v2 ventilation : plot_conso_ventilation — thème moderne + grille claire, sans bordure (26/12/2026)", {
+  env <- tbb_v2_charger()
+  conso <- tibble::tibble(
+    annee = 2019, id_ventilation = "1",
+    reserve = 1, engage = 3, paye = 5, bloque = 7, consomme = 16)
+  cfg <- tibble::tibble(id_ventilation = "1", rubrique = "R1",
+                        groupe = "g", previsionnel = 100, notes = NA)
+  p <- env$plot_conso_ventilation(conso, cfg, 40)
+  # PAS de bordure sur les segments (même rationale que
+  # plot_conso_annuelle — l'échange de couleurs suffit).
+  expect_null(p$layers[[1]]$aes_params$colour)
+  # Grille claire sur l'axe des valeurs (x — barres HORIZONTALES)
+  # SEULEMENT ; l'axe catégoriel (y) est éteint explicitement.
+  expect_identical(p$theme$panel.grid.major.x$colour, "grey90")
+  expect_s3_class(p$theme$panel.grid.major.y, "element_blank")
+  # Thème moderne (theme_gg_tbb) : ni ticks, ni grille mineure,
+  # légende en BAS, bandeaux HORIZONTAUX (angle = 0).
+  expect_s3_class(p$theme$axis.ticks, "element_blank")
+  expect_s3_class(p$theme$panel.grid.minor, "element_blank")
+  expect_identical(p$theme$legend.position, "bottom")
+  expect_identical(p$theme$strip.text.y.left$angle, 0)
+})
+
+test_that("v2 ventilation : plot_conso_ventilation — nom de rubrique long (wrap, 26/12/2026)", {
+  env <- tbb_v2_charger()
+  conso <- tibble::tibble(
+    annee = 2019, id_ventilation = "1",
+    reserve = 1, engage = 3, paye = 5, bloque = 7, consomme = 16)
+  cfg <- tibble::tibble(id_ventilation = "1",
+                        rubrique = "Achats de matériel informatique et consommables",
+                        groupe = "g", previsionnel = 100, notes = NA)
+  # Se construit sans erreur avec un nom long — le wrap (labeller
+  # label_wrap_gen, 22 car.) évite le rognage du bandeau vertical
+  # (défaut theme_minimal, angle 90°).
+  expect_s3_class(env$plot_conso_ventilation(conso, cfg, NULL), "ggplot")
+})
+
 # --- Export ------------------------------------------------------
 
 test_that("v2 ventilation : construire_export_ventilation — contrat figé", {

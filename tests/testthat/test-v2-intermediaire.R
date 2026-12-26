@@ -146,11 +146,11 @@ test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table
 
   # contrat d'affichage : libellés français, ordre figé (tuile « Vue
   # annuelle » — décision du 26/12/2026) ; les colonnes masquées AE/CP
-  # (info-bulle sur « Engagé (non payé) ») sont portées EN FIN du tableau
+  # (info-bulle sur « Engagé (non payé) ») sont portées EN FIN du tableau
   expect_equal(
     names(tbl),
     c("Exercice", "Nature de la dépense", "CFI", "eOTP", "Total",
-      "Réservé", "Engagé (non payé)", "Payé", "Bloqué",
+      "Réservé", "Engagé (non payé)", "Payé", "Bloqué",
       "AE consommés", "CP consommés")
   )
   # auxiliaires bruts ae/cp/bf/sr exclus en tant que tels (S1) ; les
@@ -170,7 +170,7 @@ test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table
   # pour que statuts / surbrillance / info-bulle AE/CP se calculent
   # depuis les valeurs numériques (tri numérique conservé).
   expect_equal(tbl$Total, agr$montant)
-  expect_true(all(vapply(tbl[c("Total", "Réservé", "Engagé (non payé)",
+  expect_true(all(vapply(tbl[c("Total", "Réservé", "Engagé (non payé)",
                                "Payé", "Bloqué")],
                          is.numeric, logical(1))))
   # valeurs clés du fixture : la facture F1 (2020, CFI 196CVN, eOTP « — »)
@@ -181,7 +181,7 @@ test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table
   expect_null(env$tableau_conso_exercice_cfi_eotp(NULL))
 })
 
-test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € - CP consommés : Y € » sur « Engagé (non payé) »", {
+test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € - CP consommés : Y € » sur « Engagé (non payé) »", {
   env <- tbb_v2_charger()
   m <- env$nettoyer_map(map_multi())
   inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
@@ -194,7 +194,7 @@ test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € -
   # (colFormat étant court-circuité par `cell`), et formate AE/CP dans
   # le title.
   i_map <- which(!is.na(tbl$`AE consommés`))[1]
-  engage <- tbl$`Engagé (non payé)`[i_map]
+  engage <- tbl$`Engagé (non payé)`[i_map]
   span <- r(engage, i_map)
   expect_equal(span$attribs$class, "description-survol")
   expect_equal(
@@ -211,9 +211,9 @@ test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € -
                          reserve = 100, paye = 50, notes = "")
   tbl2 <- env$tableau_conso_exercice_cfi_eotp(
     env$tableau_intermediaire(pers, NULL, NULL, NULL))
-  out <- env$creer_cellule_survol_ae_cp(tbl2)(tbl2$`Engagé (non payé)`[1], 1)
+  out <- env$creer_cellule_survol_ae_cp(tbl2)(tbl2$`Engagé (non payé)`[1], 1)
   expect_null(attr(out, "attribs"))
-  expect_equal(out, env$label_euro(tbl2$`Engagé (non payé)`[1]))
+  expect_equal(out, env$label_euro(tbl2$`Engagé (non payé)`[1]))
 })
 
 # --- Équivalence sur jeux réelles (le gardez-fil « ne casse rien ») --------
