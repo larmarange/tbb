@@ -2,7 +2,9 @@
 # TBB v2 — Tableau de Bord Budgétaire (bslib)
 # =============================================================
 #
-# Socle du chantier D (D.0) : structure de l'interface uniquement.
+# Application du chantier D (refonte bslib) — étapes E1 à E4
+# implémentées (pipeline réactif, pages, ventilation) ; le rapport
+# Quarto/Typst reste à l'étape E5.
 #
 #   - thème bslib aux couleurs Ceped (chrome) ;
 #   - polices Open Sans + Crimson Text auto-hébergées (v2/www/fonts/,
@@ -12,9 +14,8 @@
 #     + tiroir d'aide offcanvas) ;
 #   - sidebar repliable à gauche (badge confidentialité, imports,
 #     options, exports) ;
-#   - panneaux placeholder : le pipeline réactif (lectures Excel,
-#     totaux, graphiques) arrive à l'étape E1 ; la ventilation en E4,
-#     le rapport Quarto/Typst en E5.
+#   - pages : Synthèse, Vue annuelle, Dépenses, Ventilation (Rubriques /
+#     Affectation des dépenses / Consommation par rubrique), Aide.
 #
 # Règle absolue (AGENTS.md) : aucune donnée utilisateur n'est conservée
 # sur le serveur — mémoire de session et tempdir() uniquement.
@@ -1869,8 +1870,9 @@ creer_cellule_survol_ae_cp <- function(tbl) {
 # Porté de la v1 (reactive tbl_depenses) en fonction PURE prenant
 # (dep, vent, config) — ventilation optionnelle : sans fichier valide
 # (ou sans fichier), pas de colonnes « Identifiant » / « Ventilation »
-# (comportement v1 : vent NULL). La configuration et l'affectation des
-# rubriques elles-mêmes arrivent en E4.
+# (comportement v1 : vent NULL). Depuis E4, la configuration et
+# l'affectation des rubriques sont éditables dans l'app (état en
+# mémoire — rv_vent).
 
 # Colonnes de la table de dépenses AFFICHÉE (contrat figé — écran,
 # impression, exports CSV/Excel/ODS). Les colonnes de depenses() hors de
@@ -5377,9 +5379,10 @@ sidebar_tbb <- sidebar(
     4, "ventilation", "Ventilation budgétaire",
     paste0(
       "Affectation des dépenses aux rubriques budgétaires. Fichier Excel ",
-      "ou ODS généré dans l'onglet « Ventilation budgétaire » ; ",
-      "l'affectation et la consommation par rubrique arrivent à ",
-      "l'étape E4."
+      "ou ODS — généré par l'application (page « Affectation des ",
+      "dépenses » du menu « Ventilation ») ou importé. La configuration ",
+      "des rubriques, l'affectation et la consommation par rubrique ",
+      "s'éditent dans l'application."
     ),
     "Un fichier unique."
   ),
@@ -5418,10 +5421,10 @@ sidebar_tbb <- sidebar(
     )
   ),
   tags$hr(),
-  # Exports (inertes au socle — handlers en E1/E4)
-  tags$p(class = "statut-import", "Exports — activés aux étapes E1/E4"),
-  tags$button(class = "btn btn-sm btn-secondary w-100 mb-1", disabled = "",
-              "Exporter la ventilation (Excel)"),
+  # Exports — le fichier de ventilation s'exporte depuis la page
+  # « Affectation des dépenses » (menu « Ventilation », décision E4) ;
+  # le rapport PDF global arrive avec le gabarit Quarto/Typst (E5).
+  tags$p(class = "statut-import", "Rapport PDF — à l'étape E5"),
   tags$button(class = "btn btn-sm btn-secondary w-100", disabled = "",
               "Exporter en PDF"),
   # Confidentialité — règle absolue (D.5). Rappel placée EN BAS de la
@@ -6180,7 +6183,27 @@ page_vent_affectation <- function() {
                      class = "btn-sm btn-outline-secondary"),
         uiOutput("vent_lot_compteur")
       ),
-      reactableOutput("vent_affectation_table")
+      reactableOutput("vent_affectation_table"),
+      tags$hr(),
+      # Export du fichier de ventilation (décision E4 — bouton déplacé
+      # de la sidebar) : l'ÉTAT en mémoire (configuration +
+      # affectations) s'exporte au format Excel ou ODS au choix — PAS de
+      # CSV (le contrat du fichier impose DEUX feuilles). Seules les
+      # lignes avec affectation OU note sont exportées (les orphelines
+      # sont conservées — E4.5). Nomenclature v1 :
+      # ventilation_budgetaire_<slug>.<ext> (sans date — remplaçable à
+      # la ré-importation).
+      tags$div(
+        class = "depenses-actions",
+        tags$span(style = "margin-right: 8px;",
+                  strong("Exporter la ventilation :")),
+        selectInput("vent_export_format", NULL,
+                    choices = c("Excel" = "xlsx", "ODS" = "ods"),
+                    selected = "xlsx", selectize = FALSE,
+                    width = "120px"),
+        downloadButton("export_ventilation", "Exporter",
+                       icon = icon("download"), class = "btn-sm btn-primary")
+      )
     )
   )
 }
@@ -6366,12 +6389,15 @@ page_aide <- function() {
       ),
       card_body(
         tags$p(
-          "Fichier Excel ou ODS généré dans l'onglet « Ventilation ",
-          "budgétaire », associant les dépenses aux rubriques de ",
-          "ventilation du budget. La structure est vérifiée au chargement : ",
-          "deux feuilles, en-têtes en ligne 1, colonnes requises ci-dessous. ",
-          "L'affectation et la consommation par rubrique arrivent à ",
-          "l'étape E4."
+          "Fichier Excel ou ODS associant les dépenses aux rubriques de ",
+          "ventilation du budget. Il peut être GÉNÉRÉ par l'application ",
+          "(page « Affectation des dépenses » du menu « Ventilation », au ",
+          "format Excel ou ODS) ou importé. La structure est vérifiée au ",
+          "chargement : deux feuilles, en-têtes en ligne 1, colonnes ",
+          "requises ci-dessous. La configuration des rubriques, ",
+          "l'affectation des dépenses et la consommation par rubrique ",
+          "s'éditent dans les pages du menu « Ventilation » — les ",
+          "modifications restent en mémoire jusqu'à l'export du fichier."
         ),
         tags$table(
           class = "table table-sm aide-tableau",
@@ -7065,17 +7091,39 @@ server <- function(input, output, session) {
     n_rub <- sum(!is.na(d$configuration$id_ventilation))
     n_aff <- sum(!is.na(d$ventilation$id_depense))
 
-    tagList(
-      tags$div(
-        class = "statut-import statut-ok",
-        paste0("✔ Fichier de ventilation chargé — ",
-               n_rub, " rubrique(s), ", n_aff, " affectation(s).")
-      ),
-      tags$div(
-        class = "statut-import",
-        "Affectation et consommation par rubrique : étape E4."
-      )
+    statut <- tags$div(
+      class = "statut-import statut-ok",
+      paste0("✔ Fichier de ventilation chargé — ",
+             n_rub, " rubrique(s), ", n_aff, " affectation(s).")
     )
+
+    # Saisie en mémoire (E4) : modifications de l'app absentes du
+    # fichier — rappel d'exporter (la ré-importation les écraserait,
+    # décision E4.4).
+    if (isTRUE(rv_vent$saisie_locale)) {
+      statut <- tagList(
+        statut,
+        tags$div(
+          class = "statut-import",
+          "Saisie en mémoire — exportez le fichier pour la conserver."
+        )
+      )
+    }
+
+    # Affectations orphelines (E4.5) : signalées ici quand des dépenses
+    # sont chargées (orph_aff() est NULL sinon — tout serait en cas A).
+    orph <- orph_aff()
+    if (!is.null(orph) && nrow(orph)) {
+      statut <- tagList(
+        statut,
+        tags$div(
+          class = "statut-import statut-ko",
+          paste0("⚠ ", nrow(orph), " affectation(s) orpheline(s) — page ",
+                 "« Affectation des dépenses ».")
+        )
+      )
+    }
+    statut
   })
 
   # --- Page Synthèse : value boxes ----------------------------------
@@ -8171,6 +8219,29 @@ server <- function(input, output, session) {
     }
     removeModal()
   }, ignoreInit = TRUE)
+
+  # --- Export du fichier de ventilation (décision E4) ----------------
+  # Bouton DÉPLACÉ de la sidebar vers la page « Affectation des
+  # dépenses ». L'export porte sur l'ÉTAT en mémoire (rv_vent) :
+  # configuration (colonnes du contrat) + affectations — seules les
+  # lignes avec rubrique OU note sont exportées ; les ORPHELINES sont
+  # conservées (E4.5 — le fichier reste complet pour les sessions
+  # suivantes). Format Excel ou ODS au choix (PAS de CSV — le contrat
+  # du fichier impose DEUX feuilles). Nomenclature v1 :
+  # ventilation_budgetaire_<slug>.<ext> (pas de date — le fichier
+  # d'origine peut être remplacé à la ré-importation).
+  output$export_ventilation <- downloadHandler(
+    filename = function() {
+      fmt <- input$vent_export_format %||% "xlsx"
+      nom_export_ventilation(champ_meta(metas(), "nom"), fmt)
+    },
+    content = function(fichier) {
+      fmt <- input$vent_export_format %||% "xlsx"
+      ecrire_ventilation(
+        construire_export_ventilation(rv_vent$config, rv_vent$affectations),
+        fichier, fmt)
+    }
+  )
 
   # --- Page « Consommation par rubrique » (E4) ---------------------
 

@@ -222,9 +222,11 @@ consignées dans `PLAN.md`, chantier D).
   `valider_ventilation` vérifie la structure du fichier au chargement
   (feuilles `configuration` et `ventilation`, en-tête en ligne 1,
   colonnes `cols_feuille_configuration` / `cols_feuille_ventilation` —
-  contrat figé ci-dessous) ; `donnees` (les deux feuilles brutes) est
-  déjà versée pour le pipeline E4, et le statut sidebar annonce le
-  nombre de rubriques / affectations (comptes sur les ids non NA).
+  contrat figé ci-dessous) ; `donnees` (les deux feuilles brutes)
+  initialise l'**état en mémoire** de la ventilation (`rv_vent` — E4) ;
+  le statut sidebar annonce le nombre de rubriques / affectations
+  (comptes sur les ids non NA), la saisie en mémoire et les
+  affectations orphelines.
   **Identité du projet (navbar + Synthèse)** : dès qu'un fichier de
   métadonnées est chargé, le champ `nom` remplace l'identité de
   l'application dans la **marque de la navbar** (`output$marque_nom`,
@@ -284,8 +286,11 @@ consignées dans `PLAN.md`, chantier D).
   les MÊMES icônes que les titres du tiroir d'aide contextuelle (cohérence
   visuelle) ; l'icône est un `<i>` sans texte, donc le textContent de
   l'onglet reste son titre et les JS clé = TITRE ne changent pas. Seul
-  « Ventilation » reste en menu déroulant (entrée unique pour l'instant —
-  E4, **sous-items attendus au prochain chantier**). JS de visibilité et
+  « Ventilation » reste en menu déroulant — avec ses **trois sous-pages**
+  (décision E4.3 du 26/12/2026 : « Rubriques (configuration) »,
+  « Affectation des dépenses », « Consommation par rubrique » ; les
+  trois titres sont dans le JS `CLES` avec la clé commune
+  `ventilation`). JS de visibilité et
   de suivi d'onglet inchangés (clé = TITRE) ; **piège vérifié au
   navigateur (26/12/2026)** : le HTML statique des onglets ne porte PAS
   `role="tab"` (bslib ne le rend côté serveur), mais le DOM runtime oui —
@@ -297,7 +302,8 @@ consignées dans `PLAN.md`, chantier D).
   « Aide » sont accessibles ; les autres entrées dépendent des sources
   chargées (critère « au moins un fichier valide », celui de la
   checklist « Premiers pas ») — « Vue annuelle » et « Dépenses » :
-  métadonnées OU MAP OU SIFAC ; « Ventilation budgétaire » : au moins
+  métadonnées OU MAP OU SIFAC ; le menu « Ventilation » (ses trois
+  sous-pages, clé JS commune `ventilation`) : au moins
   une source chargée (dépenses à affecter, ou fichier de ventilation —
   la configuration peut se construire dans l'app sans fichier importé,
   E4). NB : les onglets « Détails MAP » / « Détails SIFAC » ont été
@@ -430,8 +436,10 @@ consignées dans `PLAN.md`, chantier D).
   porté de la v1 (C5/D4) : `lang_fr`, `reactable_std`,
   `boutons_export_std`, `slug_projet`, `nom_export_tableau(prefixe,
   extension, projet)`, `ecrire_export_tableau`,
-  `enregistrer_exports_tableau(id, data, output, nom_projet)` — réutilisé
-  par E4. `ggplot2` et `reactable` chargés en v2 (paquets déjà
+  `enregistrer_exports_tableau(id, data, output, nom_projet)` (exports
+  des TABLEAUX ; le fichier de ventilation a son propre downloadHandler
+  — contrat deux feuilles, E4, mais partage `slug_projet`). `ggplot2` et
+  `reactable` chargés en v2 (paquets déjà
   confirmés). Deux bugs latents de `tbl_depenses` (v1) corrigés en v2
   (PLAN.md A32/A33 : « NA | note » ; Notes effacées pour les dépenses non
   ventillées). Tests : `tests/testthat/test-v2-pages.R`.
@@ -519,6 +527,57 @@ consignées dans `PLAN.md`, chantier D).
   garde logique),
   `test-v2-donnees.R` (`nav_dispo_calc` sans clés map/sifac, tiroir
   d'aide), `test-v2-intermediaire.R` (branche SIFAC, bug logique).
+  **Ventilation budgétaire — trois pages (décisions PLAN.md E4.1–E4.5,
+  26/12/2026)** : le menu déroulant « Ventilation » porte « **Rubriques
+  (configuration)** », « **Affectation des dépenses** » et
+  « **Consommation par rubrique** » (E4.3 ; les trois titres sont dans
+  le JS `CLES`, clé commune `ventilation`). L'état de la ventilation vit
+  **en mémoire** (`rv_vent` — reactivesValues : configuration BRUTE,
+  affectations, drapeau `saisie_locale`, sélections) — jamais sur le
+  disque (règle absolue) ; il est initialisé depuis le fichier importé
+  et **ré-initialisé à chaque (ré-)import ou retrait de la puce**, avec
+  notification explicite si une saisie en mémoire est écrasée (E4.4 —
+  `compter_affectations_eccrasees`, pas de dialogue bloquant).
+  **Page Rubriques** : reactable à sélection + modale formulaire
+  (ajout/édition/suppression ; validation BLOQUANTE `valider_rubrique` —
+  identifiant obligatoire et unique ; édition **par indice**
+  `maj_ligne_config(index =)` — nécessaire pour les lignes importées
+  sans identifiant) ; alertes de configuration
+  (`alertes_config_ventilation` — budget non ventilé, sur-ventilation,
+  lignes sans identifiant, doublons — port v1) ; la suppression d'une
+  rubrique rend orphelines les affectations qui y pointaient (E4.5).
+  **Page Affectation** : filtres dans un output DÉDIÉ
+  (`filtres_affectation_ui` — exercice / nature / rubrique / recherche,
+  sentinelles non vides) ; **sélection par cases + application par lot**
+  (« Appliquer à la sélection » / « Vider la sélection » — sans
+  sélection, le lot porte sur TOUTES les lignes affichées avec
+  notification explicite ; les notes libres ne sont JAMAIS modifiées par
+  le lot — E4.2) ; **modale individuelle** par dépense (lien « Affecter
+  » — `Shiny.setInputValue` priorité event, PAS de `href` — piège
+  reactR ; rubrique + note libre) ; **bannière des affectations
+  orphelines** (E4.5 — cas A : dépense non retrouvée, cas B : rubrique
+  inconnue ; JAMAIS supprimées automatiquement, rejouées quand le
+  fichier manquant est chargé ; consultation + « Tout supprimer » avec
+  confirmation) ; **export Excel/ODS au choix** (PAS de CSV — contrat
+  deux feuilles ; `construire_export_ventilation` — seules les lignes
+  avec affectation OU note, orphelines conservées ;
+  `nom_export_ventilation` — nomenclature v1
+  `ventilation_budgetaire_<slug>.<ext>`, sans date). **Page
+  Consommation** : graphe ggplot STATIQUE (D5 — une facette par
+  rubrique, hauteur dynamique) + table HTML de synthèse
+  (`tableau_consommation_ventilation` — lignes d'en-tête de groupe,
+  « Non ventilées »). L'**affichage/jointures** utilisent la
+  configuration NORMALISÉE (`config_ventilation_etat()` — déduplication
+  : des identifiants en doublon dans le fichier ne dupliqueraient pas
+  les dépenses) ; les **alertes** et le « non ventilé » utilisent la
+  configuration BRUTE (comme la v1 : `previsionnel_non_ventile` inclut
+  la somme des prévisionnels bruts). Le bouton « Exporter la
+  ventilation » a été **déplacé de la sidebar vers la page
+  d'affectation** ; le statut de la puce sidebar ventile le comptage
+  fichier + la saisie en mémoire + les orphelines ; l'export PDF reste
+  désactivé (E5). Tests : `test-v2-ventilation.R` (fonctions pures,
+  helpers UI, intégration `testServer` — import, rubriques, lot,
+  orphelines, export, statut sidebar).
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
@@ -606,8 +665,14 @@ par fichier, mémoire de session).
 - En **v2**, la structure est vérifiée au chargement (`valider_ventilation` :
   les deux feuilles + colonnes requises, en-tête en ligne 1) ; un fichier
   invalide est signalé (puce ✖ + raison lisible).
-- L'export (`export_ventilation`, via `writexl`) regénère ce fichier.
-- La saisie de la configuration se fait dans le dashboard avec **DataEditR**.
+- **v1** : l'export (`export_ventilation`, via `writexl`) regénère ce
+  fichier ; la saisie de la configuration se fait dans le dashboard avec
+  **DataEditR**.
+- **v2** (E4) : la configuration s'édite dans l'app par **modales**
+  (reactable + formulaire — décision E4.1, PAS de DataEditR/rhandsontable)
+  ; l'export (« Exporter la ventilation », page « Affectation des
+  dépenses », Excel/ODS au choix — `construire_export_ventilation` +
+  `ecrire_ventilation`) regénère ce fichier (contrat figé ci-dessus).
 
 ## Architecture des données (reactives)
 

@@ -1380,8 +1380,10 @@ test_that("v2 sidebar : chip-texte — mono/multi-fichiers uniquement", {
                                               fixed = TRUE))), 2)
   expect_equal(lengths(regmatches(h, gregexpr("Un ou plusieurs fichiers.", h,
                                               fixed = TRUE))), 2)
-  # L'infobulle de la ventilation mentionne la génération dans l'onglet.
-  expect_match(h, "généré dans l'onglet", fixed = TRUE)
+  # L'infobulle de la ventilation mentionne la génération dans l'app
+  # (page « Affectation des dépenses » du menu « Ventilation » — E4).
+  expect_match(h, "généré par l'application", fixed = TRUE)
+  expect_match(h, "Affectation des dépenses", fixed = TRUE)
 })
 
 test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, réouverte si vide", {

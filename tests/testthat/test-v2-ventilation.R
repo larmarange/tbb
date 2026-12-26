@@ -991,3 +991,122 @@ test_that("v2 serveur E4 : affectation individuelle (modale) et consommation", {
     expect_match(zone, "vent_conso_plot")
   })
 })
+
+# --- E4 étape 4 : export du fichier + statut sidebar -------------------
+#
+# Les fonctions pures (construire_export_ventilation, ecrire_ventilation,
+# nom_export_ventilation) sont testées plus haut ; ces tests couvrent le
+# BRANCHEMENT : downloadHandler (déclenché par la lecture de l'output dans
+# testServer — filename() + content() s'exécutent, fichier généré dans le
+# tempdir de la session) et statut de la puce sidebar.
+
+test_that("v2 ventilation E4 : page d'affectation — barre d'export (Excel/ODS)", {
+  env <- tbb_v2_charger()
+  p <- paste(as.character(env$page_vent_affectation()), collapse = " ")
+  expect_match(p, "vent_export_format")
+  expect_match(p, "export_ventilation")
+  # PAS de CSV : le contrat du fichier impose DEUX feuilles
+  expect_false(grepl("_csv", p, fixed = TRUE))
+})
+
+test_that("v2 serveur E4 : export Excel — état en mémoire, orphelines, nomenclature v1", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_vent <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_vent), "fichier ventilation PRINCESSE absent")
+
+    session$setInputs(metas_ajouter = fil_exemple(f_meta),
+                      ventilation_ajouter = fil_exemple(f_vent))
+    session$flushReact()
+    # saisie locale : une orpheline (dépense non retrouvée — cas A,
+    # E4.5) — CONSERVÉE dans l'export
+    rv_vent$affectations <- env$affectations_maj(
+      rv_vent$affectations, "map_suppime", "stages")
+    session$flushReact()
+
+    # lecture de l'output : déclenche filename() + content() du
+    # downloadHandler (fichier généré dans le tempdir de la session)
+    old <- getOption("shiny.allowoutputreads")
+    options(shiny.allowoutputreads = TRUE)
+    p <- output[["export_ventilation"]]
+    options(shiny.allowoutputreads = old)
+
+    # nomenclature v1 : ventilation_budgetaire_<slug>.<ext> — nom du
+    # projet déduit des métadonnées (pas de date)
+    expect_match(basename(p), "^ventilation_budgetaire_.+\\.xlsx$")
+    expect_true(file.exists(p))
+    # les DEUX feuilles du contrat ; la saisie locale (orpheline) figure
+    # dans la feuille ventilation
+    cfg <- readxl::read_excel(p, sheet = "configuration")
+    vent <- readxl::read_excel(p, sheet = "ventilation")
+    expect_equal(nrow(cfg), 8)
+    expect_equal(nrow(vent), 33)   # 32 du fichier + 1 orpheline locale
+    expect_true("map_suppime" %in% vent$id_depense)
+  })
+})
+
+test_that("v2 serveur E4 : export ODS — format au choix", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_vent <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+    skip_if_not(file.exists(f_vent), "fichier ventilation PRINCESSE absent")
+    session$setInputs(ventilation_ajouter = fil_exemple(f_vent))
+    session$flushReact()
+
+    old <- getOption("shiny.allowoutputreads")
+    options(shiny.allowoutputreads = TRUE)
+    session$setInputs(vent_export_format = "ods")
+    p <- output[["export_ventilation"]]
+    options(shiny.allowoutputreads = old)
+
+    # sans métadonnées : pas de slug de projet (nomenclature v1)
+    expect_match(p, "\\.ods$")
+    expect_true(file.exists(p))
+    # round-trip : les deux feuilles se relisent par nom
+    cfg <- readODS::read_ods(p, sheet = "configuration")
+    vent <- readODS::read_ods(p, sheet = "ventilation")
+    expect_equal(nrow(cfg), 8)
+    expect_equal(nrow(vent), 32)
+  })
+})
+
+test_that("v2 serveur E4 : statut de la puce ventilation — comptages, saisie, orphelines", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_map  <- file.path(d_exemples(),
+                        "depenses_MAP_PRINCESSE_septembre_2025.xlsx")
+    f_vent <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_map), "fichier MAP PRINCESSE absent")
+    skip_if_not(file.exists(f_vent), "fichier ventilation PRINCESSE absent")
+
+    session$setInputs(metas_ajouter = fil_exemple(f_meta),
+                      map_ajouter = fil_exemple(f_map),
+                      ventilation_ajouter = fil_exemple(f_vent))
+    session$flushReact()
+
+    # état initial : comptages du fichier, aucun rappel, aucune orpheline
+    st <- lit_output_vent(output, "statut_ventilation")
+    expect_match(st, "8 rubrique")
+    expect_match(st, "32 affectation")
+    expect_false(grepl("Saisie en mémoire", st, fixed = TRUE))
+    expect_false(grepl("orpheline", st))
+
+    # saisie locale → rappel d'export + orpheline signalée (cas A : la
+    # dépense « map_suppime » n'existe pas dans les dépenses chargées).
+    # Le drapeau saisie_locale est posé comme dans les handlers réels.
+    rv_vent$affectations <- env$affectations_maj(
+      rv_vent$affectations, "map_suppime", "stages")
+    rv_vent$saisie_locale <- TRUE
+    session$flushReact()
+    st <- lit_output_vent(output, "statut_ventilation")
+    expect_match(st, "Saisie en mémoire")
+    expect_match(st, "1 affectation\\(s\\) orpheline")
+  })
+})
