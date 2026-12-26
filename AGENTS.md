@@ -125,12 +125,19 @@ tbb/
   développement » à « Version historique » / « Version moderne ».
 - `metadonnees_modele.xlsx` — modèle du fichier principal de métadonnées (lié
   depuis la page Aide via **GitHub raw** — les liens sont absolus, le déplacement
-  des Rmd dans `v1/` ne les casse pas).
+  des Rmd dans `v1/` ne les casse pas). Son jumeau **ODS**
+  (`metadonnees_modele.ods`, même structure — la v2 importe les métadonnées
+  dans les deux formats, note ODS du PLAN.md) doit rester **synchronisé** avec
+  le XLSX. Attention : les conversions ODS (LibreOffice) transforment les
+  cellules datées en chaînes formatées « jj/mm/aaaa » — le repli ODS de
+  `recoder_dates_excel()` (v2 uniquement) les reconvertit.
 - `TBB_fiche_procedure.pdf` — document de procédure (référentiel métier, lié
   depuis la page Aide via GitHub raw).
 - `exemples_donnees/` — jeux de données permettant de **tester l'application**
   (**ignorés par git**, présents localement) :
-  - **PRINCESSE** : `metadonnees_PRINCESSE.xlsx`,
+  - **PRINCESSE** : `metadonnees_PRINCESSE.xlsx` (+ version **ODS**
+    `metadonnees_PRINCESSE.ods`, conversion LibreOffice — sert à tester
+    l'import ODS et le repli dates formatées),
     `depenses_MAP_PRINCESSE_septembre_2025.xlsx`,
     `ventilation_budgetaire_PRINCESSE.xlsx` (un seul fichier MAP) ;
   - **`dotation_ceped/`** : `metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx`,
