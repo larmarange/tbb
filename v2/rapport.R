@@ -453,6 +453,34 @@ generer_qmd_rapport <- function(donnees, chemin_qmd, dossier) {
 
 # --- Compilation -------------------------------------------------------
 
+# Chemin de l'exécutable Quarto — ROBUSTE au PATH restreint de Shiny Server
+# (bug de prod du 26/12/2026 : « quarto --version » fonctionnait en terminal
+# — 1.11.9 — mais pas dans l'app : Shiny Server lance l'app via
+# « su --login », dont le PATH vient du profil de CONNEXION et non du
+# ~/.bashrc interactif — piège classique). Ordre de recherche : option
+# tbb_quarto, variable d'environnement TBB_QUARTO, PATH, puis emplacements
+# d'installation courants. Renvoie NULL si rien n'est trouvé.
+chemin_quarto <- function() {
+  home <- Sys.getenv("HOME")
+  candidats <- c(
+    getOption("tbb_quarto", NULL),
+    Sys.getenv("TBB_QUARTO", ""),
+    Sys.which("quarto"),
+    "/usr/local/bin/quarto",
+    "/usr/bin/quarto",
+    "/opt/quarto/bin/quarto",
+    "/snap/bin/quarto",
+    "/home/linuxbrew/.linuxbrew/bin/quarto",
+    if (nzchar(home)) file.path(home, ".local/bin/quarto"),
+    ""
+  )
+  for (c in candidats) {
+    if (nzchar(c) && file.exists(c))
+      return(c)
+  }
+  NULL
+}
+
 # Compile le .qmd du dossier avec Quarto (format Typst) et retourne le
 # chemin du PDF produit. `quarto render --to typst` est OBLIGATOIRE :
 # « --to pdf » (ou format pdf) force LaTeX (piège AGENTS.md). Le statut de
@@ -463,14 +491,18 @@ compiler_rapport <- function(dossier, timeout = 600) {
   qmd <- file.path(dossier, "rapport.qmd")
   pdf <- file.path(dossier, "rapport.pdf")
 
-  # Quarto doit être joignable (PATH) — sinon message explicite (la prod
-  # doit avoir quarto + typst installés — décision D11 du PLAN.md).
-  if (!nzchar(Sys.which("quarto")))
-    stop("Quarto est introuvable sur le serveur (PATH) — export PDF ",
-         "indisponible (quarto + typst doivent être installés — D11).")
+  # Quarto doit être joignable (cf. chemin_quarto — PATH restreint de
+  # Shiny Server) — sinon message explicite (la prod doit avoir quarto +
+  # typst installés — décision D11 du PLAN.md).
+  q <- chemin_quarto()
+  if (is.null(q))
+    stop("Quarto est introuvable sur le serveur (PATH et emplacements ",
+         "courants ; option tbb_quarto ou variable d'environnement ",
+         "TBB_QUARTO pour indiquer le chemin) — export PDF indisponible ",
+         "(quarto + typst doivent être installés — D11).")
 
   sortie <- system2(
-    "quarto",
+    q,
     args = c("render", shQuote(qmd), "--to", "typst"),
     stdout = TRUE, stderr = TRUE, timeout = timeout
   )

@@ -378,11 +378,36 @@ test_that("v2 rapport : construire_donnees_rapport — gardes et tables", {
 
 # --- Compilation bout en bout (skip si quarto absent) --------------------
 
+test_that("v2 rapport : chemin_quarto — option tbb_quarto prioritaire (PATH restreint Shiny Server)", {
+  # Bug de prod du 26/12/2026 : « quarto --version » fonctionnait en
+  # terminal mais pas dans l'app — Shiny Server lance l'app via
+  # « su --login », dont le PATH vient du profil de CONNEXION et non du
+  # ~/.bashrc interactif. L'option tbb_quarto (ou la variable
+  # TBB_QUARTO) permet de forcer le chemin ; sinon PATH puis emplacements
+  # d'installation courants.
+  env <- tbb_v2_charger()
+  old <- getOption("tbb_quarto")
+  on.exit(options(tbb_quarto = old), add = TRUE)
+
+  # Option existante → utilisée en PRIORITÉ.
+  options(tbb_quarto = "/bin/echo")
+  expect_equal(env$chemin_quarto(), "/bin/echo")
+
+  # Option absente → repli PATH/emplacements courants : soit un chemin
+  # existant, soit NULL (jamais une chaîne vide ni un chemin relatif).
+  options(tbb_quarto = NULL)
+  q <- env$chemin_quarto()
+  expect_true(is.null(q) ||
+                (is.character(q) && length(q) == 1L &&
+                   nzchar(q) && file.exists(q)))
+})
+
 test_that("v2 rapport : compilation Quarto/Typst — PDF produit", {
-  skip_if_not(nzchar(Sys.which("quarto")), "quarto absent du PATH")
+  env <- tbb_v2_charger()
+  skip_if(is.null(env$chemin_quarto()),
+          "quarto introuvable (PATH + emplacements courants)")
   skip_if_not(requireNamespace("gt", quietly = TRUE), "gt absent")
 
-  env <- tbb_v2_charger()
   rac <- getOption("tbb_racine")
   skip_if(is.null(rac))
 

@@ -1134,7 +1134,10 @@ Détails SIFAC, Aide.
   logs : knitr traite `index.Rmd` en chemin relatif) — d'où la résolution de
   chemin `rapport.R` / `v2/rapport.R` du bloc E5 de `v2/app.R`. Le rapport
   PDF v2 exige en plus **quarto + typst** sur le serveur (D11 — à vérifier
-  au déploiement).
+  au déploiement) ; attention au **PATH restreint** de Shiny Server
+  (`su --login` — cf. « Pièges connus » : `chemin_quarto()` cherche
+  option `tbb_quarto`, variable `TBB_QUARTO`, PATH et emplacements
+  courants).
 
 ## Pièges connus
 
@@ -1269,17 +1272,24 @@ Détails SIFAC, Aide.
   l'extraction de la logique d'état des chips en fonctions pures testables
   hors session (`chip_ajouter` / `chip_retirer` / `fusionner_map`, E2).
 - **Closures capturées dans une boucle `for` + évaluation paresseuse des
-  arguments R** (bug v2 du 26/12/2026, `reactable_std`) : une fonction
-  anonyme construite dans la boucle qui référence une variable **réaffectée
-  à chaque itération** (`fragments`) la lit dans son **dernier état** au
-  moment de l'appel — et l'IIFE `(function(x) ...)(variable)` **ne suffit
-  pas** : la promesse n'est forcée qu'à sa première lecture (donc après la
-  boucle). Parer avec `force(x)` **dans** l'IIFE (fige la valeur pendant
-  l'itération) — même famille que `force(fond)` dans
-  `creer_style_surbrillance`. Symptôme : styles composés (surbrillance +
-  gras + rouge) vides ou uniformes sur toutes les colonnes. Test de
-  régression : « v2 reactable_std : paramètre styles » (inspecte les
-  styles ÉVALUÉS stockés dans `att$columns[[i]]$style`).
+  arguments R** (bug v2 du 26/12/2026, `reactable_std` — RECURRED le même
+  jour dans `enregistrer_exports_tableau`) : une fonction anonyme construite
+  dans la boucle qui référence une variable **réaffectée à chaque itération**
+  (`fragments`, `fmt`) la lit dans son **dernier état** au moment de l'appel
+  — et l'IIFE `(function(x) ...)(variable)` **ne suffit pas** : la promesse
+  n'est forcée qu'à sa première lecture (donc après la boucle). Parer avec
+  `force(x)` **dans** la fonction fabrique (IIFE ou `creer_handler`) — même
+  famille que `force(fond)` dans `creer_style_surbrillance`. Symptôme 1 :
+  styles composés (surbrillance + gras + rouge) vides ou uniformes sur
+  toutes les colonnes. Symptôme 2 (exports) : **les trois boutons CSV/Excel/
+  ODS produisaient un fichier ODS** (les closures `filename`/`content`
+  lisaient `fmt` au clic — la promesse valait la dernière itération
+  « ods ») ; le commentaire du code affirmait à tort que le passage en
+  argument suffisait. Tests de régression : « v2 reactable_std : paramètre
+  styles » (styles ÉVALUÉS dans `att$columns[[i]]$style`) + « v2
+  enregistrer_exports_tableau : chaque handler écrit SON format » (extrait
+  la clôture du handler — `h` → `renderFunc` → `{filename, content}` — et
+  relit chaque fichier avec son lecteur).
 - **reactable + reactR : `onclick` devient `onClick` React, où
   `return false` ne suffit PAS** (v2, 26/12/2026 — modale de détail) :
   reactable sérialise les cellules rendues côté serveur via reactR, qui
@@ -1344,6 +1354,21 @@ Détails SIFAC, Aide.
   HTML et Shiny Server n'y voient plus de balise fermante. Vérifié sur
   prod : une seule injection (avant `</head>`), rien avant `</body>`.
   Test de régression : « v2 pied_modale_depense » (test-v2-pages.R).
+- **Shiny Server lance l'app via `su --login` → PATH restreint** (v2,
+  26/12/2026 — bug de prod : « quarto --version » fonctionnait en terminal
+  — 1.11.9 — mais `Sys.which("quarto")` renvoyait vide dans l'app, erreur
+  500 sur l'export PDF) : le PATH du processus Shiny vient du profil de
+  CONNEXION (`/etc/profile`, `~/.profile`) et NON du `~/.bashrc` interactif
+  (les shells `su --login` ne lisent pas `.bashrc`) — un binaire ajouté au
+  PATH via `.bashrc` est invisible pour l'app. Parer côté code :
+  `chemin_quarto()` (v2/rapport.R) cherche dans l'option `tbb_quarto`, la
+  variable `TBB_QUARTO`, le PATH, puis les emplacements d'installation
+  courants (`/usr/local/bin`, `/usr/bin`, `/opt/quarto/bin`, `/snap/bin`,
+  `~/.local/bin`, linuxbrew) ; parer côté serveur : symlinker le binaire
+  dans `/usr/local/bin` ou l'ajouter au `~/.profile`. Règle générale :
+  tout binaire système invoqué par l'app (à ce jour : quarto uniquement —
+  typst est embarqué dans quarto) doit être résolu ainsi, jamais supposé
+  sur le PATH.
 - **Rapport PDF v2 (E5) — pièges gt / Quarto / Typst** (tous vérifiés
   empiriquement, gt 1.4.0 + quarto/typst installés) :
   - **`quarto render --to pdf` force LaTeX** — NE JAMAIS utiliser pour le

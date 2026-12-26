@@ -344,6 +344,41 @@ test_that("v2 ecrire_export_tableau : csv2 / xlsx / ods, facteurs en texte", {
   expect_error(env$ecrire_export_tableau(tbl, file.path(dir, "t.pdf"), "pdf"))
 })
 
+test_that("v2 enregistrer_exports_tableau : chaque handler écrit SON format", {
+  # Régression (bug de prod du 26/12/2026 — les TROIS boutons produisaient
+  # un fichier ODS) : `fmt` est une promesse évaluée paresseusement — sans
+  # force(fmt) dans creer_handler, filename/content lisaient la DERNIÈRE
+  # valeur de la boucle au moment du clic (« ods »). On extrait la clôture
+  # du handler enregistré (structure shiny : h → renderFunc → {filename,
+  # content}) et on vérifie nom ET contenu de chaque format.
+  env <- tbb_v2_charger()
+  out <- new.env()
+  dat <- function() tibble::tibble(a = 1.5, b = "x")
+  env$enregistrer_exports_tableau("test", dat, out, function() NULL)
+  dir <- tempfile("export_handlers"); dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+
+  for (fmt in c("csv", "xlsx", "ods")) {
+    h <- get(paste0("export_test_", fmt), envir = out)
+    e <- environment(get("renderFunc", envir = environment(h)))
+    filename <- get("filename", envir = e)
+    content <- get("content", envir = e)
+
+    # Nom de fichier = LE bon format (pas tous .ods).
+    expect_match(filename(), paste0("\\.", fmt, "$"))
+
+    # Contenu = LE bon format (relu avec le lecteur correspondant).
+    target <- file.path(dir, paste0("t.", fmt))
+    content(target)
+    lu <- switch(fmt,
+      csv = read.csv2(target, stringsAsFactors = FALSE),
+      xlsx = readxl::read_excel(target),
+      ods = readODS::read_ods(target))
+    expect_equal(lu$a[1], 1.5)
+    expect_equal(lu$b[1], "x")
+  }
+})
+
 test_that("v2 reactable_std + boutons_export_std : widgets et boutons", {
   env <- tbb_v2_charger()
   rt <- env$reactable_std(tibble::tibble(a = 1:3), colonnes_euro = "a")

@@ -1241,14 +1241,20 @@ ecrire_export_tableau <- function(tbl, fichier, format) {
 # L'enregistrement via output[[nm]] fonctionne dans une fonction helper
 # car le setter shinyoutput mutte l'objet output partagé.
 enregistrer_exports_tableau <- function(id, data, output, nom_projet) {
-  # Un downloadHandler par format. `fmt` est passé en ARGUMENT de la fonction
-  # interne `creer_handler` (et non capté depuis la boucle) : chaque appel
-  # crée un lien de portée NEUF et figé, donc filename/content lisent LEUR
-  # format. PIÈGE ÉVITÉ (bug constaté) : dans une boucle `for`, `fmt` est une
-  # variable PARTAGÉE entre les itérations ; des fonctions anonymes le
-  # capturant par référence lisaient toutes sa DERNIÈRE valeur (« ods ») au
-  # moment du clic — les trois exports produisaient alors un fichier ODS.
+  # Un downloadHandler par format. PIÈGE (bug constaté DEUX FOIS — la
+  # seconde en prod le 26/12/2026 : les trois boutons produisaient un
+  # fichier ODS) : dans une boucle `for`, `fmt` est une variable PARTAGÉE
+  # entre les itérations. La première tentative — passer `fmt` en argument
+  # de `creer_handler` — ne suffisait PAS : les arguments R sont des
+  # PROMESSES évaluées paresseusement, et filename/content ne lisent `fmt`
+  # qu'au CLIC (après la boucle) — la promesse se résolvait alors sur la
+  # DERNIÈRE valeur (« ods »). Parer avec force(fmt) EN TÊTE de
+  # creer_handler : la promesse est évaluée et FIGÉE pendant l'itération
+  # (même famille que force(fond) dans creer_style_surbrillance — cf.
+  # AGENTS.md « Pièges connus »). Test de régression :
+  # « v2 enregistrer_exports_tableau : chaque handler écrit SON format ».
   creer_handler <- function(fmt) {
+    force(fmt)
     downloadHandler(
       filename = function() nom_export_tableau(id, fmt, nom_projet()),
       content = function(fichier) ecrire_export_tableau(data(), fichier, fmt)
