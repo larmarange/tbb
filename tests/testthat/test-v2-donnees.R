@@ -20,6 +20,33 @@ test_that("v2 dates : recoder_dates_excel (série Excel + POSIX, identique v1)",
   expect_true(is.na(env$recoder_dates_excel(NA_real_)))
 })
 
+test_that("v2 dates : recoder_dates_excel — chaînes de dates formatées (ODS)", {
+  env <- tbb_v2_charger()
+  # readODS renvoie les cellules datées FORMATÉES en français
+  # (« 01/09/2019 », jj/mm/aaaa) au lieu des nums de série readxl :
+  # le repli ODS doit les reconvertir (correctif découvert lors de la
+  # conversion LibreOffice du modèle / du jeu PRINCESSE).
+  expect_equal(env$recoder_dates_excel("01/09/2019"), as.Date("2019-09-01"))
+  expect_equal(
+    env$recoder_dates_excel(c("01/09/2019", "20/06/2024")),
+    as.Date(c("2019-09-01", "2024-06-20"))
+  )
+  # année courte + repli ISO (cellules non reconnues par dmy)
+  expect_equal(env$recoder_dates_excel("01/09/19"), as.Date("2019-09-01"))
+  expect_equal(env$recoder_dates_excel("2019-09-01"), as.Date("2019-09-01"))
+  # NA préservés ; chaîne non-date -> NA (sans erreur)
+  expect_equal(
+    env$recoder_dates_excel(c("01/09/2019", NA)),
+    as.Date(c("2019-09-01", NA))
+  )
+  expect_true(is.na(env$recoder_dates_excel("pas une date")))
+  # chemin xlsx inchangé : nums de série mélangés à des NA (comportement v1)
+  expect_equal(
+    env$recoder_dates_excel(c("43709", NA)),
+    as.Date(c("2019-09-01", NA))
+  )
+})
+
 test_that("v2 dates : format_date_fr (français indépendant de la locale, A5)", {
   env <- tbb_v2_charger()
   expect_equal(env$format_date_fr(as.Date("2019-09-01")), "1er septembre 2019")
@@ -92,6 +119,26 @@ test_that("v2 lecture_metadonnees : import ODS (structure identique à l'Excel)"
 
   # Fichier invalide (mauvaise extension + feuille absente) -> NULL
   expect_null(env$lecture_metadonnees(list(datapath = tf, name = "x.xlsx")))
+})
+
+test_that("v2 lecture_metadonnees : ODS PRINCESSE ≡ XLSX (équivalence complète)", {
+  env <- tbb_v2_charger()
+  skip_if_not_installed("readODS")
+  f_ods <- file.path(d_exemples(), "metadonnees_PRINCESSE.ods")
+  f_xlsx <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+  skip_if_not(file.exists(f_ods) && file.exists(f_xlsx),
+              "jeu d'exemple PRINCESSE (ods + xlsx) absent")
+  # ODS converti via LibreOffice : les cellules datées y arrivent formatées
+  # (« 01/09/2019 ») au lieu des nums de série Excel — le repli ODS de
+  # recoder_dates_excel doit rétablir l'équivalence STRICTE avec l'Excel
+  # (tous champs confondus : dates debut/fin incluses).
+  m_ods <- env$transformer_metas(
+    env$lecture_metadonnees(list(datapath = f_ods, name = basename(f_ods)))
+  )
+  m_xlsx <- env$transformer_metas(
+    env$lecture_metadonnees(list(datapath = f_xlsx, name = basename(f_xlsx)))
+  )
+  expect_true(isTRUE(all.equal(m_ods, m_xlsx)))
 })
 
 # --- E1.2 : répartition, personnel, autres dépenses -------------------------

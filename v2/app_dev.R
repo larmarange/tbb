@@ -52,18 +52,39 @@ library(tidyr)
 # --- Dates ----------------------------------------------------
 # A15 (limite documentée) : heuristique par colonne — max < 100000 ⇒ nums
 # de série Excel (époque 1900) ; sinon timestamps POSIX (époque 1970).
+# Extension v2 (ODS — note PLAN.md) : readODS ne renvoie pas les numéros
+# de série pour les cellules datées mais des CHAÎNES FORMATÉES en français
+# (« 01/09/2019 », jj/mm/aaaa), alors que readxl (.xlsx) renvoie les nums
+# de série. Le repli ci-dessous ne s'active que si AUCUNE valeur de la
+# colonne ne se convertit en numérique — le chemin xlsx (nums de série,
+# NAs tolérés) est inchangé, conforme à la v1.
 recoder_dates_excel <- function(x) {
   if (inherits(x, "Date")) return(x)
-  x <- as.numeric(x)
-  if (max(c(0, x), na.rm = TRUE) < 100000) {
-    x <- x |>
-      as.Date(origin = "1899-12-30")
+  nums <- suppressWarnings(as.numeric(x))
+  if (any(!is.na(nums))) {
+    if (max(c(0, nums), na.rm = TRUE) < 100000) {
+      nums |>
+        as.Date(origin = "1899-12-30")
+    } else {
+      nums |>
+        lubridate::as_datetime(origin = "1969-12-31 24:00:00") |>
+        as.Date()
+    }
   } else {
-    x <- x |>
-      lubridate::as_datetime(origin = "1969-12-31 24:00:00") |>
-      as.Date()
+    # chaînes de dates formatées (ODS) : jj/mm/aaaa (dmy, convention
+    # française — readODS suit le format d'affichage de la cellule),
+    # avec repli ISO aaaa-mm-jj (ymd) pour les cellules non reconnues.
+    out <- rep(as.Date(NA), length(x))
+    ok <- !is.na(x)
+    if (any(ok)) {
+      d <- suppressWarnings(lubridate::dmy(x[ok]))
+      manqu <- is.na(d)
+      if (any(manqu))
+        d[manqu] <- suppressWarnings(lubridate::ymd(x[ok][manqu]))
+      out[ok] <- d
+    }
+    out
   }
-  x
 }
 
 # A5 : noms de mois en français, indépendamment de la locale système.
