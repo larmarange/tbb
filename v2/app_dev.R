@@ -1359,6 +1359,47 @@ creer_cellule_lien_affectation <- function(tbl, colonne_id = "id_depense") {
   }
 }
 
+# Renderer de cellule « actions » pour la colonne Action de la table des
+# RUBRIQUES (configuration — décision utilisateur du 26/12/2026 : la
+# sélection de lignes par cases est REMPLACÉE par des boutons PAR LIGNE).
+# Deux boutons compacts — « Modifier » (crayon) et « Supprimer »
+# (corbeille) — même mécanisme que les liens ci-dessus :
+# Shiny.setInputValue priorité « event » (chaque clic déclenche
+# l'observateur serveur, même pour la même ligne), PAS de href (piège
+# reactR/React documenté plus haut). L'indice de ligne (1-based, dans la
+# table ENVOYÉE) est la clé : fiable même pour les lignes importées SANS
+# identifiant ; la table des rubriques est sans tri/recherche/pagination,
+# l'indice correspond donc à la ligne de l'état brut `rv_vent$config`.
+# `tbl` capturé en ARGUMENT (capture fixe — piège de closure).
+creer_cellule_actions_config <- function(tbl) {
+  force(tbl)
+  function(valeur, index) {
+    onclick_modifier <- paste0(
+      "Shiny.setInputValue('vent_cfg_modifier_ligne', ",
+      as.integer(index), ", {priority: 'event'})")
+    onclick_supprimer <- paste0(
+      "Shiny.setInputValue('vent_cfg_supprimer_ligne', ",
+      as.integer(index), ", {priority: 'event'})")
+    tags$span(
+      class = "actions-ligne",
+      tags$button(
+        type = "button",
+        class = "btn btn-sm btn-outline-secondary action-ligne-btn",
+        title = "Modifier cette rubrique",
+        onclick = onclick_modifier,
+        icon("pen")
+      ),
+      tags$button(
+        type = "button",
+        class = "btn btn-sm btn-outline-danger action-ligne-btn",
+        title = "Supprimer cette rubrique",
+        onclick = onclick_supprimer,
+        icon("trash")
+      )
+    )
+  }
+}
+
 # --- Modale de détail d'une dépense (décision utilisateur du 26/12/2026) --
 # Remplace les pages placeholders « Détails MAP » (E2) et « Détails SIFAC »
 # (E3) — ANNULÉES, absorbées par cette modale (PLAN.md S10) : au lieu d'un
@@ -2027,7 +2068,11 @@ filtres_depenses_ui <- function(tbl, inter = NULL) {
   sel <- function(id, libelle, choix) {
     # Option « Tous » par défaut (absente des choix déduits des données —
     # présente d'office pour statut / rubrique, construits ci-dessous).
-    if (!("__tous__" %in% names(choix)))
+    # Tester la VALEUR, pas names() (les LIBELLÉS — « Toutes », « Rub 1 »…) :
+    # sinon l'option existante n'est pas détectée et le garde AJOUTE un
+    # doublon (bug corrigé le 26/12/2026 — statut / rubrique en étaient
+    # touchés ; même garde-fou que filtres_affectation_ui).
+    if (!("__tous__" %in% choix))
       choix <- c(setNames("__tous__", "Tous"), choix)
     tags$div(
       class = "filtre-item",
@@ -3379,9 +3424,56 @@ maj_ligne_config <- function(config, ligne, id_modifie = NULL,
   bind_rows(config, ligne)
 }
 
-# Suppression de lignes de configuration par INDICE (1-based) — la
-# sélection de la table porte sur des indices (les lignes sans
-# identifiant, importées incomplètes, sont supprimables aussi).
+# Propagation d'un RENOMMAGE de rubrique (décision utilisateur du
+# 26/12/2026) : quand l'identifiant d'une rubrique est modifié, les
+# affectations qui pointaient sur l'ANCIEN identifiant basculent sur le
+# NOUVEAU — un renommage ne crée donc PAS d'orphelines (comportement
+# « cohérent » demandé ; la v1 exigeait une ré-association manuelle).
+# Correspondance EXACTE sur l'identifiant brut (même chaîne que dans les
+# affectations). Sans effet si ids vides/égaux ou affectations vides.
+renommer_rubrique <- function(affectations, ancien_id, nouveau_id) {
+  if (is.null(affectations) || !nrow(affectations))
+    return(affectations)
+  ancien_id <- trimws(as.character(ancien_id %||% ""))
+  nouveau_id <- trimws(as.character(nouveau_id %||% ""))
+  if (!nzchar(ancien_id) || !nzchar(nouveau_id) ||
+      identical(ancien_id, nouveau_id))
+    return(affectations)
+  idx <- which(!is.na(affectations$id_ventilation) &
+                 trimws(as.character(affectations$id_ventilation)) ==
+                 ancien_id)
+  if (length(idx))
+    affectations$id_ventilation[idx] <- nouveau_id
+  affectations
+}
+
+# Suppression d'une rubrique (décision utilisateur du 26/12/2026) : les
+# affectations qui pointaient sur un identifiant SUPPRIMÉ deviennent
+# « non ventilées » (id_ventilation vidé) — les NOTES LIBRES sont
+# CONSERVÉES (la ligne d'affectation est conservée, seul l'identifiant
+# est vidé). Contrairement aux orphelines importées (E4.5 — jamais
+# supprimées), la suppression faite DANS l'app détache volontairement.
+# Sans effet si ids vides ou affectations vides.
+desaffecter_rubriques <- function(affectations, ids_supprimes) {
+  if (is.null(affectations) || !nrow(affectations))
+    return(affectations)
+  ids_supprimes <- as.character(ids_supprimes)
+  ids_supprimes <- ids_supprimes[!is.na(ids_supprimes) &
+                                 nzchar(trimws(ids_supprimes))]
+  if (!length(ids_supprimes))
+    return(affectations)
+  idx <- which(!is.na(affectations$id_ventilation) &
+                 trimws(as.character(affectations$id_ventilation)) %in%
+                 trimws(ids_supprimes))
+  if (length(idx))
+    affectations$id_ventilation[idx] <- NA_character_
+  affectations
+}
+
+# Suppression de lignes de configuration par INDICE (1-based) — le bouton
+# « Supprimer » PAR LIGNE de la table des rubriques envoie l'indice de la
+# ligne (les lignes sans identifiant, importées incomplètes, sont
+# supprimables aussi).
 retirer_lignes_config <- function(config, index_lignes) {
   if (is.null(config) || !nrow(config))
     return(config_ventilation_vide())
@@ -3900,6 +3992,18 @@ filtres_affectation_ui <- function(dep, config) {
   if (is.null(dep) || !nrow(dep))
     return(NULL)
   sel <- function(id, libelle, choix) {
+    # « __tous__ » DOIT faire partie des choix : sinon un select créé
+    # avec selected = "__tous__" retombe sur la PREMIÈRE valeur (l'exercice
+    # ou la nature les plus anciens) et filtre SILENCIEUSEMENT la table —
+    # bug constaté en validation navigateur du 26/12/2026. Même garde-fou
+    # que filtres_depenses_ui (page Dépenses). Le filtre Rubrique reçoit
+    # déjà « __tous__ » en tête (choix_rub) : le garde est alors sans effet.
+    # Tester la VALEUR, pas names() (les LIBELLÉS — « Toutes », « Rub 1 »…) :
+    # sinon l'option existante n'est pas détectée et le garde AJOUTE un
+    # doublon (bug corrigé le 26/12/2026 — même correction que
+    # filtres_depenses_ui, où statut / rubrique en étaient touchés).
+    if (!("__tous__" %in% choix))
+      choix <- c(setNames("__tous__", "Tous"), choix)
     tags$div(
       class = "filtre-item",
       tags$span(class = "filtre-label", libelle),
@@ -3996,15 +4100,28 @@ bouton_fermer_modale <- function(label = "Annuler") {
   )
 }
 
-# Modale « formulaire rubrique » (E4.1 — AJOUT ou ÉDITION) :
-# identifiant (OBLIGATOIRE, UNIQUE), rubrique (obligatoire), groupe,
-# prévisionnel, notes. La validation BLOQUANTE est côté serveur
-# (valider_rubrique — en cas d'échec : notification d'erreur, la modale
-# reste ouverte). `ligne` : ligne courante (édition) ou NULL (ajout).
-# Vrais inputs Shiny (labels intégrés ; « (obligatoire) » dans le
-# libellé — pas de marqueur * custom). Le prévisionnel est un
+# Modale « formulaire rubrique » (E4.1 — AJOUT ou ÉDITION ; refonte de
+# présentation du 26/12/2026) : identifiant (OBLIGATOIRE, UNIQUE),
+# rubrique (obligatoire), groupe, prévisionnel, notes. La validation
+# BLOQUANTE est côté serveur (valider_rubrique — en cas d'échec :
+# notification d'erreur, la modale reste ouverte). `ligne` : ligne
+# courante (édition) ou NULL (ajout). `groupes` : groupes déjà existants
+# (suggestions du champ Groupe — datalist HTML5, la saisie libre d'un
+# NOUVEAU groupe reste possible). Vrais inputs Shiny (labels intégrés ;
+# « (obligatoire) » dans le libellé). Le prévisionnel est un
 # numericInput (champ vide si NA — la colonne est optionnelle).
-modale_rubrique_ui <- function(ligne = NULL) {
+# Présentation (décisions utilisateur du 26/12/2026) : icône folder ;
+# croix de fermeture dans le coin haut droit (closebutton = FALSE — même
+# mécanisme que la modale de détail) ; contenu enveloppé dans
+# .modale-form-rubrique (largeur intermédiaire, labels semi-gras, texte
+# à la taille des boutons btn-sm, présentation compacte) ; bulles d'aide
+# contextuelles (aide_tip) sur l'identifiant, le groupe et le
+# prévisionnel — textes inspirés de l'onglet « Instructions » de la v1 ;
+# l'identifiant est transformé À LA VOLÉE en snake_case (minuscules, sans
+# accents — script délégué dans le <head>, voir input#vent_cfg_id) ; les
+# suggestions de groupe sont associées au champ par le script
+# shown.bs.modal (datalist #vent_cfg_groupes_list).
+modale_rubrique_ui <- function(ligne = NULL, groupes = character()) {
   val <- function(col, defaut = "") {
     if (is.null(ligne))
       return(defaut)
@@ -4013,24 +4130,111 @@ modale_rubrique_ui <- function(ligne = NULL) {
   }
   prev <- if (is.null(ligne) || is.na(ligne$previsionnel)) NULL else
     as.numeric(ligne$previsionnel)
+  # Croix de fermeture — coin HAUT DROIT (même mécanisme que la modale de
+  # détail : closebutton = FALSE côté appel, une seule croix).
+  fermer_haut <- tags$button(
+    type = "button",
+    class = "modale-fermer-haut",
+    "data-bs-dismiss" = "modal",
+    "aria-label" = "Fermer",
+    icon("xmark")
+  )
+  # Suggestions du champ Groupe : groupes existants, sans doublon ni
+  # valeur vide (datalist — la saisie libre reste possible).
+  grp <- unique(trimws(as.character(groupes %||% character())))
+  grp <- grp[!is.na(grp) & nzchar(grp)]
+  suggestions <- if (length(grp))
+    tags$datalist(id = "vent_cfg_groupes_list",
+                  lapply(grp, function(g) tags$option(value = g)))
+  libelle_aide <- function(texte, tip)
+    tags$span(texte, tags$span(class = "aide-libelle", " "), aide_tip(tip))
   modalDialog(
     title = tags$span(
-      icon("table"),
+      icon("folder"),
       if (is.null(ligne)) " Ajouter une rubrique" else " Modifier une rubrique"
     ),
-    textInput("vent_cfg_id", "Identifiant (obligatoire)",
-              value = val("id_ventilation")),
-    textInput("vent_cfg_rubrique", "Rubrique (obligatoire)",
-              value = val("rubrique")),
-    textInput("vent_cfg_groupe", "Groupe",
-              value = val("groupe")),
-    numericInput("vent_cfg_previsionnel", "Prévisionnel",
-                 value = prev, step = 0.01),
-    textInput("vent_cfg_notes", "Notes", value = val("notes")),
+    tags$div(
+      class = "modale-form-rubrique",
+      fermer_haut,
+      textInput("vent_cfg_id",
+                libelle_aide("Identifiant (obligatoire)",
+                             paste0(
+                               "Nom de code de la rubrique de ventilation — ",
+                               "obligatoire et UNIQUE (c'est la clé utilisée ",
+                               "dans le fichier exporté et pour les ",
+                               "jointures). Privilégiez un nom court : la ",
+                               "saisie est convertie automatiquement en ",
+                               "minuscules, sans accents (snake_case). Un ",
+                               "renommage réaffecte automatiquement les ",
+                               "dépenses déjà associées à cette rubrique.")),
+                value = val("id_ventilation")),
+      textInput("vent_cfg_rubrique", "Rubrique (obligatoire)",
+                value = val("rubrique")),
+      textInput("vent_cfg_groupe",
+                libelle_aide("Groupe",
+                             paste0(
+                               "Optionnel — permet de regrouper plusieurs ",
+                               "rubriques ensemble dans le tableau « ",
+                               "Consommation par rubrique » (sous-totaux par ",
+                               "groupe). Suggestions issues des groupes déjà ",
+                               "existants ; la saisie d'un nouveau groupe ",
+                               "reste possible.")),
+                value = val("groupe")),
+      numericInput("vent_cfg_previsionnel",
+                   libelle_aide("Prévisionnel",
+                                paste0(
+                                  "Montant prévisionnel dédié à cette ",
+                                  "rubrique (en euros). La somme des ",
+                                  "prévisionnels est comparée au budget sur ",
+                                  "la page « Affectation des dépenses ».")),
+                   value = prev, step = 0.01),
+      textInput("vent_cfg_notes", "Notes", value = val("notes")),
+      suggestions
+    ),
     footer = tags$div(
       bouton_fermer_modale("Annuler"),
       actionButton("vent_cfg_sauver", "Enregistrer",
                    icon = icon("check"), class = "btn btn-sm btn-primary")
+    ),
+    easyClose = TRUE,
+    closebutton = FALSE
+  )
+}
+
+# Modale de CONFIRMATION de la suppression d'une rubrique (décision
+# utilisateur du 26/12/2026 — le bouton « Supprimer » PAR LIGNE demande
+# confirmation). `ligne` : ligne courante (identifiant + rubrique) ;
+# `n_aff` : nombre d'affectations pointant sur cet identifiant (le message
+# explique la conséquence : les dépenses deviennent « non ventilées »,
+# notes conservées).
+modale_confirmation_suppression_rubrique_ui <- function(ligne, n_aff = 0L) {
+  id <- trimws(as.character(ligne$id_ventilation %||% NA_character_))
+  rub <- trimws(as.character(ligne$rubrique %||% NA_character_))
+  libelle <- if (!is.na(id) && nzchar(id) &&
+                 !is.na(rub) && nzchar(rub))
+    paste0("[", id, "] ", rub)
+  else if (!is.na(rub) && nzchar(rub)) rub
+  else if (!is.na(id) && nzchar(id)) id
+  else "cette ligne"
+  modalDialog(
+    title = tags$span(icon("triangle-exclamation"),
+                      " Supprimer la rubrique"),
+    tags$p(
+      paste0("Supprimer la rubrique « ", libelle, " » ?")
+    ),
+    if (n_aff > 0)
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        paste0(
+          n_aff, " affectation(s) pointent sur cette rubrique : les dépenses ",
+          "concernées redeviendront « non ventilées » (leurs notes libres ",
+          "sont CONSERVÉES).")
+      ),
+    footer = tags$div(
+      bouton_fermer_modale("Annuler"),
+      actionButton("vent_cfg_supp_confirmer", "Supprimer",
+                   icon = icon("trash"), class = "btn btn-sm btn-danger")
     ),
     easyClose = TRUE
   )
@@ -4101,14 +4305,19 @@ modale_orphelines_ui <- function(orph, config) {
   modalDialog(
     title = tags$span(icon("triangle-exclamation"),
                       " Affectations orphelines"),
-    tags$p(
-      class = "note-explicative",
-      "Ces affectations référencent une dépense non retrouvée (fichier de ",
-      "dépenses non chargé ?) ou une rubrique supprimée. ELLES NE SONT PAS ",
-      "PERDUES : quand le fichier manquant est chargé, les affectations sont ",
-      "rejouées automatiquement."
+    # Wrapper .modale-orphelines : la modale garde la largeur 90 vw (table)
+    # — voir la règle CSS :has() correspondante.
+    tags$div(
+      class = "modale-orphelines",
+      tags$p(
+        class = "note-explicative",
+        "Ces affectations référencent une dépense non retrouvée (fichier de ",
+        "dépenses non chargé ?) ou une rubrique supprimée. ELLES NE SONT PAS ",
+        "PERDUES : quand le fichier manquant est chargé, les affectations sont ",
+        "rejouées automatiquement."
+      ),
+      table_modale(tbl)
     ),
-    table_modale(tbl),
     footer = bouton_fermer_modale("Fermer"),
     easyClose = TRUE
   )
@@ -5266,12 +5475,57 @@ body, .navbar, .btn, .form-control, .form-select {
 .modale-rouge {
   color: #B24C59; /* rouge danger — négatifs */
 }
-/* Modale de détail élargie à 90 % de la largeur du viewport (constat
-   utilisateur du 26/12/2026 — le tableau des lignes brutes MAP débordait
-   de la modale de taille « l »). S'applique aux .modal-dialog de l'app ;
-   la taille Bootstrap reste le repli si ce CSS ne charge pas. */
-.modal-dialog {
+/* Largeurs des modales (décision utilisateur du 26/12/2026 — la règle
+   « 90 vw » ne doit plus viser TOUTES les modales) :
+   - modale de DÉTAIL (tables larges : lignes brutes MAP/SIFAC) et modale
+     des ORPHELINES (table) : 90 % du viewport — comme avant ;
+   - formulaire RUBRIQUE : largeur INTERMÉDIAIRE (680 px — entre la
+     largeur Bootstrap par défaut (500 px) et les 90 vw des modales à
+     tables) ;
+   - autres modales (affectation, confirmations) : largeur Bootstrap par
+     défaut (500 px).
+   :has() cible la .modal-dialog selon le contenu (navigateurs récents —
+   le repli Bootstrap s'applique sinon). */
+.modal-dialog:has(.modale-detail),
+.modal-dialog:has(.modale-orphelines) {
   max-width: 90vw;
+}
+.modal-dialog:has(.modale-form-rubrique) {
+  max-width: 680px;
+}
+/* Formulaire rubrique (modale) — présentation COMPACTE (décision
+   utilisateur du 26/12/2026) : texte à la taille des boutons (btn-sm —
+   0.875 rem), labels en SEMI-GRAS, espacements resserrés entre champs. */
+.modale-form-rubrique {
+  font-size: 0.875rem;
+}
+.modale-form-rubrique .form-label,
+.modale-form-rubrique .control-label {
+  font-weight: 600;
+  margin-bottom: 0.15rem;
+}
+.modale-form-rubrique .form-control {
+  font-size: 0.875rem;
+  padding: 0.3rem 0.55rem;
+}
+.modale-form-rubrique .shiny-input-container {
+  margin-bottom: 0.55rem;
+}
+.modale-form-rubrique .form-group {
+  margin-bottom: 0.55rem;
+}
+/* Boutons d'action PAR LIGNE (colonne Action de la table des rubriques —
+   décision du 26/12/2026) : compacts, alignés, espacement régulier. */
+.actions-ligne {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.action-ligne-btn {
+  --bs-btn-padding-y: 0.1rem;
+  --bs-btn-padding-x: 0.35rem;
+  --bs-btn-font-size: 0.75rem;
+  line-height: 1.2;
 }
 /* Conteneur défilant des tables de la modale : une table plus large que
    la modale (nombreuses colonnes — lignes brutes MAP/SIFAC) défile
@@ -6127,32 +6381,31 @@ page_vent_config <- function() {
   tags$div(
     class = "page-vent",
     card(
-      card_header(icon("table"), "Rubriques de ventilation"),
+      card_header(icon("folder"), "Rubriques de ventilation"),
       tags$p(
         class = "note-explicative",
         icon("circle-info"),
         " Rubriques budgétaires de la ventilation. L'identifiant est ",
-        "obligatoire et unique. Les modifications sont en MÉMOIRE ",
+        "obligatoire et unique. Modifiez ou supprimez une rubrique via les ",
+        "boutons de sa ligne. Les modifications sont en MÉMOIRE ",
         "uniquement : exportez le fichier de ventilation pour les ",
         "conserver."
       ),
-      # Alertes de configuration (non ventilé, sur-ventilation, lignes
-      # incomplètes, doublons — alertes_config_ventilation) : output
-      # dédié (dépend de l'état + du budget).
+      # Alertes de configuration RELATIVES AUX LIGNES (identifiants
+      # manquants, doublons — alertes_config_ventilation) : output dédié
+      # (dépend de l'état). Le couple « budget non ventilé /
+      # sur-ventilation » est affiché sur la page « Affectation des
+      # dépenses » (décision utilisateur du 26/12/2026 — c'est là que les
+      # dépenses sont affectées aux rubriques).
       uiOutput("vent_config_alertes"),
-      # Barre d'actions — boutons STATIQUES (stables) + compteur de
-      # sélection (texte seul, output dédié).
+      # Bouton d'AJOUT — bouton STATIQUE (stable). La modification et la
+      # suppression se font PAR LIGNE (boutons de la colonne Action de la
+      # table — décision du 26/12/2026, la sélection par cases est
+      # supprimée).
       tags$div(
         class = "depenses-actions",
         actionButton("vent_cfg_ajouter", "Ajouter une rubrique",
-                     icon = icon("plus"), class = "btn-sm btn-primary"),
-        actionButton("vent_cfg_modifier", "Modifier",
-                     icon = icon("pen"),
-                     class = "btn-sm btn-outline-secondary"),
-        actionButton("vent_cfg_supprimer", "Supprimer la sélection",
-                     icon = icon("trash"),
-                     class = "btn-sm btn-outline-danger"),
-        uiOutput("vent_cfg_compteur")
+                     icon = icon("plus"), class = "btn-sm btn-primary")
       ),
       reactableOutput("vent_cfg_table")
     )
@@ -6162,6 +6415,12 @@ page_vent_config <- function() {
 page_vent_affectation <- function() {
   tags$div(
     class = "page-vent",
+    # Info « budget non ventilé » + sur-ventilation — DÉPLACÉE ici depuis
+    # la page « Rubriques (configuration) » (décision utilisateur du
+    # 26/12/2026 : c'est sur la page d'AFFECTATION que le budget est
+    # confronté aux rubriques) ; output dédié (dépend de l'état + du
+    # budget).
+    uiOutput("vent_aff_budget_alerte"),
     # Bannière des affectations orphelines (E4.5) — output dédié
     # (dépend de l'état + des dépenses + configuration) ; contient des
     # tags$button + Shiny.setInputValue (PAS d'actionButton — bannière
@@ -6554,6 +6813,45 @@ ui <- tagList(
         });
         document.addEventListener('shiny:connected', initial);
         window.addEventListener('load', initial);
+      })();
+    ")),
+    # Formulaire rubrique (modale) — deux scripts délégués (décision
+    # utilisateur du 26/12/2026) : l'input vit dans une modale RECRIÉE à
+    # chaque ouverture, d'où l'écoute DÉLÉGUÉE à document.
+    #  1. Identifiant : transformation À LA VOLÉE en snake_case —
+    #     minuscules, sans accents (NFD + suppression des diacritiques),
+    #     séquences de caractères non [a-z0-9] -> UN seul underscore.
+    #     Le caret est conservé (position bornée à la nouvelle longueur).
+    #     Sans effet si la valeur est déjà un slug (pas de saut de caret).
+    #  2. Groupe : suggestions (datalist HTML5 #vent_cfg_groupes_list,
+    #     rendu dans la modale avec les groupes existants) associées au
+    #     champ à l'affichage de la modale — la saisie Libre d'un nouveau
+    #     groupe reste possible (datalist = suggestions, pas contrainte).
+    tags$script(HTML("
+      (function() {
+        document.addEventListener('input', function(e) {
+          var el = e.target;
+          if (!el || el.id !== 'vent_cfg_id') return;
+          var brut = el.value;
+          var slug = brut.toLowerCase();
+          if (typeof slug.normalize === 'function')
+            slug = slug.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+          slug = slug.replace(/[^a-z0-9]+/g, '_');
+          if (slug !== brut) {
+            var debut = el.selectionStart;
+            var fin = el.selectionEnd;
+            el.value = slug;
+            try {
+              el.setSelectionRange(
+                Math.min(debut == null ? slug.length : debut, slug.length),
+                Math.min(fin == null ? slug.length : fin, slug.length));
+            } catch (err) { /* ignoré */ }
+          }
+        });
+        document.addEventListener('shown.bs.modal', function() {
+          var inp = document.getElementById('vent_cfg_groupe');
+          if (inp) inp.setAttribute('list', 'vent_cfg_groupes_list');
+        });
       })();
     ")),
     # Impression SEULEMENT d'un tableau (bouton « Imprimer » — décision
@@ -7499,8 +7797,7 @@ server <- function(input, output, session) {
     config = NULL,                  # configuration BRUTE (fichier + modales)
     affectations = NULL,            # état d'affectation (contrat du fichier)
     saisie_locale = FALSE,          # saisie en mémoire absente du fichier
-    sel_affectations = character(), # ids cochés — page d'affectation
-    sel_config = integer()          # indices cochés — page des rubriques
+    sel_affectations = character()  # ids cochés — page d'affectation
   )
 
   # Configuration normalisée POUR L'AFFICHAGE (tableau des dépenses,
@@ -7539,7 +7836,6 @@ server <- function(input, output, session) {
       rv_vent$affectations <- NULL
       rv_vent$saisie_locale <- FALSE
       rv_vent$sel_affectations <- character()
-      rv_vent$sel_config <- integer()
       return()
     }
 
@@ -7565,7 +7861,6 @@ server <- function(input, output, session) {
     rv_vent$affectations <- affectations_depuis_fichier(vent$ventilation)
     rv_vent$saisie_locale <- FALSE
     rv_vent$sel_affectations <- character()
-    rv_vent$sel_config <- integer()
   })
 
   # Table des dépenses : la ventilation vient de l'ÉTAT en mémoire
@@ -7753,7 +8048,9 @@ server <- function(input, output, session) {
     # contenu (modale-fermer-haut, coin haut droit) ; le bouton de pied
     # est COMPACT (btn-sm — décision utilisateur du 26/12/2026).
     showModal(modalDialog(
-      contenu,
+      # Wrapper .modale-detail : conserve la largeur 90 vw (tables larges)
+      # — voir la règle CSS :has() correspondante.
+      tags$div(class = "modale-detail", contenu),
       footer = tags$button(
         type = "button",
         class = "btn btn-sm btn-outline-secondary modale-fermer-bas",
@@ -7791,6 +8088,11 @@ server <- function(input, output, session) {
   # signalées par les alertes), colonnes du contrat uniquement (le
   # surplus hors contrat d'une feuille importée est conservé en mémoire
   # mais pas affiché — la modale n'édite que les 5 colonnes du contrat).
+  # Colonne « Action » : boutons MODIFIER / SUPPRIMER PAR LIGNE
+  # (décision utilisateur du 26/12/2026 — la sélection par cases est
+  # supprimée ; cf. creer_cellule_actions_config). Pas de tri/recherche/
+  # pagination : l'indice de ligne du renderer correspond à la ligne de
+  # l'état brut rv_vent$config.
   output$vent_cfg_table <- renderReactable({
     cfg <- rv_vent$config
     if (is.null(cfg) || !nrow(cfg))
@@ -7799,63 +8101,30 @@ server <- function(input, output, session) {
     tbl <- cfg[, cols, drop = FALSE]
     names(tbl) <- c("Identifiant", "Rubrique", "Groupe", "Prévisionnel",
                     "Notes")
+    tbl$Action <- ""
     reactable_std(
       tbl,
       colonnes_euro = "Prévisionnel",
       colonnes_grasses = c("Identifiant", "Rubrique"),
       colonnes_largeur = c(Identifiant = 120, Rubrique = 220,
                            Groupe = 140, `Prévisionnel` = 120,
-                           Notes = 200),
-      # Sélection multiple (indices dans la table brute — modification /
-      # suppression ; la réinitialisation après changement de données est
-      # automatique, cf. en-tête du bloc).
-      selection = "multiple",
+                           Notes = 200, Action = 100),
+      renderers = list(
+        Action = creer_cellule_actions_config(tbl)
+      ),
       searchable = FALSE,
       pagination = FALSE
     )
   })
 
-  # Indices cochés (table des rubriques).
-  sel_cfg_indices <- reactive({
-    sel <- input$vent_cfg_table__reactable__selected
-    if (is.null(sel) || !length(sel))
-      integer()
-    else
-      as.integer(unlist(sel))
-  })
-
-  output$vent_cfg_compteur <- renderUI({
-    n <- length(sel_cfg_indices())
-    if (!n)
-      return(NULL)
-    tags$span(class = "text-muted small",
-              paste0(n, " ligne(s) sélectionnée(s)"))
-  })
-
-  # Alertes de configuration (port v1, A14 — alertes_config_ventilation) :
-  # budget non ventilé, sur-ventilation, identifiants manquants, doublons.
+  # Alertes de configuration RELATIVES AUX LIGNES (port v1, A14 —
+  # alertes_config_ventilation) : identifiants manquants, doublons. Le
+  # couple « budget non ventilé / sur-ventilation » est affiché sur la
+  # page « Affectation des dépenses » (output$vent_aff_budget_alerte —
+  # décision utilisateur du 26/12/2026).
   output$vent_config_alertes <- renderUI({
     al <- alertes_config_ventilation(rv_vent$config, budget_total())
     alertes <- list()
-    if (!is.null(al$non_ventile)) {
-      alertes[[length(alertes) + 1]] <- tags$p(
-        class = "mb-1",
-        icon("circle-info"),
-        " Budget prévisionnel non ventilé : ",
-        tags$strong(label_euro(al$non_ventile)),
-        " (budget des métadonnées moins la somme des prévisionnels)."
-      )
-    }
-    if (isTRUE(al$sur_ventilation)) {
-      alertes[[length(alertes) + 1]] <- tags$p(
-        class = "mb-1 text-danger",
-        icon("triangle-exclamation"),
-        tags$strong(
-          paste0(" La somme des prévisionnels des rubriques dépasse le ",
-                 "budget prévisionnel total.")
-        )
-      )
-    }
     if (al$ids_manquants > 0) {
       alertes[[length(alertes) + 1]] <- tags$p(
         class = "mb-1 text-danger",
@@ -7885,40 +8154,136 @@ server <- function(input, output, session) {
     tags$div(class = "alert alert-warning py-2", alertes)
   })
 
-  # État d'édition de la modale rubrique (NULL = ajout ; indice 1-based
-  # dans l'état brut = édition).
-  rv_cfg_edition <- reactiveValues(index = NULL)
+  # Info « budget non ventilé » + sur-ventilation — DÉPLACÉE sur la page
+  # « Affectation des dépenses » (décision utilisateur du 26/12/2026 :
+  # c'est là que le budget est confronté aux rubriques). Même source
+  # (alertes_config_ventilation), mêmes libellés qu'avant.
+  output$vent_aff_budget_alerte <- renderUI({
+    al <- alertes_config_ventilation(rv_vent$config, budget_total())
+    alertes <- list()
+    if (!is.null(al$non_ventile)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1",
+        icon("circle-info"),
+        " Budget prévisionnel non ventilé : ",
+        tags$strong(label_euro(al$non_ventile)),
+        " (budget des métadonnées moins la somme des prévisionnels)."
+      )
+    }
+    if (isTRUE(al$sur_ventilation)) {
+      alertes[[length(alertes) + 1]] <- tags$p(
+        class = "mb-1 text-danger",
+        icon("triangle-exclamation"),
+        tags$strong(
+          paste0(" La somme des prévisionnels des rubriques dépasse le ",
+                 "budget prévisionnel total.")
+        )
+      )
+    }
+    if (!length(alertes))
+      return(NULL)
+    tags$div(class = "alert alert-info py-2", alertes)
+  })
+
+  # État d'édition de la modale rubrique :
+  #   - `index` : NULL = ajout ; indice 1-based dans l'état brut = édition ;
+  #   - `index_suppression` : indice en attente de CONFIRMATION dans la
+  #     modale de suppression (décision du 26/12/2026 — le bouton « Supprimer »
+  #     par ligne demande confirmation).
+  rv_cfg_edition <- reactiveValues(index = NULL, index_suppression = NULL)
+
+  # Groupes déjà existants (suggestions du champ Groupe de la modale).
+  groupes_config <- function(cfg) {
+    if (is.null(cfg) || !nrow(cfg) || !"groupe" %in% names(cfg))
+      return(character())
+    as.character(cfg$groupe)
+  }
 
   observeEvent(input$vent_cfg_ajouter, {
     rv_cfg_edition$index <- NULL
-    showModal(modale_rubrique_ui(NULL))
+    showModal(modale_rubrique_ui(NULL,
+                                 groupes = groupes_config(rv_vent$config)))
   }, ignoreInit = TRUE)
 
-  observeEvent(input$vent_cfg_modifier, {
-    idx <- sel_cfg_indices()
-    if (length(idx) != 1) {
-      showNotification(
-        "Sélectionnez exactement une ligne à modifier.",
-        type = "warning")
+  # MODIFIER PAR LIGNE (lien de la colonne Action — input priorité
+  # « event », cf. creer_cellule_actions_config) : indice dans l'état
+  # BRUT (table sans tri/recherche/pagination — cf. commentaire de la
+  # table). La modale d'édition remplace la sélection par cases +
+  # bouton « Modifier » (décision du 26/12/2026).
+  observeEvent(input$vent_cfg_modifier_ligne, {
+    idx <- suppressWarnings(as.integer(input$vent_cfg_modifier_ligne))
+    cfg <- rv_vent$config
+    if (is.na(idx) || is.null(cfg) || !nrow(cfg) ||
+        idx < 1 || idx > nrow(cfg))
       return()
-    }
     rv_cfg_edition$index <- idx
-    showModal(modale_rubrique_ui(rv_vent$config[idx, , drop = FALSE]))
+    showModal(modale_rubrique_ui(
+      cfg[idx, , drop = FALSE],
+      groupes = groupes_config(cfg)))
   }, ignoreInit = TRUE)
 
-  observeEvent(input$vent_cfg_supprimer, {
-    idx <- sel_cfg_indices()
-    if (!length(idx)) {
-      showNotification("Aucune ligne sélectionnée.", type = "warning")
+  # SUPPRIMER PAR LIGNE — ouvre la modale de CONFIRMATION (l'indice est
+  # mémorisé ; la suppression effective a lieu sur
+  # input$vent_cfg_supp_confirmer).
+  observeEvent(input$vent_cfg_supprimer_ligne, {
+    idx <- suppressWarnings(as.integer(input$vent_cfg_supprimer_ligne))
+    cfg <- rv_vent$config
+    if (is.na(idx) || is.null(cfg) || !nrow(cfg) ||
+        idx < 1 || idx > nrow(cfg))
       return()
-    }
-    rv_vent$config <- retirer_lignes_config(rv_vent$config, idx)
+    aff <- rv_vent$affectations
+    id <- if (!is.null(cfg$id_ventilation[idx]))
+      trimws(as.character(cfg$id_ventilation[idx])) else NA_character_
+    n_aff <- if (!is.na(id) && nzchar(id) &&
+                 !is.null(aff) && nrow(aff))
+      sum(!is.na(aff$id_ventilation) &
+            trimws(as.character(aff$id_ventilation)) == id)
+    else 0L
+    rv_cfg_edition$index_suppression <- idx
+    showModal(modale_confirmation_suppression_rubrique_ui(
+      cfg[idx, , drop = FALSE], n_aff = n_aff))
+  }, ignoreInit = TRUE)
+
+  # SUPPRESSION EFFECTIVE (confirmation) — décision utilisateur du
+  # 26/12/2026 : les affectations qui pointaient sur la rubrique
+  # supprimée deviennent « non ventilées » (id_ventilation vidé, NOTES
+  # CONSERVÉES — desaffecter_rubriques) ; ce n'est PAS le cas des
+  # orphelines importées (E4.5 — jamais supprimées). Garde : si un DOUBLON
+  # de l'identifiant subsiste dans la configuration (feuille importée),
+  # les affectations ne sont pas détachées (la rubrique existe toujours).
+  observeEvent(input$vent_cfg_supp_confirmer, {
+    idx <- rv_cfg_edition$index_suppression
+    rv_cfg_edition$index_suppression <- NULL
+    removeModal()
+    cfg <- rv_vent$config
+    if (is.null(idx) || is.na(idx) || is.null(cfg) || !nrow(cfg) ||
+        idx < 1 || idx > nrow(cfg))
+      return()
+    id <- if (!is.null(cfg$id_ventilation[idx]))
+      trimws(as.character(cfg$id_ventilation[idx])) else NA_character_
+    rv_vent$config <- retirer_lignes_config(cfg, idx)
     rv_vent$saisie_locale <- TRUE
-    rv_vent$sel_config <- integer()
+    n_aff <- 0L
+    if (!is.na(id) && nzchar(id)) {
+      aff <- rv_vent$affectations
+      if (!is.null(aff) && nrow(aff)) {
+        n_aff <- sum(!is.na(aff$id_ventilation) &
+                       trimws(as.character(aff$id_ventilation)) == id)
+        subsiste <- id %in% trimws(as.character(
+          rv_vent$config$id_ventilation %||% character()))
+        if (n_aff > 0 && !isTRUE(subsiste)) {
+          rv_vent$affectations <- desaffecter_rubriques(aff, id)
+        }
+      }
+    }
     showNotification(
-      paste0(length(idx), " rubrique(s) supprimée(s). Les affectations ",
-             "qui y pointaient deviennent orphelines (page « Affectation ",
-             "des dépenses »)."),
+      paste0(
+        "Rubrique supprimée.",
+        if (n_aff > 0)
+          paste0(" ", n_aff, " affectation(s) redeviennent « non ventilée(s) »",
+                 " (notes conservées).")
+        else ""
+      ),
       type = "message", duration = 8)
   }, ignoreInit = TRUE)
 
@@ -7959,11 +8324,35 @@ server <- function(input, output, session) {
     rv_vent$config <- maj_ligne_config(cfg, ligne,
                                        id_modifie = id_orig,
                                        index = idx_ed)
+    # RENOMMAGE — propagation aux affectations (décision utilisateur du
+    # 26/12/2026) : les dépenses déjà affectées à la rubrique basculent
+    # sur le NOUVEL identifiant (renommer_rubrique) — un renommage ne
+    # crée donc PAS d'orphelines. Sans effet hors édition, si l'id est
+    # inchangé/vide, ou si aucune affectation ne pointe sur l'ancien id.
+    id_avant <- trimws(as.character(id_orig %||% NA_character_))
+    id_apres <- trimws(as.character(id %||% NA_character_))
+    n_reprop <- 0L
+    if (!is.null(idx_ed) && !is.na(id_avant) && nzchar(id_avant) &&
+        !is.na(id_apres) && nzchar(id_apres) &&
+        !identical(id_avant, id_apres)) {
+      aff <- rv_vent$affectations
+      if (!is.null(aff) && nrow(aff)) {
+        n_reprop <- sum(!is.na(aff$id_ventilation) &
+                          trimws(as.character(aff$id_ventilation)) ==
+                          id_avant)
+        if (n_reprop > 0)
+          rv_vent$affectations <- renommer_rubrique(aff, id_avant, id_apres)
+      }
+    }
     rv_vent$saisie_locale <- TRUE
     removeModal()
     rv_cfg_edition$index <- NULL
     showNotification(
-      if (is.null(idx_ed)) "Rubrique ajoutée." else "Rubrique modifiée.",
+      if (is.null(idx_ed)) "Rubrique ajoutée."
+      else if (n_reprop > 0)
+        paste0("Rubrique modifiée — ", n_reprop,
+               " affectation(s) réaffectée(s) au nouvel identifiant.")
+      else "Rubrique modifiée.",
       type = "message")
   }, ignoreInit = TRUE)
 

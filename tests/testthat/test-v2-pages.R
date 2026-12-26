@@ -821,9 +821,18 @@ test_that("v2 filtres Détail des dépenses : source_depense / ids_cfi_eotp / fi
                "filtre_statut", "filtre_source", "filtre_rubrique"))
     expect_match(ui, id, fixed = TRUE)
   expect_match(ui, "Tous")
+  # RÉGRESSION (bug du 26/12/2026, même famille que filtres_affectation_ui) :
+  # le garde-fou « Tous » testait names() (libellés) au lieu des valeurs →
+  # doublon d'options « __tous__ » pour statut / rubrique. Un select = UNE
+  # option « __tous__ » : 7 selects → 7 occurrences.
+  n_tous <- lengths(regmatches(ui, gregexpr('value="__tous__"', ui)))[[1]]
+  expect_equal(n_tous, 7)
   tbl_sans_vent <- tbl |> dplyr::select(-Ventilation)
   ui2 <- as.character(env$filtres_depenses_ui(tbl_sans_vent, inter))
   expect_false(grepl("filtre_rubrique", ui2, fixed = TRUE))
+  # sans la colonne Ventilation : 6 selects → 6 occurrences
+  n_tous2 <- lengths(regmatches(ui2, gregexpr('value="__tous__"', ui2)))[[1]]
+  expect_equal(n_tous2, 6)
 })
 
 test_that("v2 modale_depense : note de ventilation (style Note, juste après) + deux lignes de tuiles si simplification", {

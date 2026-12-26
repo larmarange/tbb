@@ -133,6 +133,49 @@ test_that("v2 ventilation : retirer_lignes_config — par indice", {
   expect_equal(nrow(env$retirer_lignes_config(NULL, 1)), 0)
 })
 
+test_that("v2 ventilation : renommer_rubrique — propagation aux affectations", {
+  env <- tbb_v2_charger()
+  aff <- tibble::tibble(
+    id_depense = c("d1", "d2", "d3", "d4"),
+    id_ventilation = c("ancien", "autre", NA, "ancien"),
+    notes = c(NA, NA, NA, "note")
+  )
+  # renommage : les lignes pointant sur l'ancien id basculent
+  r <- env$renommer_rubrique(aff, "ancien", "nouveau")
+  expect_equal(r$id_ventilation, c("nouveau", "autre", NA, "nouveau"))
+  expect_equal(r$notes, aff$notes)          # notes intactes
+  expect_equal(nrow(r), 4)                  # aucune ligne perdue/ajoutée
+  # ids vides / égaux / NULL : sans effet
+  expect_equal(env$renommer_rubrique(aff, "", "x"), aff)
+  expect_equal(env$renommer_rubrique(aff, "ancien", "ancien"), aff)
+  expect_equal(env$renommer_rubrique(aff, NA, "x"), aff)
+  expect_null(env$renommer_rubrique(NULL, "a", "b"))
+  # espaces ignorés (normalisation trim des deux côtés)
+  r2 <- env$renommer_rubrique(aff, " ancien ", "nouveau")
+  expect_equal(r2$id_ventilation[1], "nouveau")
+})
+
+test_that("v2 ventilation : desaffecter_rubriques — id vidé, notes conservées", {
+  env <- tbb_v2_charger()
+  aff <- tibble::tibble(
+    id_depense = c("d1", "d2", "d3", "d4"),
+    id_ventilation = c("r1", "r2", NA, "r1"),
+    notes = c("n1", NA, "n3", "n4")
+  )
+  # suppression de r1 : les lignes pointant sur r1 deviennent non ventilées
+  d <- env$desaffecter_rubriques(aff, "r1")
+  expect_equal(d$id_ventilation, c(NA, "r2", NA, NA))
+  expect_equal(d$notes, aff$notes)          # NOTES CONSERVÉES
+  expect_equal(nrow(d), 4)                  # lignes conservées (pas supprimées)
+  # ids vides : sans effet
+  expect_equal(env$desaffecter_rubriques(aff, character()), aff)
+  expect_equal(env$desaffecter_rubriques(aff, NA), aff)
+  expect_null(env$desaffecter_rubriques(NULL, "r1"))
+  # plusieurs identifiants supprimés d'un coup
+  d2 <- env$desaffecter_rubriques(aff, c("r1", "r2"))
+  expect_equal(d2$id_ventilation, rep(NA_character_, 4))
+})
+
 # --- Affectations : état en mémoire ------------------------------
 
 test_that("v2 ventilation : affectations_depuis_fichier — contrat, orphelines conservées", {
@@ -559,6 +602,13 @@ test_that("v2 ventilation E4 : filtres_affectation_ui — selects et sentinelles
   # sentinelles non vides (piège selectize, AGENTS.md)
   expect_match(h, "__tous__")
   expect_match(h, "__non_ventilees__")
+  # RÉGRESSION (bug de validation navigateur du 26/12/2026) : les TROIS
+  # selects (exercice, nature, rubrique) doivent contenir l'option
+  # « __tous__ » — sinon un select créé avec selected = "__tous__"
+  # retombe sur la première valeur et filtre silencieusement la table.
+  # (avant correctif : seul le filtre rubrique l'avait → 1 occurrence.)
+  n_tous <- lengths(regmatches(h, gregexpr('value="__tous__"', h)))[[1]]
+  expect_equal(n_tous, 3)
   # rubriques de la configuration dans le filtre rubrique (libellé
   # « [id] rubrique » — noms_ventilation)
   expect_match(h, "\\[r2\\] Rub 2")
@@ -614,6 +664,37 @@ test_that("v2 ventilation E4 : modale_rubrique_ui — ajout vs édition", {
   expect_match(h_edit, "Rub 1")
   expect_match(h_edit, "150.5")
   expect_match(h_edit, ">n<|value=\"n\"")
+})
+
+test_that("v2 ventilation E4 : modale_rubrique_ui — présentation 26/12/2026", {
+  env <- tbb_v2_charger()
+  # icône folder (tuile + modale — décision utilisateur)
+  h <- paste(as.character(env$modale_rubrique_ui(NULL)), collapse = " ")
+  expect_match(h, "fa-folder|folder")
+  # croix de fermeture en haut à droite (closebutton = FALSE → une seule
+  # croix, celle du contenu)
+  expect_match(h, "modale-fermer-haut")
+  # wrapper de présentation (largeur intermédiaire + compacité — CSS)
+  expect_match(h, "modale-form-rubrique")
+  # bulles d'aide contextuelles (identifiant, groupe, prévisionnel)
+  expect_match(h, "bslib-tooltip|aide-tip")
+  expect_match(h, "snake_case")                    # aide de l'identifiant
+  expect_match(h, "Consommation par rubrique")     # aide du groupe
+  # suggestions de groupe : datalist avec les groupes existants (sans
+  # doublon ni valeur vide) ; saisie libre toujours possible (input texte)
+  h_grp <- paste(as.character(env$modale_rubrique_ui(
+    NULL, groupes = c("logistique", "logistique", "", NA, "mission"))),
+    collapse = " ")
+  expect_match(h_grp, "vent_cfg_groupes_list")
+  expect_match(h_grp, "logistique")
+  expect_match(h_grp, "mission")
+  n_log <- lengths(regmatches(h_grp,
+    gregexpr("value=\"logistique\"", h_grp)))[[1]]
+  expect_equal(n_log, 1)                           # pas de doublon
+  # sans groupes : pas de datalist (input sans suggestion)
+  expect_false(grepl("vent_cfg_groupes_list",
+                     paste(as.character(env$modale_rubrique_ui(NULL)),
+                           collapse = " "), fixed = TRUE))
 })
 
 test_that("v2 ventilation E4 : modale_affectation_ui — choix et iv inconnue", {
@@ -725,15 +806,43 @@ test_that("v2 ventilation E4 : creer_cellule_lien_affectation — onclick, pas d
   expect_false(grepl("affectation_clic", h2, fixed = TRUE))
 })
 
+test_that("v2 ventilation E4 : creer_cellule_actions_config — boutons par ligne", {
+  env <- tbb_v2_charger()
+  tbl <- tibble::tibble(Identifiant = c("r1", NA, "r3"))
+  f <- env$creer_cellule_actions_config(tbl)
+  expect_true(is.function(f))
+  # deux boutons : Modifier (input vent_cfg_modifier_ligne) et Supprimer
+  # (input vent_cfg_supprimer_ligne) — indice de ligne embarqué, priorité
+  # « event », PAS de href (piège reactR/React)
+  h <- paste(as.character(f("", 2)), collapse = " ")
+  expect_match(h, "vent_cfg_modifier_ligne")
+  expect_match(h, "vent_cfg_supprimer_ligne")
+  expect_match(h, ", 2, {priority:", fixed = TRUE)
+  expect_match(h, "fa-pen|pen")
+  expect_match(h, "fa-trash|trash")
+  expect_false(grepl("href", h, fixed = TRUE))
+  # chaque ligne a ses propres indices (capture fixe de tbl — pas de
+  # boucle) : la ligne 1 envoie 1, la ligne 3 envoie 3 (apostrophes
+  # échappées en &#39; par htmltools — d'où fixed = TRUE sur l'indice)
+  expect_match(paste(as.character(f("", 1)), collapse = " "),
+               ", 1, {priority:", fixed = TRUE)
+  expect_match(paste(as.character(f("", 3)), collapse = " "),
+               ", 3, {priority:", fixed = TRUE)
+})
+
 test_that("v2 ventilation E4 : pages — outputs attendus", {
   env <- tbb_v2_charger()
   p1 <- paste(as.character(env$page_vent_config()), collapse = " ")
   expect_match(p1, "vent_cfg_table")
   expect_match(p1, "vent_cfg_ajouter")
-  expect_match(p1, "vent_cfg_modifier")
-  expect_match(p1, "vent_cfg_supprimer")
   expect_match(p1, "vent_config_alertes")
-  expect_match(p1, "vent_cfg_compteur")
+  # décision du 26/12/2026 : sélection par cases supprimée — modification
+  # et suppression PAR LIGNE (colonne Action de la table) ; le compteur de
+  # sélection et les boutons « Modifier » / « Supprimer la sélection »
+  # globaux ont disparu.
+  expect_false(grepl("vent_cfg_modifier", p1, fixed = TRUE))
+  expect_false(grepl("vent_cfg_supprimer", p1, fixed = TRUE))
+  expect_false(grepl("vent_cfg_compteur", p1, fixed = TRUE))
 
   p2 <- paste(as.character(env$page_vent_affectation()), collapse = " ")
   expect_match(p2, "vent_affectation_filtres")
@@ -743,6 +852,9 @@ test_that("v2 ventilation E4 : pages — outputs attendus", {
   expect_match(p2, "vent_lot_vidier")
   expect_match(p2, "vent_lot_compteur")
   expect_match(p2, "vent_orphelines_alerte")
+  # info « budget non ventilé » + sur-ventilation DÉPLACÉE ici depuis la
+  # page « Rubriques (configuration) » (décision du 26/12/2026)
+  expect_match(p2, "vent_aff_budget_alerte")
 
   p3 <- paste(as.character(env$page_vent_conso()), collapse = " ")
   expect_match(p3, "vent_conso_plot_zone")
@@ -789,8 +901,9 @@ test_that("v2 serveur E4 : le fichier importé initialise l'état", {
     expect_equal(nrow(rv_vent$affectations), 32)
     expect_false(rv_vent$saisie_locale)
 
-    # smoke test : la table des rubriques se rend (reactableOutput —
-    # table à sélection) et le compteur (NULL sans sélection) ne plante pas
+    # smoke test : la table des rubriques se rend (reactableOutput — avec
+    # la colonne Action : boutons modifier/supprimer PAR LIGNE, décision
+    # du 26/12/2026) sans sélection de lignes.
     w <- local({
       old <- getOption("shiny.allowoutputreads")
       options(shiny.allowoutputreads = TRUE)
@@ -798,7 +911,6 @@ test_that("v2 serveur E4 : le fichier importé initialise l'état", {
       tryCatch(output[["vent_cfg_table"]], error = function(e) NULL)
     })
     expect_false(is.null(w))
-    expect_null(lit_output_vent(output, "vent_cfg_compteur"))
   })
 })
 
@@ -848,28 +960,138 @@ test_that("v2 serveur E4 : ajout de rubrique — validation bloquante puis succ�
   })
 })
 
-test_that("v2 serveur E4 : suppression de rubriques par sélection", {
+test_that("v2 serveur E4 : renommage d'un identifiant — propagation aux affectations (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # ligne 1 (PRINCESSE) : id + affectations pointant dessus
+    id_avant <- trimws(as.character(rv_vent$config$id_ventilation[1]))
+    idx_aff <- which(rv_vent$affectations$id_ventilation == id_avant)
+    skip_if(length(idx_aff) == 0, "ligne 1 sans affectation (jeu PRINCESSE)")
+    notes_avant <- rv_vent$affectations$notes[idx_aff]
+
+    # modification PAR LIGNE du bouton de la table → édition de la ligne 1
+    session$setInputs(vent_cfg_modifier_ligne = 1)
+    session$flushReact()
+    expect_equal(rv_cfg_edition$index, 1)
+    session$setInputs(
+      vent_cfg_id = paste0(id_avant, "_v2"),
+      vent_cfg_rubrique = "Renommée",
+      vent_cfg_sauver = 1)
+    session$flushReact()
+
+    # configuration : même ligne, nouvel identifiant
+    expect_equal(nrow(rv_vent$config), 8)
+    expect_equal(trimws(as.character(rv_vent$config$id_ventilation[1])),
+                 paste0(id_avant, "_v2"))
+    # affectations PROPAGÉES : nouvel id, notes conservées, aucune
+    # orpheline créée par le renommage (décision du 26/12/2026)
+    expect_equal(rv_vent$affectations$id_ventilation[idx_aff],
+                 rep(paste0(id_avant, "_v2"), length(idx_aff)))
+    expect_equal(rv_vent$affectations$notes[idx_aff], notes_avant)
+    expect_false(any(rv_vent$affectations$id_ventilation == id_avant,
+                     na.rm = TRUE))
+    expect_true(rv_vent$saisie_locale)
+  })
+})
+
+test_that("v2 serveur E4 : info « budget non ventilé » déplacée sur la page d'affectation (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
+    session$flushReact()
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    session$setInputs(
+      metas_ajouter = fil_exemple(f_meta),
+      ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # page « Affectation des dépenses » : le montant non ventilé s'affiche
+    budget <- lit_output_vent(output, "vent_aff_budget_alerte")
+    expect_match(budget, "Budget prévisionnel non ventilé")
+    # page « Rubriques (configuration) » : le montant ne doit PLUS s'y
+    # trouver (déplacé) — seules les alertes relatives aux LIGNES
+    # (identifiants manquants, doublons) restent éventuellement ici.
+    cfg_alertes <- lit_output_vent(output, "vent_config_alertes")
+    if (!is.null(cfg_alertes))
+      expect_false(grepl("non ventilé", cfg_alertes, ignore.case = TRUE))
+  })
+})
+
+test_that("v2 serveur E4 : suppression PAR LIGNE avec confirmation (26/12/2026)", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
     session$flushReact()
     session$setInputs(ventilation_ajouter = fil_vent_princesse())
     session$flushReact()
     n0 <- nrow(rv_vent$config)
+    aff0 <- nrow(rv_vent$affectations)
 
-    # sélection des 2 premières lignes (indices reactable 1-based)
-    session$setInputs(`vent_cfg_table__reactable__selected` = c(1, 2))
+    # ligne choisie : celle qui a le PLUS d'affectations (test parlant)
+    ids <- trimws(as.character(rv_vent$config$id_ventilation))
+    n_aff <- vapply(ids, function(i)
+      sum(!is.na(rv_vent$affectations$id_ventilation) &
+            rv_vent$affectations$id_ventilation == i, na.rm = TRUE),
+      integer(1))
+    skip_if(max(n_aff) == 0, "aucune affectation dans le jeu PRINCESSE")
+    idx_row <- unname(which.max(n_aff))
+    id_row <- ids[idx_row]
+    idx_aff <- which(rv_vent$affectations$id_ventilation == id_row)
+    notes_avant <- rv_vent$affectations$notes[idx_aff]
+
+    # clic « Supprimer » sur la ligne : la modale de CONFIRMATION
+    # s'ouvre, l'état ne change PAS (indice en attente)
+    session$setInputs(vent_cfg_supprimer_ligne = idx_row)
     session$flushReact()
-    session$setInputs(vent_cfg_supprimer = 1)
+    expect_equal(nrow(rv_vent$config), n0)
+    expect_equal(rv_cfg_edition$index_suppression, idx_row)
+
+    # indice invalide : rien ne se passe
+    session$setInputs(vent_cfg_supprimer_ligne = 999L)
     session$flushReact()
-    expect_equal(nrow(rv_vent$config), n0 - 2)
+    expect_equal(nrow(rv_vent$config), n0)
+
+    # confirmation → suppression + les affectations pointant sur la
+    # rubrique deviennent « non ventilées » (id vidé, NOTES CONSERVÉES,
+    # lignes conservées — décision du 26/12/2026)
+    session$setInputs(vent_cfg_supp_confirmer = 1)
+    session$flushReact()
+    expect_equal(nrow(rv_vent$config), n0 - 1)
     expect_true(rv_vent$saisie_locale)
+    expect_null(rv_cfg_edition$index_suppression)
+    expect_false(id_row %in% rv_vent$config$id_ventilation)
+    expect_equal(nrow(rv_vent$affectations), aff0)   # lignes conservées
+    expect_false(any(rv_vent$affectations$id_ventilation == id_row,
+                     na.rm = TRUE))                  # id vidé
+    expect_equal(rv_vent$affectations$notes[idx_aff], notes_avant)
 
-    # sans sélection : l'état ne change pas
-    session$setInputs(`vent_cfg_table__reactable__selected` = list())
+    # confirmation sans suppression en attente : sans effet
+    session$setInputs(vent_cfg_supp_confirmer = 2)
     session$flushReact()
-    session$setInputs(vent_cfg_supprimer = 2)
+    expect_equal(nrow(rv_vent$config), n0 - 1)
+  })
+})
+
+test_that("v2 serveur E4 : modification PAR LIGNE ouvre l'édition (26/12/2026)", {
+  env <- tbb_v2_charger()
+  shiny::testServer(env$server, {
     session$flushReact()
-    expect_equal(nrow(rv_vent$config), n0 - 2)
+    session$setInputs(ventilation_ajouter = fil_vent_princesse())
+    session$flushReact()
+
+    # clic « Modifier » sur la ligne 3 : rv_cfg_edition$index = 3
+    # (la modale est ouverte côté client — en test, seul l'état compte)
+    session$setInputs(vent_cfg_modifier_ligne = 3)
+    session$flushReact()
+    expect_equal(rv_cfg_edition$index, 3)
+
+    # indice invalide : pas d'édition
+    session$setInputs(vent_cfg_modifier_ligne = 0)
+    session$flushReact()
+    expect_equal(rv_cfg_edition$index, 3)
   })
 })
 

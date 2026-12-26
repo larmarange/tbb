@@ -538,14 +538,49 @@ consignées dans `PLAN.md`, chantier D).
   et **ré-initialisé à chaque (ré-)import ou retrait de la puce**, avec
   notification explicite si une saisie en mémoire est écrasée (E4.4 —
   `compter_affectations_eccrasees`, pas de dialogue bloquant).
-  **Page Rubriques** : reactable à sélection + modale formulaire
-  (ajout/édition/suppression ; validation BLOQUANTE `valider_rubrique` —
-  identifiant obligatoire et unique ; édition **par indice**
-  `maj_ligne_config(index =)` — nécessaire pour les lignes importées
-  sans identifiant) ; alertes de configuration
-  (`alertes_config_ventilation` — budget non ventilé, sur-ventilation,
-  lignes sans identifiant, doublons — port v1) ; la suppression d'une
-  rubrique rend orphelines les affectations qui y pointaient (E4.5).
+  **Page Rubriques** : reactable **SANS sélection** — boutons
+  **Modifier / Supprimer PAR LIGNE** (colonne « Action »,
+  `creer_cellule_actions_config` — `tags$button` + `Shiny.setInputValue`
+  priorité event, PAS de `href` — piège reactR ; clé = **indice de ligne**,
+  fiable pour les lignes importées sans identifiant, la table n'ayant ni
+  tri ni recherche ni pagination) — décision utilisateur du 26/12/2026,
+  remplace la sélection par cases + boutons globaux. Modale formulaire
+  (ajout/édition ; validation BLOQUANTE `valider_rubrique` — identifiant
+  obligatoire et unique ; édition **par indice** `maj_ligne_config(index =)`
+  — nécessaire pour les lignes importées sans identifiant) **refondue**
+  (décisions du 26/12/2026) : icône `folder` ; croix de fermeture dans le
+  coin haut droit (`.modale-fermer-haut`, `closebutton = FALSE` — mécanisme
+  de la modale de détail) ; **bulles d'aide contextuelles** (`aide_tip` —
+  identifiant : unicité + nom de code court, groupe : regroupement dans le
+  tableau « Consommation par rubrique », prévisionnel : comparaison au
+  budget — textes inspirés de l'onglet « Instructions » de la v1) ;
+  **conversion snake_case À LA VOLÉE** de l'identifiant (script délégué
+  `input` dans le `<head>` — minuscules, sans accents NFD, espaces et
+  ponctuation → `_`) ; **suggestions des groupes existants** (datalist
+  HTML5 `#vent_cfg_groupes_list`, associée au champ par le script
+  `shown.bs.modal` — `textInput` n'émet pas d'attribut `list` ; saisie
+  libre d'un nouveau groupe toujours possible) ; présentation **compacte**
+  (`.modale-form-rubrique` — texte à la taille des boutons `btn-sm`
+  (0,875 rem), labels **semi-gras** (600), espacements resserrés) et
+  largeur **intermédiaire 680 px** (voir le piège `:has()` ci-dessous).
+  **Renommage d'un identifiant → propagation aux affectations**
+  (`renommer_rubrique` — les dépenses déjà affectées basculent sur le
+  NOUVEL identifiant : un renommage ne crée PAS d'orphelines ; compte
+  annoncé dans la notification). **Suppression d'une rubrique** avec
+  **modale de confirmation** (`modale_confirmation_suppression_rubrique_ui`
+  — annonce le nombre d'affectations concernées) : les affectations qui
+  y pointaient deviennent **non ventilées** (`desaffecter_rubriques` —
+  `id_ventilation` vidé à NA, **notes libres CONSERVÉES**, lignes
+  conservées ; garde : si un DOUBLON de l'identifiant subsiste dans la
+  configuration, pas de désaffectation) — décision utilisateur du
+  26/12/2026, ≠ aux **orphelines importées** (E4.5 — jamais supprimées
+  automatiquement). Alertes de configuration
+  (`alertes_config_ventilation`) **scindées** : « identifiants manquants »
+  + « doublons » (relatifs aux LIGNES) restent sur la page Rubriques
+  (`vent_config_alertes`) ; « budget non ventilé » + « sur-ventilation »
+  sont **déplacées sur la page d'affectation** (`vent_aff_budget_alerte`
+  — décision du 26/12/2026 : c'est là que le budget est confronté aux
+  rubriques).
   **Page Affectation** : filtres dans un output DÉDIÉ
   (`filtres_affectation_ui` — exercice / nature / rubrique / recherche,
   sentinelles non vides) ; **sélection par cases + application par lot**
@@ -820,7 +855,28 @@ Détails SIFAC, Aide.
   choix ? » ; (2) `selectize = FALSE` sur les selects à peu d'options (les
   autres selects de la v2 sont natifs — cohérence). Symptôme à retenir :
   un select selectizé qui s'affiche vide alors que le HTML serveur contient
-  les options.
+  les options. Même famille (bug du 26/12/2026, corrigé le jour même) : le
+  garde-fou « ajouter l'option `__tous__` si absente » des filtres
+  (`filtres_depenses_ui` et `filtres_affectation_ui`) testait
+  `"__tous__" %in% names(choix)` — or `names()` ce sont les LIBELLÉS
+  (« Toutes », « Rub 1 »…), pas les valeurs : le garde ne détectait pas
+  l'option existante pour statut / rubrique et en ajoutait un DOUBLON
+  (9 options `__tous__` au lieu de 7 sur la page Dépenses). Parer :
+  tester la VALEUR (`!("__tous__" %in% choix)`) ; assertion de comptage
+  dans les tests des deux fonctions.
+- **Le CSS de l'app l'emporte sur Bootstrap pour `.modal-dialog`** (v2,
+  26/12/2026) : `tags$style(HTML(css_tbb))` est injecté dans `tags$head`
+  APRÈS le CSS de bslib — à spécificité égale (`.modal-dialog`), l'ordre
+  source donne gain de cause à l'app. Une règle globale
+  `.modal-dialog { max-width: 90vw }` (modale de détail, tables larges)
+  s'appliquait DONC à TOUTES les modales (formulaire rubrique inclus —
+  mesuré : 725 px sur une fenêtre de 806 px). Parer avec du **`:has()`
+  scopé par contenu** : `.modal-dialog:has(.modale-detail)` /
+  `:has(.modale-orphelines)` gardent 90 vw, `:has(.modale-form-rubrique)`
+  fait 680 px (largeur intermédiaire), les autres retombent au défaut
+  Bootstrap (500 px) — le repli s'applique nativement si `:has()` n'est
+  pas supporté. Wrappers requis : `.modale-detail` (au `showModal` de la
+  modale de détail), `.modale-orphelines`, `.modale-form-rubrique`.
 - **Shiny conserve `input$` après le démontage** d'un élément DOM (vérifié par
   test, C1) : la valeur n'est écrasée que par le **remontage** (valeur par
   défaut renvoyée par le binding). D'où, pour des inputs recréés dans un
