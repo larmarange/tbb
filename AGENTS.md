@@ -270,7 +270,7 @@ consignées dans `PLAN.md`, chantier D).
   utilisateur du 26/12/2026)** : au démarrage, seuls « Synthèse » et
   « Aide » sont accessibles ; les autres entrées dépendent des sources
   chargées (critère « au moins un fichier valide », celui de la
-  checklist « Premiers pas ») — « Consommation annuelle » et « Détail
+  checklist « Premiers pas ») — « Vue annuelle » et « Détail
   des dépenses » : métadonnées OU MAP OU SIFAC ; « Détails MAP » /
   « Détails SIFAC » : le fichier correspondant ; « Ventilation
   budgétaire » : au moins une source chargée (dépenses à affecter, ou
@@ -283,8 +283,10 @@ consignées dans `PLAN.md`, chantier D).
   `<head>`, clé = TITRE de l'onglet — ids bslib aléatoires) masque les
   `<li>` et menus, avec un **défaut navbar minimale** avant le premier
   message (état initial correct sans fichier chargé).
-  **Pages E1 (26/12/2026)** : « Consommation annuelle » et « Détail des
-  dépenses » implémentées (avant E2). Consommation annuelle : graphe
+  **Pages E1 (26/12/2026)** : « Vue annuelle » (ex-« Prévisionnel &
+  Consommation annuelle », renommé le 26/12/2026 — JS de nav et tiroir
+  d'aide re-calés sur le nouveau titre) et « Détail des
+  dépenses » implémentées (avant E2). Vue annuelle : graphe
   ggplot **statique** (décision D5 — PNG via `plotOutput`, comme la v1 ;
   libellés de l'axe x tournés à 45° pour éviter le chevauchement ;
   **pas de colonne « TOTAL »** — la barre TOTAL écrasait les années, la
@@ -297,11 +299,48 @@ consignées dans `PLAN.md`, chantier D).
   (natures consommées sans prévisionnel) ; fonctions pures
   `tableau_consommation_annuelle(conso, rep)`,
   `alertes_natures_sans_previsionnel(conso, rep)`,
-  `plot_conso_annuelle(conso, rep)`. Détail des dépenses : tableau
+  `plot_conso_annuelle(conso, rep)`. Tuile **« Consommation par
+  exercice, CFI et eOTP »** (décision du 26/12/2026, PLAN.md S9) :
+  tableau agrégé par compte (`tableau_conso_exercice_cfi_eotp`, depuis
+  `tableau_agrege(tbl_inter())`) — la nature reste colonne (clé de
+  l'agrégat) mais pas du titre ; colonnes Exercice / CFI / eOTP en
+  **largeur réduite**. **Mises en forme IDENTIQUES au détail des
+  dépenses (décision du 26/12/2026)** : `tableau_conso_exercice_cfi_eotp`
+  est une table **NUMÉRIQUE** (comme `tbl_depenses` — statuts /
+  surbrillance / info-bulle calculés depuis les valeurs numériques),
+  montants **formatés par reactable** (`colFormat`, locale « fr » —
+  « 1 234,56 € » ; décision du 26/12/2026 : les DONNÉES restent
+  numériques pour le tri et la détection des non-nuls / négatifs /
+  zéros ; `label_euro` **seulement dans les renderers** — tag statut
+  Total, info-bulle AE/CP) ; colonne **« Total »
+  en gras + tags de statut** (`statuts_colonne_total`) ;
+  **surbrillance des composantes non nulles** (fond clair de leur
+  couleur + gras — Réservé / Engagé (non payé) / Payé / Bloqué) ;
+  **négatifs en rouge et zéros grisés** (`style_rouge_negatif` avec
+  `gris_si_nul = TRUE` — rouge danger `#B24C59`, gris `#9a938c`).
+  Valeurs brutes AE/CP (S1) portées en colonnes **masquées**
+  (numériques) et exposées en **info-bulle** sur « **Engagé (non
+  payé)** » (`creer_cellule_survol_ae_cp` — « AE consommés : X € - CP
+  consommés : Y € », signe moins, une seule ligne ; lignes non-MAP sans
+  info-bulle) ; **AVANT simplification** (texte sous le titre, classe
+  `.note-explicative` ; l'option « Simplification AE » ne l'affecte
+  pas) ; réactif partagé `tbl_inter()` consommé par `depenses()` et
+  cette tuile.
+  Détail des
+  dépenses : tableau
   reactable (`tbl_depenses(dep, vent, config)` — colonnes « Identifiant »
   et « Ventilation » dès qu'un fichier de ventilation valide est chargé)
   + explications (dont simplification MAP quand des fichiers MAP sont
-  chargés) + exports CSV/Excel/ODS/impression. **Colonne « Total » en tags
+  chargés) + exports CSV/Excel/ODS/impression. **Montants NUMÉRIQUES
+  formatés par reactable** (`colFormat`, locale « fr » — « 1 234,56 € »
+  ; décision du 26/12/2026 : tri numérique + détection des non-nuls /
+  négatifs / zéros conservées, exports fichiers intacts ; `label_euro`
+  seulement dans le renderer du tag statut « Total ») ; table
+  d'impression identique
+  (WYSIWYG). **Montants négatifs en rouge** (`style_rouge_negatif` —
+  reports d'engagement visibles en rouge quand la simplification est
+  désactivée, décision du 26/12/2026, même traitement que la tuile
+  « Consommation par exercice »). **Colonne « Total » en tags
   colorés de statut** (décision utilisateur du 26/12/2026) :
   `statut_depense()` (PURE, calculée APRÈS simplification — les composantes
   en entrée sont celles affichées) attribue à chaque dépense un libellé +
@@ -574,6 +613,18 @@ Détails SIFAC, Aide.
   `session$flushReact()` en première instruction du bloc de test. D'où aussi
   l'extraction de la logique d'état des chips en fonctions pures testables
   hors session (`chip_ajouter` / `chip_retirer` / `fusionner_map`, E2).
+- **Closures capturées dans une boucle `for` + évaluation paresseuse des
+  arguments R** (bug v2 du 26/12/2026, `reactable_std`) : une fonction
+  anonyme construite dans la boucle qui référence une variable **réaffectée
+  à chaque itération** (`fragments`) la lit dans son **dernier état** au
+  moment de l'appel — et l'IIFE `(function(x) ...)(variable)` **ne suffit
+  pas** : la promesse n'est forcée qu'à sa première lecture (donc après la
+  boucle). Parer avec `force(x)` **dans** l'IIFE (fige la valeur pendant
+  l'itération) — même famille que `force(fond)` dans
+  `creer_style_surbrillance`. Symptôme : styles composés (surbrillance +
+  gras + rouge) vides ou uniformes sur toutes les colonnes. Test de
+  régression : « v2 reactable_std : paramètre styles » (inspecte les
+  styles ÉVALUÉS stockés dans `att$columns[[i]]$style`).
 - `import_config_ventilation()` teste `is.null(metas()$nom) && is.null(depenses())`
   (conditions peut-être trop restrictives) — prudence en touchant la ventilation.
 - `v1/rapport.Rmd` est copié dans `tempdir()` avant rendu (permissions en

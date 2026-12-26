@@ -413,16 +413,6 @@ test_that("v2 statut_depense : vectorisée (une ligne par dépense)", {
                  "Solde négatif"))
 })
 
-test_that("v2 formater_montant_tableau : format des montants (tag Total)", {
-  env <- tbb_v2_charger()
-  # Identique au rendu colFormat(digits = 2, separators = FALSE) : 2
-  # décimales, virgule, PAS de séparateur de milliers
-  expect_equal(env$formater_montant_tableau(104778.7955), "104778,80")
-  expect_equal(env$formater_montant_tableau(-20.51), "-20,51")
-  expect_equal(env$formater_montant_tableau(0.18), "0,18")
-  expect_equal(env$formater_montant_tableau(NA), "")
-})
-
 test_that("v2 creer_cellule_statut : tag coloré + info-bulle, ou valeur brute", {
   env <- tbb_v2_charger()
   statuts <- list(
@@ -433,17 +423,143 @@ test_that("v2 creer_cellule_statut : tag coloré + info-bulle, ou valeur brute",
 
   # Avec statut : tag .badge-statut, fond = couleur du statut, texte lisible
   # (fg_lisible — vert payé → blanc, décision du 26/12/2026), libellé en
-  # info-bulle native (title), montant formaté
+  # info-bulle native (title), montant NUMÉRIQUE formaté en label_euro
   tag <- cellule(1234.5, 1)
   expect_s3_class(tag, "shiny.tag")
   expect_equal(tag$attribs$class, "badge-statut")
   expect_equal(tag$attribs$title, "Totalement payée")
   expect_match(tag$attribs$style, "background-color: #228833")
   expect_match(tag$attribs$style, "color: #ffffff")
-  expect_equal(as.character(tag$children[[1]]), "1234,50")
+  expect_equal(as.character(tag$children[[1]]), "1 234,50 €")
 
-  # Sans statut : valeur brute formatée (pas de tag)
-  expect_equal(cellule(99.9, 2), "99,90")
+  # Sans statut : valeur numérique formatée en label_euro (pas de tag)
+  expect_equal(cellule(99.9, 2), "99,90 €")
+
+  # Cellule DÉJÀ formatée pour l'affichage (chaîne label_euro — décision
+  # du 26/12/2026) : reprise telle quelle, avec ou sans statut
+  tag2 <- cellule("1 234,50 €", 1)
+  expect_equal(as.character(tag2$children[[1]]), "1 234,50 €")
+  expect_equal(cellule("99,90 €", 2), "99,90 €")
+})
+
+test_that("v2 creer_style_surbrillance : non-nuls détectés en numérique ET en chaînes label_euro", {
+  env <- tbb_v2_charger()
+  style <- env$creer_style_surbrillance("#eeeeee")
+
+  # numérique (comportement historique) : 0 et NA non surbrillés
+  expect_null(style(0, 1))
+  expect_null(style(NA_real_, 1))
+  expect_equal(style(12.5, 1), list(background = "#eeeeee",
+                                    fontWeight = "bold"))
+
+  # chaînes label_euro (décision du 26/12/2026) : « 0,00 € » et « — »
+  # (marqueurs du vide et du zéro) non surbrillés ; montants non nuls
+  # (y compris négatifs) surbrillés
+  expect_null(style("0,00 €", 1))
+  expect_null(style("—", 1))
+  expect_equal(style("1 234,50 €", 1), list(background = "#eeeeee",
+                                            fontWeight = "bold"))
+  expect_equal(style("-20,51 €", 1), list(background = "#eeeeee",
+                                          fontWeight = "bold"))
+})
+
+test_that("v2 style_rouge_negatif : rouge du thème sur les négatifs (chaînes label_euro et numériques)", {
+  env <- tbb_v2_charger()
+  style <- env$style_rouge_negatif()
+  rouge <- list(color = unname(env$couleurs_depenses$bloque))
+
+  # chaînes label_euro : le signe moins préfixe la chaîne -> rouge
+  expect_equal(style("-3 374,00 €", 1), rouge)
+  expect_equal(style("-0,50 €", 1), rouge)
+  # positifs / zéro / vide : pas de style
+  expect_null(style("150,00 €", 1))
+  expect_null(style("0,00 €", 1))
+  expect_null(style("—", 1))
+  expect_null(style(NA_character_, 1))
+
+  # numériques : value < 0 -> rouge
+  expect_equal(style(-3374, 1), rouge)
+  expect_null(style(150, 1))
+  expect_null(style(0, 1))
+  expect_null(style(NA_real_, 1))
+})
+
+test_that("v2 style_rouge_negatif(gris_si_nul = TRUE) : zéros grisés, négatifs toujours rouges", {
+  env <- tbb_v2_charger()
+  style <- env$style_rouge_negatif(gris_si_nul = TRUE)
+  rouge <- list(color = unname(env$couleurs_depenses$bloque))
+  gris  <- list(color = "#9a938c")
+
+  # chaînes label_euro : négatif -> rouge (priorité) ; « 0,00 € » -> gris ;
+  # positif / vide -> pas de style
+  expect_equal(style("-3 374,00 €", 1), rouge)
+  expect_equal(style("0,00 €", 1), gris)
+  expect_null(style("150,00 €", 1))
+  expect_null(style("—", 1))
+  expect_null(style(NA_character_, 1))
+
+  # numériques : value < 0 -> rouge ; value == 0 -> gris ; positif -> NULL
+  expect_equal(style(-3374, 1), rouge)
+  expect_equal(style(0, 1), gris)
+  expect_null(style(150, 1))
+  expect_null(style(NA_real_, 1))
+})
+
+test_that("v2 reactable_std : paramètre styles (composition gras + rouge si négatif)", {
+  env <- tbb_v2_charger()
+  tbl <- tibble::tibble(
+    Exercice = c(2025L, 2026L),
+    Total = c(70, -3374),
+    `Réservé` = c(0, 100),
+    `Engagé (non payé)` = c(0, -3374)
+  )
+  # « Total » cumule gras (colonnes_grasses) et rouge si négatif (styles) ;
+  # « Réservé » cumule surbrillance des non-nuls et rouge ; « Engagé » :
+  # rouge seul.
+  rt <- env$reactable_std(
+    tbl,
+    colonnes_grasses = c("Exercice", "Total"),
+    surbrillance_non_nul = c(`Réservé` = "#DDCC77"),
+    styles = list(
+      Total = env$style_rouge_negatif(),
+      `Réservé` = env$style_rouge_negatif(),
+      `Engagé (non payé)` = env$style_rouge_negatif()
+    )
+  )
+  expect_s3_class(rt, "reactable")
+  # RÉGRESSION (closure en boucle + évaluation PARESSEUSE des arguments —
+  # bug du 26/12/2026 : `fragments` réaffecté à chaque itération de la
+  # boucle, la closure composée lisait sa DERNIÈRE valeur au rendu —
+  # styles vides ou uniformes). Chaque colonne doit recevoir SES fragments
+  # à elle. On inspecte les styles ÉVALUÉS stockés dans le widget
+  # (att$columns[[i]]$style = liste de listes CSS, une par ligne).
+  att <- rt$x$tag$attribs
+  styles_col <- function(id)
+    att$columns[[which(vapply(att$columns,
+                              function(c) c$id == id, logical(1)))]]$style
+  # Exercice (fragment unique : gras)
+  expect_equal(styles_col("Exercice")[[1]]$fontWeight, "bold")
+  # Total (2 fragments : gras + rouge) : gras SUR TOUTES les lignes,
+  # rouge SEULEMENT sur la ligne négative ; PAS de background (la
+  # surbrillance n'est pas demandée sur « Total » — un background
+  # trahirait les fragments d'une AUTRE colonne)
+  st <- styles_col("Total")
+  expect_equal(st[[1]]$fontWeight, "bold")
+  expect_null(st[[1]]$color)
+  expect_null(st[[1]]$background)
+  expect_equal(st[[2]]$fontWeight, "bold")
+  expect_equal(st[[2]]$color, unname(env$couleurs_depenses$bloque))
+  # Réservé (2 fragments : surbrillance + rouge) : zéro → pas de style
+  # (gris_si_nul FALSE) ; non nul → fond pastel + gras
+  st_r <- styles_col("Réservé")
+  expect_length(st_r[[1]], 0)
+  expect_equal(st_r[[2]]$background, env$teinte_cellule("#DDCC77"))
+  expect_equal(st_r[[2]]$fontWeight, "bold")
+  # Engagé (1 fragment : rouge) — DERNIÈRE colonne de la boucle ici :
+  # avec le bug, les colonnes précédentes hériteraient de SES fragments
+  st_e <- styles_col("Engagé (non payé)")
+  expect_length(st_e[[1]], 0)
+  expect_equal(st_e[[2]]$color, unname(env$couleurs_depenses$bloque))
 })
 
 test_that("v2 creer_cellule_description : info-bulle sur le descriptif", {

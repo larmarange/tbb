@@ -137,6 +137,85 @@ test_that("v2 tableau_agrege : granularité (année, nature, cfi, eotp), perd id
   expect_equal(sum(agr$montant), sum(dep$montant), tolerance = 1e-8)
 })
 
+test_that("v2 tableau_conso_exercice_cfi_eotp : libellés FR, ordre figé, table NUMÉRIQUE (formatage au rendu), auxiliaires masqués (S1)", {
+  env <- tbb_v2_charger()
+  m <- env$nettoyer_map(map_multi())
+  inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
+  tbl <- env$tableau_conso_exercice_cfi_eotp(inter)
+  agr <- env$tableau_agrege(inter)
+
+  # contrat d'affichage : libellés français, ordre figé (tuile « Vue
+  # annuelle » — décision du 26/12/2026) ; les colonnes masquées AE/CP
+  # (info-bulle sur « Engagé (non payé) ») sont portées EN FIN du tableau
+  expect_equal(
+    names(tbl),
+    c("Exercice", "Nature de la dépense", "CFI", "eOTP", "Total",
+      "Réservé", "Engagé (non payé)", "Payé", "Bloqué",
+      "AE consommés", "CP consommés")
+  )
+  # auxiliaires bruts ae/cp/bf/sr exclus en tant que tels (S1) ; les
+  # colonnes françaises « AE consommés » / « CP consommés » sont masquées
+  # à l'affichage (cols_conso_exercice_cfi_eotp_cachees) et RESTENT
+  # numériques (l'info-bulle les formate elle-même)
+  expect_false(any(c("ae", "cp", "bf", "sr") %in% names(tbl)))
+  expect_true(all(env$cols_conso_exercice_cfi_eotp_cachees %in% names(tbl)))
+  expect_true(all(vapply(tbl[env$cols_conso_exercice_cfi_eotp_cachees],
+                         is.numeric, logical(1))))
+  # une ligne par compte (année, nature, cfi, eotp) — même granularité que
+  # tableau_agrege
+  expect_equal(nrow(tbl), 3L)
+  # table NUMÉRIQUE (décision du 26/12/2026 — comme tbl_depenses) : les
+  # montants sont identiques à l'agrégat sous-jacent (mêmes lignes, même
+  # ordre) ; le formatage est fait par reactable (colFormat, locale fr),
+  # pour que statuts / surbrillance / info-bulle AE/CP se calculent
+  # depuis les valeurs numériques (tri numérique conservé).
+  expect_equal(tbl$Total, agr$montant)
+  expect_true(all(vapply(tbl[c("Total", "Réservé", "Engagé (non payé)",
+                               "Payé", "Bloqué")],
+                         is.numeric, logical(1))))
+  # valeurs clés du fixture : la facture F1 (2020, CFI 196CVN, eOTP « — »)
+  f1 <- tbl[grepl("196CVN", tbl$CFI), ]
+  expect_equal(f1$eOTP, "\u2014")
+  expect_equal(f1$Total, 70)  # 0 (réserve) + 0 (engagé) + 70 (payé)
+  # NULL si pas de données
+  expect_null(env$tableau_conso_exercice_cfi_eotp(NULL))
+})
+
+test_that("v2 creer_cellule_survol_ae_cp : info-bulle « AE consommés : X € - CP consommés : Y € » sur « Engagé (non payé) »", {
+  env <- tbb_v2_charger()
+  m <- env$nettoyer_map(map_multi())
+  inter <- env$tableau_intermediaire(NULL, NULL, m, NULL)
+  tbl <- env$tableau_conso_exercice_cfi_eotp(inter)
+  r <- env$creer_cellule_survol_ae_cp(tbl)
+
+  # Ligne MAP (AE/CP non NA) : tag avec info-bulle native, UNE seule
+  # ligne, signe moins entre AE et CP. `valeur` est numérique (table
+  # numérique — tri) : le renderer la formate en label_euro DANS le tag
+  # (colFormat étant court-circuité par `cell`), et formate AE/CP dans
+  # le title.
+  i_map <- which(!is.na(tbl$`AE consommés`))[1]
+  engage <- tbl$`Engagé (non payé)`[i_map]
+  span <- r(engage, i_map)
+  expect_equal(span$attribs$class, "description-survol")
+  expect_equal(
+    span$attribs$title,
+    paste0("AE consommés : ", env$label_euro(tbl$`AE consommés`[i_map]),
+           " - CP consommés : ", env$label_euro(tbl$`CP consommés`[i_map]))
+  )
+  expect_false(grepl("\n", span$attribs$title, fixed = TRUE)) # une seule ligne
+  expect_equal(span$children[[1]], env$label_euro(engage))
+
+  # Ligne dont AE et CP sont tous deux NA (source non-MAP) : pas
+  # d'info-bulle — valeur formatée label_euro (pas de tag).
+  pers <- tibble::tibble(id = "p1", annee = 2025, description = "RH",
+                         reserve = 100, paye = 50, notes = "")
+  tbl2 <- env$tableau_conso_exercice_cfi_eotp(
+    env$tableau_intermediaire(pers, NULL, NULL, NULL))
+  out <- env$creer_cellule_survol_ae_cp(tbl2)(tbl2$`Engagé (non payé)`[1], 1)
+  expect_null(attr(out, "attribs"))
+  expect_equal(out, env$label_euro(tbl2$`Engagé (non payé)`[1]))
+})
+
 # --- Équivalence sur jeux réelles (le gardez-fil « ne casse rien ») --------
 
 # Compare assembler_depenses() (chemin actuel) et

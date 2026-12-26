@@ -870,20 +870,72 @@ lang_fr <- reactableLang(
 #     (« Notes », absente du vecteur → NA → col2rgb(NA) = BLANC). `force(fond)`
 #     évalue la promesse PENDANT l'itération (col encore correct) et fige la
 #     valeur dans l'environnement d'exécution.
+# Cellules NUMÉRIQUES (cas de l'application — les montants restent
+# numériques pour le tri) : non nulle si réellement non nulle
+# (est_virtuellement_nul — tolérance demi-centime, ALIGNÉE sur l'arrondi
+# 2 décimales de colFormat, pour éviter qu'un résidu flottant type 1e-13
+# soit surligné alors qu'affiché « 0,00 € »). Chaînes label_euro
+# (rétrocompatibilité) : non nulles si non vides et différentes des
+# marqueurs « — » (NA) et « 0,00 € » (zéro).
 creer_style_surbrillance <- function(fond) {
   force(fond)
+  marqueurs <- c(label_euro(NA_real_), label_euro(0))
   function(value, rowIndex) {
-    if (!is.na(value) && is.numeric(value) && value != 0) {
+    non_nul <- if (is.numeric(value)) {
+      !is.na(value) && !est_virtuellement_nul(value)
+    } else if (is.character(value)) {
+      !is.na(value) && nzchar(value) && !(value %in% marqueurs)
+    } else {
+      FALSE
+    }
+    if (non_nul) {
       list(background = fond, fontWeight = "bold")
     }
+  }
+}
+
+# Style des montants NÉGATIFS (décision utilisateur du 26/12/2026) :
+# en rouge du thème (danger — #B24C59, synchronisé sur
+# couleurs_depenses$bloque, « situation problématique ») — reports
+# d'engagement de la tuile « Consommation par exercice, CFI et eOTP »
+# et détail des dépenses (simplification désactivée). Cellules
+# NUMÉRIQUES (cas de l'application — montants numériques pour le tri) :
+# rouge si réellement négatif (value < -tolerance_euros, aligné sur
+# l'arrondi 2 décimales de colFormat), gris si nul quand
+# `gris_si_nul = TRUE` (texte gris atténué #9a938c — tuile, décision du
+# 26/12/2026) ; le rouge garde la priorité (un négatif n'est pas « nul »).
+# Chaînes label_euro (rétrocompatibilité) : signe moins en préfixe.
+style_rouge_negatif <- function(gris_si_nul = FALSE) {
+  marque_nul <- label_euro(0) # « 0,00 € »
+  function(value, rowIndex) {
+    if (is.numeric(value)) {
+      if (!is.na(value) && value < -tolerance_euros)
+        return(list(color = unname(couleurs_depenses$bloque)))
+      if (isTRUE(gris_si_nul) && est_virtuellement_nul(value))
+        return(list(color = "#9a938c"))
+      return(NULL)
+    }
+    if (is.character(value) && !is.na(value)) {
+      v <- trimws(value)
+      if (startsWith(v, "-"))
+        return(list(color = unname(couleurs_depenses$bloque)))
+      if (isTRUE(gris_si_nul) && identical(v, marque_nul))
+        return(list(color = "#9a938c"))
+    }
+    NULL
   }
 }
 
 # Tableau de données standard — reactable avec pagination native (seule
 # la page courante est rendue dans le DOM), recherche et interface en
 # français. Les NA s'affichent en cellules vides (comme DT).
-#   colonnes_euro    : colonnes numériques formatées en montants
-#                      (2 décimales, sans séparateur de milliers) ;
+#   colonnes_euro    : colonnes numériques formatées en montants PAR
+#                      REACTABLE (colFormat, locale « fr » : 2 décimales,
+#                      séparateur de milliers, suffixe « € » — « 1 234,56 € »).
+#                      Les DONNÉES restent NUMÉRIQUES (tri numérique, détection
+#                      des non-nuls/négatifs/zéros) — décision du 26/12/2026
+#                      (le label_euro pré-formaté en chaînes cassait le tri et
+#                      la surbrillance) ;
 #   colonnes_grasses : colonnes en gras ;
 #   colonnes_largeur : largeurs de colonnes (vecteur nommé, en pixels).
 #                      Les colonnes SANS largeur partagée l'espace restant
@@ -932,7 +984,8 @@ reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
                           tags_statut = NULL,
                           show_page_size = FALSE,
                           colonnes_cachees = NULL,
-                          renderers = NULL) {
+                          renderers = NULL,
+                          styles = NULL) {
   colonnes <- list()
   presentes <- colnames(data)
   candidates <- union(union(colonnes_euro, colonnes_grasses),
@@ -945,12 +998,52 @@ reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
     candidates <- union(candidates, colonnes_cachees)
   if (!is.null(renderers))
     candidates <- union(candidates, names(renderers))
+  if (!is.null(styles))
+    candidates <- union(candidates, names(styles))
   for (col in intersect(candidates, presentes)) {
-    style_col <- if (!is.null(surbrillance_non_nul) &&
-                      col %in% names(surbrillance_non_nul)) {
-      creer_style_surbrillance(teinte_cellule(unname(surbrillance_non_nul[col])))
-    } else if (col %in% colonnes_grasses) {
-      list(fontWeight = "bold")
+    # Styles COMPOSÉS quand une colonne cumule (ex. « Total » gras +
+    # rouge si négatif) : surbrillance des non-nuls, gras, styles
+    # personnalisés (paramètre `styles`, liste nommée colonne ->
+    # fonction(value, rowIndex) -> liste CSS).
+    fragments <- list()
+    if (!is.null(surbrillance_non_nul) &&
+        col %in% names(surbrillance_non_nul))
+      fragments <- c(fragments, list(
+        creer_style_surbrillance(
+          teinte_cellule(unname(surbrillance_non_nul[col])))))
+    if (col %in% colonnes_grasses)
+      fragments <- c(fragments, list(function(value, rowIndex) {
+        list(fontWeight = "bold")
+      }))
+    if (!is.null(styles) && col %in% names(styles))
+      fragments <- c(fragments, list(styles[[col]]))
+    style_col <- if (!length(fragments)) {
+      NULL
+    } else if (length(fragments) == 1) {
+      fragments[[1]]
+    } else {
+      # PIÈGE ÉVITÉ (closure en boucle — MÊME famille que force(fond) dans
+      # creer_style_surbrillance) : `fragments` est RÉAFFECTÉ à chaque
+      # itération de la boucle `for`. Deux pièges cumulés :
+      #  1. une closure anonyme capturée dans l'environnement de la boucle
+      #     lirait `fragments` dans son DERNIER état (post-boucle) ;
+      #  2. l'IIFE seul ne suffit PAS : R évalue les arguments PARESSEUSE-
+      #     MENT — la promesse `frags` n'est forcée qu'à sa PREMIÈRE
+      #     lecture dans la closure interne, donc AUSSI après la boucle.
+      # `force(frags)` évalue la promesse PENDANT l'itération (valeur
+      # courante de `fragments`) et fige le résultat dans l'environnement
+      # d'exécution de l'IIFE. Bug constaté sans cela : styles composés
+      # vides ou uniformes (surbrillance + gras du Total absents —
+      # diagnostic du 26/12/2026).
+      (function(frags) {
+        force(frags)
+        function(value, rowIndex) {
+          out <- list()
+          for (f in frags)
+            out <- c(out, f(value, rowIndex))
+          out
+        }
+      })(fragments)
     }
     # Colonne « tag statut » : renderer de cellule (montant dans un tag au
     # fond de la couleur du statut + info-bulle ; cf. creer_cellule_statut).
@@ -961,7 +1054,8 @@ reactable_std <- function(data, colonnes_euro = NULL, colonnes_grasses = NULL,
       renderers[[col]]
     colonnes[[col]] <- colDef(
       format = if (col %in% colonnes_euro) {
-        colFormat(digits = 2, separators = FALSE)
+        colFormat(digits = 2, separators = TRUE, suffix = " €",
+                  locales = "fr")
       },
       cell = cell_col,
       # Colonnes masquées (jamais rendues ; `col %in% NULL` = FALSE → show)
@@ -1153,37 +1247,32 @@ statut_depense <- function(reserve, engage, paye, bloque) {
   )
 }
 
-# Format des montants dans les tags de la colonne « Total » : identique au
-# rendu colFormat(digits = 2, separators = FALSE) des autres colonnes
-# (2 décimales, virgule décimale, PAS de séparateur de milliers) — le
-# renderer de cellule reçoit la valeur BRUTE, il formate lui-même.
-formater_montant_tableau <- function(x) {
-  if (is.na(x))
-    return("")
-  formatC(x, format = "f", digits = 2, decimal.mark = ",", big.mark = "")
-}
-
 # Renderer de cellule « tag statut » pour reactable_std (colDef(cell=),
 # évalué côté serveur cellule par cellule à la construction — reactable
 # 0.4.5 ; callFunc tronque les arguments en trop : (valeur, index)).
 # Le montant reste affiché dans un tag au fond de la couleur du statut
 # (texte lisible : fg_lisible) ; le libellé du statut est exposé en
 # info-bulle native (attribut title). Sans statut (label vide/NA) :
-# valeur brute, pas de tag. `statuts` est capturé en ARGUMENT (capture
-# fixe — piège de closure déjà rencontré : cf. creer_handler / force()).
+# valeur brute, pas de tag. `valeur` est NUMÉRIQUE (la table reste
+# numérique — tri) : il est formaté en label_euro (« 1 234,56 € »), car
+# colFormat est court-circuité par le renderer `cell`. Une chaîne déjà
+# formatée (rétrocompatibilité) est reprise telle quelle. `statuts` est
+# capturé en ARGUMENT (capture fixe — piège de closure déjà rencontré :
+# cf. creer_handler / force()).
 creer_cellule_statut <- function(statuts) {
   force(statuts)
   function(valeur, index) {
     lbl <- statuts$label[index]
+    txt <- if (is.character(valeur)) valeur else label_euro(valeur)
     if (is.na(lbl) || !nzchar(lbl))
-      return(formater_montant_tableau(valeur))
+      return(txt)
     tags$span(
       class = "badge-statut",
       title = lbl,
       style = sprintf("background-color: %s; color: %s;",
                       statuts$couleur[index],
                       fg_lisible(statuts$couleur[index])),
-      formater_montant_tableau(valeur)
+      txt
     )
   }
 }
@@ -1222,6 +1311,36 @@ creer_cellule_description <- function(tbl, colonnes) {
     tags$span(class = "description-survol",
               title = paste(morceaux, collapse = "\n"),
               as.character(valeur))
+  }
+}
+
+# Renderer de cellule « info-bulle » pour la colonne « Engagé (non payé) »
+# de la tuile « Consommation par exercice, CFI et eOTP » (décision
+# utilisateur du 26/12/2026) : les valeurs brutes AE/CP (colonnes masquées
+# du tableau — S1) sont exposées en info-bulle native (title), SUR UNE
+# SEULE LIGNE, avec le signe moins entre AE et CP (lecture « AE moins
+# CP ») : « AE consommés : X € - CP consommés : Y € » (label_euro —
+# format français, « — » pour NA). Lignes où les DEUX valeurs sont NA
+# (sources non-MAP) : pas d'info-bulle. `valeur` est NUMÉRIQUE (la table
+# reste numérique — tri) : elle est formatée en label_euro DANS le tag
+# (colFormat étant court-circuité par le renderer `cell`). `tbl` est
+# capturé en ARGUMENT (capture fixe — piège de closure : cf.
+# creer_cellule_statut).
+creer_cellule_survol_ae_cp <- function(tbl) {
+  force(tbl)
+  function(valeur, index) {
+    if (!("AE consommés" %in% names(tbl)))
+      return(label_euro(valeur))
+    ae <- tbl[["AE consommés"]][index]
+    cp <- tbl[["CP consommés"]][index]
+    if (is.na(ae) && is.na(cp))
+      return(label_euro(valeur))
+    tags$span(
+      class = "description-survol",
+      title = paste0("AE consommés : ", label_euro(ae),
+                     " - CP consommés : ", label_euro(cp)),
+      label_euro(valeur)
+    )
   }
 }
 
@@ -1377,7 +1496,7 @@ lister_metas <- function(metas, budget_total) {
 # montants en euros — puis TRANSPOSÉE (décision utilisateur du
 # 26/12/2026 : natures en colonnes, années + TOTAL en lignes ; cf.
 # transposer_synthese). Déplacée de la page Synthèse vers la page
-# « Prévisionnel & Consommation annuelle ». NULL si pas de répartition.
+# « Vue annuelle ». NULL si pas de répartition.
 # (Portage du reactive v1 `tableau_repartition`, orientation transposée.)
 tableau_repartition <- function(repartition) {
   if (is.null(repartition))
@@ -2033,6 +2152,63 @@ tableau_agrege <- function(inter) {
       .groups = "drop") |>
     mutate(montant = reserve + engage + paye + bloque) |>
     arrange(annee, nature, cfi, eotp)
+}
+
+# Tableau AFFICHÉ de la tuile « Consommation par exercice, CFI et eOTP »
+# (page « Vue annuelle », décision du 26/12/2026) : libellés français et
+# ordre figés, colonnes auxiliaires ae/cp/bf/sr EXCLUES (S1 — jamais
+# affichées). La nature reste colonne (elle fait partie de la clé de
+# tableau_agrege — un CFI distinct par nature en général, d'où son absence
+# du TITRE de la tuile). Construit depuis l'intermédiaire AVANT
+# simplification : les reports d'engagement (engagements négatifs d'une
+# année à l'autre) y restent visibles — même principe que le « Détails MAP »
+# de la v1 (calcul_consommation_map). NULL si pas de données.
+cols_conso_exercice_cfi_eotp <- c(
+  "Exercice", "Nature de la dépense", "CFI", "eOTP", "Total", "Réservé",
+  "Engagé (non payé)", "Payé", "Bloqué"
+)
+
+# Colonnes MASQUÉES de la tuile : les valeurs brutes AE/CP (auxiliaires —
+# S1 : jamais affichées en colonnes) sont portées dans le tableau (en fin)
+# pour être exposées en info-bulle sur la cellule « Engagé (non payé) »
+# (décision du 26/12/2026 — creer_cellule_survol_ae_cp). Elles restent
+# NUMÉRIQUES (l'info-bulle les formate elle-même via label_euro).
+cols_conso_exercice_cfi_eotp_cachees <- c("AE consommés", "CP consommés")
+
+# Colonnes de MONTANTS formatées en label_euro pour l'affichage
+# (décision utilisateur du 26/12/2026 — « 1 234,56 € », comme les
+# tableaux de synthèse) ; « Exercice » (année) n'est pas un montant.
+cols_conso_exercice_cfi_eotp_euros <- c(
+  "Total", "Réservé", "Engagé (non payé)", "Payé", "Bloqué"
+)
+
+# Table NUMÉRIQUE (montants non formatés) — même philosophie que
+# tbl_depenses (décision du 26/12/2026) : les statuts de la colonne « Total »
+# (statuts_colonne_total), la surbrillance des non-nuls et l'info-bulle AE/CP
+# (creer_cellule_survol_ae_cp) se calculent depuis les valeurs NUMÉRIQUES ;
+# le formatage d'affichage est fait par reactable (colFormat, locale fr —
+# cols_conso_exercice_cfi_eotp_euros) ; label_euro seulement dans les
+# renderers (tag statut Total, info-bulle AE/CP).
+tableau_conso_exercice_cfi_eotp <- function(inter) {
+  agr <- tableau_agrege(inter)
+  if (is.null(agr))
+    return(NULL)
+  agr |>
+    rename(
+      `Exercice` = annee,
+      `Nature de la dépense` = nature,
+      `CFI` = cfi,
+      `eOTP` = eotp,
+      `Total` = montant,
+      `Réservé` = reserve,
+      `Engagé (non payé)` = engage,
+      `Payé` = paye,
+      `Bloqué` = bloque,
+      `AE consommés` = ae,
+      `CP consommés` = cp
+    ) |>
+    select(any_of(c(cols_conso_exercice_cfi_eotp,
+                    cols_conso_exercice_cfi_eotp_cachees)))
 }
 
 # --- Chips d'import (E2) : gestion d'état pure ----------------------
@@ -2760,8 +2936,8 @@ body, .navbar, .btn, .form-control, .form-select {
 .note-import .bi, .note-import svg { color: #a98d76; }
 /* Panneau « Métadonnées » de la Synthèse (E1.6b) : carte infos générales
    (dl en paires label/valeur). La carte « Répartition budgétaire
-   prévisionnelle » a été déplacée vers la page « Prévisionnel &
-   Consommation annuelle » (décision utilisateur du 26/12/2026). */
+   prévisionnelle » a été déplacée vers la page « Vue annuelle »
+   (décision utilisateur du 26/12/2026). */
 .meta-panel {
   display: grid;
   gap: 1rem;
@@ -2970,6 +3146,16 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-top: 0.5rem;
   margin-bottom: 0;
 }
+/* Note explicative au-dessus d'un tableau (« Consommation par exercice,
+   CFI et eOTP » — décision du 26/12/2026) : MÊME style que le « Besoin
+   d'aide ? » de la tuile « Premiers pas » (petit texte gris + icône
+   info héritée) — classe dédiée pour ne pas dépendre du nommage
+   « premiers pas ». */
+.note-explicative {
+  font-size: 0.8rem;
+  color: #9a938c;
+  margin: 0.5rem 0;
+}
 /* Lien vers l'onglet « Aide » (référence dans la tuile Premiers pas) :
    pétrole souligné, hover menthe — contraste AA sur fond carte clair. */
 .premiers-pas-aide a.lien-onglet-aide {
@@ -3054,7 +3240,7 @@ body, .navbar, .btn, .form-control, .form-select {
 .rt-page-size-select {
   font-size: 12px !important;
 }
-/* Page « Prévisionnel & Consommation annuelle » : depuis la transposition
+/* Page « Vue annuelle » : depuis la transposition
    des tableaux (natures en colonnes, décision utilisateur du 26/12/2026),
    il y a plus de place horizontalement → texte des tableaux remonté à
    14 px SUR CET ONGLET uniquement (les autres pages restent à 12 px).
@@ -3352,9 +3538,9 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
         )
       )
     ),
-    "Prévisionnel & Consommation annuelle" = tags$div(
+    "Vue annuelle" = tags$div(
       tags$h6(icon("chart-simple"),
-              " Page « Prévisionnel & Consommation annuelle »"),
+              " Page « Vue annuelle »"),
       tags$p(
         "Consommation par exercice, en barres empilées : une colonne par ",
         "année, avec le prévisionnel (feuille ",
@@ -3379,6 +3565,15 @@ aide_contextuelle_page <- function(onglet, map_charge = FALSE) {
           "une nature avec consommation mais sans prévisionnel (feuille ",
           tags$code("repartition"),
           " incomplète) est signalée sous le graphique."
+        ),
+        tags$li(
+          tags$strong("Tableau « Consommation par exercice, CFI et eOTP » : "),
+          "consommation agrégée par compte (exercice, nature, CFI, eOTP) : ",
+          "total et composantes (réservé, engagé non payé, payé, bloqué). ",
+          "Calculé AVANT simplification — les reports d'engagement ",
+          "(engagements négatifs d'une année à l'autre) y restent visibles. ",
+          "Le survol de « Engagé (non payé) » révèle les valeurs brutes des ",
+          "AE et CP consommés."
         )
       )
     ),
@@ -3765,13 +3960,17 @@ page_accueil <- function() {
   )
 }
 
-# --- Page « Prévisionnel & Consommation annuelle » (E1) ------------
+# --- Page « Vue annuelle » (E1) -----------------------------------
 # Graphe (ggplot statique — décision D5, carte « Synthèse ») + tableau
 # « Prévisionnel » (répartition budgétaire prévisionnelle transposée,
 # déplacée de la page Synthèse) + tableau de consommation annuelle
-# (transposé) + alerte D9 (natures consommées sans prévisionnel).
+# (transposé) + alerte D9 (natures consommées sans prévisionnel) + tuile
+# « Consommation par exercice, CFI et eOTP » (tableau agrégé par compte,
+# décision du 26/12/2026). L'onglet s'appelait « Prévisionnel &
+# Consommation annuelle » — renommé « Vue annuelle » (même décision).
 # Outputs rendus côté serveur (output$conso_annuelle_plot /
-# repartition_previsionnelle / _alerte / _table) — voir server.
+# repartition_previsionnelle / _alerte / _table / conso_exercice_cfi_eotp)
+# — voir server.
 
 page_conso_annuelle <- function() {
   tags$div(
@@ -3788,6 +3987,18 @@ page_conso_annuelle <- function() {
       card_header(icon("table"), "Consommation annuelle"),
       uiOutput("conso_annuelle_alerte"),
       uiOutput("conso_annuelle_table")
+    ),
+    card(
+      card_header(icon("table"), "Consommation par exercice, CFI et eOTP"),
+      tags$p(
+        class = "note-explicative",
+        icon("circle-info"),
+        " La simplification des dépenses n'est pas prise en compte dans ",
+        "cette vue : les montants affichés sont les montants bruts — les ",
+        "reports d'engagement (engagements négatifs d'une année à l'autre) ",
+        "y restent visibles."
+      ),
+      uiOutput("conso_exercice_cfi_eotp")
     )
   )
 }
@@ -4083,7 +4294,7 @@ page_aide <- function() {
 nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
   sources_depenses <- metas_ok || map_ok || sifac_ok
   c(
-    conso       = sources_depenses,   # Consommation annuelle
+    conso       = sources_depenses,   # Vue annuelle
     detail      = sources_depenses,   # Détail des dépenses
     map         = map_ok,             # Détails MAP
     sifac       = sifac_ok,           # Détails SIFAC
@@ -4199,7 +4410,7 @@ ui <- tagList(
     tags$script(HTML("
       (function() {
         var CLES = {
-          'Prévisionnel & Consommation annuelle': 'conso',
+          'Vue annuelle': 'conso',
           'Détail des dépenses': 'detail',
           'Détails MAP': 'map',
           'Détails SIFAC': 'sifac',
@@ -4279,7 +4490,7 @@ ui <- tagList(
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),
              nav_panel("Synthèse", page_accueil()),
-             nav_panel("Prévisionnel & Consommation annuelle",
+             nav_panel("Vue annuelle",
                        page_conso_annuelle())),
     nav_menu("Dépenses", icon = icon("euro-sign"),
              nav_panel("Détail des dépenses",
@@ -4479,24 +4690,31 @@ server <- function(input, output, session) {
   # SIFAC (E3) et ventilation (E4) : puces + statuts câblés, mais
   # pipelines (nettoyage, calcul, affectation) pas encore branchés.
 
-  # Fusion des dépenses : TABLEAU INTERMÉDIAIRE (granularité id × année ×
-  # nature × cfi × eotp, AVANT simplification) puis tableau DES DÉPENSES dérivé
-  # (par id : min(année), mode(nature), 1re description/note, montant recalculé).
-  # Chemin ÉQUIVALENT à l'ancien assembler_depenses() (équivalence prouvée —
-  # tests/testthat/test-v2-intermediaire.R, dotations + PRINCESSE, avec et sans
-  # simplification). SIFAC (E3) reste absent (NULL). `depenses_map()` subsiste
-  # pour le statut d'import MAP ; tableau_intermediaire() recalcule la
-  # description/notes MAP depuis les lignes brutes (rattachement au niveau
-  # dépense — cf. commentaire de la fonction).
-  depenses <- reactive({
-    inter <- tableau_intermediaire(
+  # Tableau INTERMÉDIAIRE (S7) : socle commun du tableau des dépenses ET de
+  # la vue agrégée par compte (tuile « Consommation par exercice, CFI et
+  # eOTP » — page « Vue annuelle »). Granularité (id, année, nature, cfi,
+  # eotp), AVANT simplification. SIFAC (E3) reste absent (NULL).
+  tbl_inter <- reactive(
+    tableau_intermediaire(
       dep_p = personnel(),
       dep_ad = autres_depenses(),
       dep_map_brut = depenses_map_brutes(),
       dep_sifac_brut = NULL      # E3
     )
+  )
+
+  # Fusion des dépenses : TABLEAU INTERMÉDIAIRE (granularité id × année ×
+  # nature × cfi × eotp, AVANT simplification) puis tableau DES DÉPENSES dérivé
+  # (par id : min(année), mode(nature), 1re description/note, montant recalculé).
+  # Chemin ÉQUIVALENT à l'ancien assembler_depenses() (équivalence prouvée —
+  # tests/testthat/test-v2-intermediaire.R, dotations + PRINCESSE, avec et sans
+  # simplification). `depenses_map()` subsiste pour le statut d'import MAP ;
+  # tableau_intermediaire() recalcule la description/notes MAP depuis les
+  # lignes brutes (rattachement au niveau dépense — cf. commentaire de la
+  # fonction).
+  depenses <- reactive({
     depenses_depuis_intermediaire(
-      inter,
+      tbl_inter(),
       exclure_nulles = isTRUE(input$exclure_dep_nulles),
       simplifier = isTRUE(input$simplification_ae)
     )
@@ -4875,10 +5093,13 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Page « Consommation annuelle » (E1) --------------------------
+  # --- Page « Vue annuelle » (E1) ---------------------------------
   # Fonctions pures (tableau_consommation_annuelle,
   # alertes_natures_sans_previsionnel, plot_conso_annuelle) appliquées à
-  # depenses() + repartition() — mêmes données que la v1.
+  # depenses() + repartition() — mêmes données que la v1. L'onglet
+  # « Prévisionnel & Consommation annuelle » a été renommé « Vue annuelle »
+  # et agrémenté de la tuile « Consommation par exercice, CFI et eOTP »
+  # (décision utilisateur du 26/12/2026).
 
   conso_annuelle <- reactive(consommation_annuelle(depenses()))
 
@@ -4931,6 +5152,66 @@ server <- function(input, output, session) {
     reactable_std(tbl)
   })
 
+  # Tuile « Consommation par exercice, CFI et eOTP » (décision du
+  # 26/12/2026) : tableau AGRÉGÉ par compte (tableau_agrege depuis
+  # tbl_inter — AVANT simplification, les reports d'engagement à montant
+  # négatif restent visibles). Mises en forme IDENTIQUES au détail des
+  # dépenses (décision utilisateur du 26/12/2026) :
+  # - montants NUMÉRIQUES (tri numérique + détection non-nuls/négatifs/
+  #   zéros), formatés par reactable (colFormat, locale fr — décision du
+  #   26/12/2026) ; label_euro SEULEMENT dans les renderers (tag statut
+  #   Total, info-bulle AE/CP) ;
+  # - colonne « Total » en gras + tags de statut (statuts_colonne_total —
+  #   calculés depuis les composantes numériques) ;
+  # - surbrillance des composantes NON NULLES (fond clair de leur couleur
+  #   + gras — comme depenses_surbrillance) ; « Total » (déjà gras + tags)
+  #   hors surbrillance;
+  # - montants NÉGATIFS en rouge et À ZÉRO grisés (style_rouge_negatif,
+  #   gris_si_nul = TRUE — reports d'engagement, décision du 26/12/2026) ;
+  # - valeurs brutes AE/CP (auxiliaires S1) en colonnes MASQUÉES
+  #   (numériques), exposées en info-bulle sur « Engagé (non payé) »
+  #   (creer_cellule_survol_ae_cp — « AE consommés : X € - CP consommés :
+  #   Y € »).
+  # Colonnes Exercice / CFI / eOTP réduites : les autres absorbent
+  # l'espace en flexbox.
+  output$conso_exercice_cfi_eotp <- renderUI({
+    tbl <- tableau_conso_exercice_cfi_eotp(tbl_inter())
+    if (is.null(tbl))
+      return(tags$p(class = "text-muted", "Aucune dépense enregistrée."))
+    # Statuts de « Total » depuis les composantes NUMÉRIQUES (comme le
+    # détail des dépenses). Les montants RESTENT numériques (tri numérique
+    # + détection non-nuls/négatifs/zéros) ; reactable les formate
+    # (colFormat, locale fr). Seuls les renderers (tag statut Total,
+    # info-bulle AE/CP) formatent en label_euro.
+    statuts <- statuts_colonne_total(tbl)
+    reactable_std(
+      tbl,
+      colonnes_euro = cols_conso_exercice_cfi_eotp_euros,
+      colonnes_grasses = c("Exercice", "Total"),
+      colonnes_largeur = c(Exercice = 70, CFI = 70, eOTP = 70),
+      # Surbrillance des composantes non nulles (fond clair de leur couleur
+      # + gras) — « Total » (déjà gras + tags de statut) non concerné.
+      surbrillance_non_nul = c(
+        `Réservé` = couleurs_depenses$reserve,
+        `Engagé (non payé)` = couleurs_depenses$engage,
+        `Payé` = couleurs_depenses$paye,
+        `Bloqué` = couleurs_depenses$bloque
+      ),
+      tags_statut = statuts,
+      colonnes_cachees = cols_conso_exercice_cfi_eotp_cachees,
+      # Négatifs en rouge, zéros grisés (reports d'engagement — décision
+      # du 26/12/2026).
+      styles = list(
+        Total = style_rouge_negatif(gris_si_nul = TRUE),
+        `Réservé` = style_rouge_negatif(gris_si_nul = TRUE),
+        `Engagé (non payé)` = style_rouge_negatif(gris_si_nul = TRUE),
+        `Payé` = style_rouge_negatif(gris_si_nul = TRUE),
+        `Bloqué` = style_rouge_negatif(gris_si_nul = TRUE)
+      ),
+      renderers = list(`Engagé (non payé)` = creer_cellule_survol_ae_cp(tbl))
+    )
+  })
+
   # --- Page « Détail des dépenses » (E1) -----------------------------
   # Ventilation importée (puce validée) : colonnes « Identifiant » et
   # « Ventilation » dès qu'un fichier valide est chargé (v1 : reactives
@@ -4959,7 +5240,12 @@ server <- function(input, output, session) {
   # Mises en forme du tableau des dépenses — PARTAGÉES entre la table
   # affichée (paginée) et la table COMPLÈTE cachée pour l'impression.
   # Colonnes en gras et montants en euros — mêmes mises en forme que
-  # la v1 (A21 : colonnes par leur nom). Largeurs (décision utilisateur
+  # la v1 (A21 : colonnes par leur nom). Les montants RESTENT numériques
+  # (tri numérique, statuts, surbrillance des non-nuls, rouge des
+  # négatifs, exports fichiers) et sont formatés par reactable
+  # (colFormat, locale fr — « 1 234,56 € », décision utilisateur du
+  # 26/12/2026 ; label_euro seulement dans le renderer du tag statut
+  # « Total »). Largeurs (décision utilisateur
   # du 26/12/2026) : « Année » et les colonnes de montants réduites ;
   # « Description » est la seule colonne SANS largeur fixe → en flexbox
   # (reactable, fullWidth) elle absorbe tout l'espace restant (élargie).
@@ -5009,6 +5295,10 @@ server <- function(input, output, session) {
     tbl <- tbl_depenses_rv()
     if (is.null(tbl))
       return(NULL)
+    # Montants NUMÉRIQUES (tri numérique, statuts, surbrillance, rouge
+    # des négatifs, exports fichiers) ; reactable les formate (colFormat,
+    # locale fr — décision du 26/12/2026). Seul le tag statut « Total »
+    # (renderer) est formaté en label_euro.
     tagList(
       tags$div(style = "margin-bottom: 10px;",
                boutons_export_std("depenses",
@@ -5019,6 +5309,16 @@ server <- function(input, output, session) {
         colonnes_grasses = depenses_grasses,
         colonnes_largeur = depenses_largeur,
         surbrillance_non_nul = depenses_surbrillance,
+        # Montants négatifs en rouge (reports d'engagement quand la
+        # simplification est désactivée — décision du 26/12/2026, même
+        # traitement que la tuile « Consommation par exercice »).
+        styles = list(
+          Total = style_rouge_negatif(),
+          `Réservé` = style_rouge_negatif(),
+          `Engagé (non payé)` = style_rouge_negatif(),
+          `Payé` = style_rouge_negatif(),
+          `Bloqué` = style_rouge_negatif()
+        ),
         tags_statut = statuts_colonne_total(tbl),
         show_page_size = TRUE,
         colonnes_cachees = depenses_cachees,
@@ -5040,12 +5340,21 @@ server <- function(input, output, session) {
     tbl <- tbl_depenses_rv()
     if (is.null(tbl))
       return(NULL)
+    # Même table numérique + colFormat que la table affichée (WYSIWYG).
     reactable_std(
       tbl,
       colonnes_euro = depenses_euro,
       colonnes_grasses = depenses_grasses,
       colonnes_largeur = depenses_largeur,
       surbrillance_non_nul = depenses_surbrillance,
+      # Montants négatifs en rouge (WYSIWYG avec la table affichée).
+      styles = list(
+        Total = style_rouge_negatif(),
+        `Réservé` = style_rouge_negatif(),
+        `Engagé (non payé)` = style_rouge_negatif(),
+        `Payé` = style_rouge_negatif(),
+        `Bloqué` = style_rouge_negatif()
+      ),
       tags_statut = statuts_colonne_total(tbl),
       colonnes_cachees = depenses_cachees,
       renderers = list(Description = creer_cellule_description(
@@ -5084,9 +5393,9 @@ server <- function(input, output, session) {
     )
 
     # La carte « Répartition budgétaire prévisionnelle » a été déplacée
-    # vers la page « Prévisionnel & Consommation annuelle » (décision
-    # utilisateur du 26/12/2026) — elle y est rendue en reactable (et
-    # transposée) sous l'intitulé « Prévisionnel ».
+    # vers la page « Vue annuelle » (décision utilisateur du 26/12/2026)
+    # — elle y est rendue en reactable (et transposée) sous l'intitulé
+    # « Prévisionnel ».
     tags$div(class = "meta-panel", infos)
   })
 }
