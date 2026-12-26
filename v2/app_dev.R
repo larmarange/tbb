@@ -2033,7 +2033,11 @@ server <- function(input, output, session) {
         )
       ))
 
-    n_dep <- nrow(depenses() %||% tibble::tibble())
+    # Dépenses apportées par le FICHIER de métadonnées (RH + autres) :
+    # PAS depenses() — qui inclut MAP (E2) et SIFAC (E3) et fausserait
+    # le décompte annoncé par le badge.
+    n_dep <- nrow(personnel() %||% tibble::tibble()) +
+      nrow(autres_depenses() %||% tibble::tibble())
     tags$div(
       class = "statut-import statut-ok",
       paste0("✔ Métadonnées chargées — ", n_dep, " dépense(s) (RH + autres).")
