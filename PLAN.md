@@ -296,7 +296,7 @@ gelée comme version stable). Feuille de décisions complète.
 | **E1** | Core : pipeline réactif, Accueil, totaux, consommation annuelle — **avec portage à l'identique des fonctions `lecture_*`** (format Excel inchangé, contrainte figée ci-dessus ; **métadonnées importables aussi en ODS**, note ci-dessus). |
 | **E2** | MAP (détails + chips). |
 | **E3** | SIFAC (détails + chips). |
-| **E4** | Ventilation (configuration, affectation, conso par rubrique ; édition des rubriques ; **import ODS + export au choix Excel/ODS**, note ci-dessus). |
+| **E4** | Ventilation (configuration, affectation, conso par rubrique ; édition des rubriques ; **import ODS + export au choix Excel/ODS**, note ci-dessus). **Déplacer le bouton « Exporter la ventilation (Excel) » de la sidebar (désactivé au socle D.0/E1) vers le panneau « Ventilation budgétaire »** : le fichier de ventilation étant généré dans cet onglet (aide — infobulle sidebar + page Aide — mise à jour en ce sens le 26/12/2026). |
 | **E5** | Rapport (Quarto/Typst). |
 
 Chaque étape est validée par les tests avant la suivante ; **promotion v06 seulement

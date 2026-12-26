@@ -538,15 +538,47 @@ test_that("v2 fg_lisible : noir sur fonds clairs, blanc sur fonds sombres", {
                 c("#000000", "#ffffff"))
 })
 
-test_that("v2 couleur_conso : seuils de la v1 (50 / 85 / 100 %)", {
+test_that("v2 couleur_conso : feu tricolore (seuils 50 / 85 / 100 %)", {
   env <- tbb_v2_charger()
-  expect_equal(env$couleur_conso(NULL), "#BBBBBB")     # pas de budget
+  expect_equal(env$couleur_conso(NULL), "#BBBBBB")     # pas de budget : gris
   expect_equal(env$couleur_conso(0), "#228833")        # < 50 % : vert
   expect_equal(env$couleur_conso(0.4999), "#228833")
-  expect_equal(env$couleur_conso(0.5), "#66CCEE")      # < 85 % : cyan
-  expect_equal(env$couleur_conso(0.85), "#CCBB44")     # < 100 % : jaune
-  expect_equal(env$couleur_conso(1), "#EE6677")        # >= 100 % : rouge
-  expect_equal(env$couleur_conso(1.5), "#EE6677")
+  expect_equal(env$couleur_conso(0.5), "#CCBB44")      # 50 – < 85 % : moutarde
+  expect_equal(env$couleur_conso(0.8499), "#CCBB44")
+  expect_equal(env$couleur_conso(0.85), "#EE6677")     # 85 – < 100 % : rouge
+  expect_equal(env$couleur_conso(1), "#AA3377")        # >= 100 % : violet
+  expect_equal(env$couleur_conso(1.5), "#AA3377")
+})
+
+test_that("v2 nav_dispo_calc : onglets de la navbar selon les sources chargées", {
+  env <- tbb_v2_charger()
+  f <- env$nav_dispo_calc
+  # Rien chargé : aucun onglet additionnel (Synthèse et Aide non concernés —
+  # toujours visibles, gérés côté JS)
+  expect_equal(f(FALSE, FALSE, FALSE, FALSE),
+               c(conso = FALSE, detail = FALSE, map = FALSE, sifac = FALSE,
+                 ventilation = FALSE))
+  # Métadonnées seules : consommation, détail, ventilation
+  expect_equal(f(TRUE, FALSE, FALSE, FALSE),
+               c(conso = TRUE, detail = TRUE, map = FALSE, sifac = FALSE,
+                 ventilation = TRUE))
+  # MAP seule : + Détails MAP
+  expect_equal(f(FALSE, TRUE, FALSE, FALSE),
+               c(conso = TRUE, detail = TRUE, map = TRUE, sifac = FALSE,
+                 ventilation = TRUE))
+  # SIFAC seul : + Détails SIFAC
+  expect_equal(f(FALSE, FALSE, TRUE, FALSE),
+               c(conso = TRUE, detail = TRUE, map = FALSE, sifac = TRUE,
+                 ventilation = TRUE))
+  # Ventilation seule : onglet ventilation (configuration des rubriques),
+  # pas de dépenses à afficher ailleurs
+  expect_equal(f(FALSE, FALSE, FALSE, TRUE),
+               c(conso = FALSE, detail = FALSE, map = FALSE, sifac = FALSE,
+                 ventilation = TRUE))
+  # Tout chargé
+  expect_equal(f(TRUE, TRUE, TRUE, TRUE),
+               c(conso = TRUE, detail = TRUE, map = TRUE, sifac = TRUE,
+                 ventilation = TRUE))
 })
 
 test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proportion) »", {
@@ -560,20 +592,28 @@ test_that("v2 valeur_box_conso : « — », montant seul, ou « montant (proport
   expect_match(v2, "25,0%")
 })
 
-test_that("v2 serveur : état initial sans fichier — mode partiel", {
+test_that("v2 serveur : état initial sans fichier — sections masquées", {
   env <- tbb_v2_charger()
   shiny::testServer(env$server, {
-    # Aucun fichier chargé : totaux à « — », note « mode partiel »,
-    # statut en attente — le tableau de bord reste lançable (v2 : les
-    # métadonnées sont facultatives, cf. PLAN.md).
+    # Aucun fichier chargé : statut en attente. La note « mode partiel »
+    # (réservée au cas « dépenses MAP/SIFAC sans métadonnées ») et la
+    # section Budget/Composantes de la dépense sont MASQUÉES — rien à
+    # afficher (v2 : les métadonnées sont facultatives, cf. PLAN.md) ;
+    # titre et marque retombent sur l'identité de l'application.
     expect_match(out_html(output, "statut_metas"), "En attente")
-    expect_match(out_html(output, "accueil_note"), "mode partiel")
-    expect_match(out_html(output, "vb_budget"), "—")
-    expect_match(out_html(output, "vb_composantes"), "—")
+    expect_null(out_html(output, "accueil_note"))
+    expect_null(out_html(output, "vb_budget"))
+    expect_null(out_html(output, "vb_composantes"))
+    expect_match(out_html(output, "titre_projet"),
+                 "Tableau de Bord Budgétaire", fixed = TRUE)
+    expect_match(out_html(output, "sous_titre_projet"),
+                 "Outil de suivi budgétaire", fixed = TRUE)
+    expect_match(out_html(output, "marque_nom"),
+                 "Tableau de Bord Budgétaire", fixed = TRUE)
   })
 })
 
-test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-titre", {
+test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, identité projet", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(),
                  "dotation_ceped/metadonnees_dotations_IRD-INSERM-UPC_2026.xlsx")
@@ -612,7 +652,7 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
     vb <- out_html(output, "vb_budget")
     expect_match(vb, env$label_euro(budget), fixed = TRUE)
     expect_match(vb, env$valeur_box_conso(cons, prop), fixed = TRUE)
-    # Proportion < 50 % -> tuile « Consommation » verte (disponible)
+    # Proportion < 50 % -> tuile « Consommation » verte (feu vert)
     expect_match(vb, "background-color:#228833", fixed = TRUE)
 
     # Composantes : la tuile « Payé » porte la totalité (autres dépenses)
@@ -625,11 +665,19 @@ test_that("v2 serveur : métadonnées dotation_ceped — totaux, statut, sous-ti
     expect_match(statut, "✔")
     expect_match(statut, paste0(nrow(dep), " dépense"), fixed = TRUE)
 
-    # Sous-titre : nom du projet (métadonnées chargées) — « & » échappé
-    note <- out_html(output, "accueil_note")
-    expect_match(note, "Dotations UPC", fixed = TRUE)
-    expect_match(note, "&amp;", fixed = TRUE)
-    expect_false(grepl("mode partiel", note, fixed = TRUE))
+    # Identité du projet : le nom (champ « nom ») tient le titre (h1) et
+    # la marque de la navbar — « & » échappé ; le porteur (champ
+    # « porteur ») tient le sous-titre ; la note « mode partiel »
+    # disparaît (métadonnées chargées).
+    titre <- out_html(output, "titre_projet")
+    expect_match(titre, "Dotations UPC", fixed = TRUE)
+    expect_match(titre, "&amp;", fixed = TRUE)
+    expect_match(out_html(output, "marque_nom"), "Dotations UPC",
+                 fixed = TRUE)
+    m <- env$transformer_metas(env$lecture_metadonnees(fil))
+    expect_match(out_html(output, "sous_titre_projet"),
+                 env$champ_meta(m, "porteur"), fixed = TRUE)
+    expect_null(out_html(output, "accueil_note"))
   })
 })
 
@@ -697,6 +745,24 @@ test_that("v2 lister_metas : lignes label/valeur formatées, NA/absents ignorés
   expect_false("Bailleur / Financeur" %in% labels3)         # absente ignorée
 
   expect_null(env$lister_metas(NULL, 100))
+})
+
+test_that("v2 champ_meta : valeur trimée si non vide, NULL sinon", {
+  env <- tbb_v2_charger()
+  metas <- tibble::tibble(
+    nom = "Projet X",
+    porteur = " IRD ",            # espaces à trimer
+    vide = "",
+    blANC = "   ",                # que des espaces
+    NA_ = NA_character_
+  )
+  expect_equal(env$champ_meta(metas, "nom"), "Projet X")
+  expect_equal(env$champ_meta(metas, "porteur"), "IRD")   # trimé
+  expect_null(env$champ_meta(metas, "vide"))              # vide
+  expect_null(env$champ_meta(metas, "blANC"))             # espaces seuls
+  expect_null(env$champ_meta(metas, "NA_"))               # NA
+  expect_null(env$champ_meta(metas, "absent"))            # colonne absente
+  expect_null(env$champ_meta(NULL, "nom"))                # pas de métadonnées
 })
 
 # --- E2 : dépenses MAP (nettoyage, calcul, descriptions) ------------------
@@ -960,21 +1026,120 @@ test_that("v2 valider_metas : valide / feuilles invalides", {
   expect_null(v2$donnees)
 })
 
-test_that("v2 valider_ventilation : fichier ouvrable / illisible (E4 minimal)", {
+test_that("v2 valider_ventilation : structure des feuilles (contrat AGENTS.md)", {
   env <- tbb_v2_charger()
   f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
   skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
 
-  # contrôle minimal E4 : fichier ouvrable (données pas encore câblées)
+  # Fichier valide : les DEUX feuilles + colonnes requises → donnees
+  # versées au pipeline (E4).
   v <- env$valider_ventilation(list(name = basename(f), datapath = f))
   expect_true(v$ok)
+  expect_true(all(c("configuration", "ventilation") %in% names(v$donnees)))
+  expect_true(all(env$cols_feuille_configuration %in%
+                    names(v$donnees$configuration)))
+  expect_true(all(env$cols_feuille_ventilation %in%
+                    names(v$donnees$ventilation)))
 
+  # Fichier non-Excel (texte renommé .xlsx) → invalide
   f_txt <- file.path(tempdir(), "ventilation_texte.xlsx")
   writeLines("pas un Excel", f_txt)
-  v2 <- env$valider_ventilation(list(name = basename(f_txt),
-                                     datapath = f_txt))
-  expect_false(v2$ok)
-  expect_match(v2$raison, "illisible")
+  v_txt <- env$valider_ventilation(list(name = basename(f_txt),
+                                        datapath = f_txt))
+  expect_false(v_txt$ok)
+  expect_match(v_txt$raison, "illisible")
+
+  # Feuille « configuration » manquante (seule la ventilation existe)
+  f_sans_cfg <- file.path(tempdir(), "vent_sans_configuration.xlsx")
+  writexl::write_xlsx(list(ventilation = data.frame(id_depense = "d1")),
+                      f_sans_cfg)
+  v_sans_cfg <- env$valider_ventilation(list(name = basename(f_sans_cfg),
+                                             datapath = f_sans_cfg))
+  expect_false(v_sans_cfg$ok)
+  expect_match(v_sans_cfg$raison, "configuration", fixed = TRUE)
+
+  # Feuille « configuration » avec colonne manquante
+  f_cfg_incomplete <- file.path(tempdir(), "vent_cfg_incomplete.xlsx")
+  writexl::write_xlsx(list(
+    configuration = data.frame(id_ventilation = "r1", rubrique = "Rub",
+                               previsionnel = 1, notes = ""),
+    ventilation = data.frame(id_ventilation = "r1", id_depense = "d1",
+                             notes = "")
+  ), f_cfg_incomplete)
+  v_cfg_inc <- env$valider_ventilation(list(name = basename(f_cfg_incomplete),
+                                            datapath = f_cfg_incomplete))
+  expect_false(v_cfg_inc$ok)
+  expect_match(v_cfg_inc$raison, "groupe", fixed = TRUE)
+
+  # Feuille « ventilation » manquante
+  f_sans_vent <- file.path(tempdir(), "vent_sans_ventilation.xlsx")
+  writexl::write_xlsx(list(
+    configuration = data.frame(id_ventilation = "r1", rubrique = "Rub",
+                               groupe = "G", previsionnel = 1, notes = "")
+  ), f_sans_vent)
+  v_sans_vent <- env$valider_ventilation(list(name = basename(f_sans_vent),
+                                              datapath = f_sans_vent))
+  expect_false(v_sans_vent$ok)
+  expect_match(v_sans_vent$raison, "ventilation", fixed = TRUE)
+
+  # Feuille « ventilation » avec colonne manquante (id_depense)
+  f_vent_incomplete <- file.path(tempdir(), "vent_vent_incomplete.xlsx")
+  writexl::write_xlsx(list(
+    configuration = data.frame(id_ventilation = "r1", rubrique = "Rub",
+                               groupe = "G", previsionnel = 1, notes = ""),
+    ventilation = data.frame(id_ventilation = "r1", notes = "")
+  ), f_vent_incomplete)
+  v_vent_inc <- env$valider_ventilation(list(name = basename(f_vent_incomplete),
+                                             datapath = f_vent_incomplete))
+  expect_false(v_vent_inc$ok)
+  expect_match(v_vent_inc$raison, "id_depense", fixed = TRUE)
+})
+
+test_that("v2 serveur : chip ventilation — statut ✔ avec comptages / ✖ si invalide", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(), "ventilation_budgetaire_PRINCESSE.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
+  fil <- data.frame(
+    name = basename(f),
+    size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f,
+    stringsAsFactors = FALSE
+  )
+
+  shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : consume la course « init »
+    session$setInputs(ventilation_ajouter = fil)
+
+    # Fichier valide → statut ✔ avec comptages (recalculés depuis les
+    # données — pas de codage en dur).
+    cfg <- readxl::read_excel(f, sheet = "configuration")
+    vent <- readxl::read_excel(f, sheet = "ventilation")
+    attendu <- paste0(
+      "Fichier de ventilation chargé — ",
+      sum(!is.na(cfg$id_ventilation)), " rubrique(s), ",
+      sum(!is.na(vent$id_depense)), " affectation(s)."
+    )
+    statut <- out_html(output, "statut_ventilation")
+    expect_match(statut, "✔")
+    expect_match(statut, attendu, fixed = TRUE)
+
+    # Fichier invalide (texte renommé .xlsx) → REMPLACEMENT (source
+    # mono-fichier) : puce ✖ + raison lisible + statut ko.
+    f_txt <- file.path(tempdir(), "vent_texte.xlsx")
+    writeLines("pas un Excel", f_txt)
+    session$setInputs(ventilation_ajouter = data.frame(
+      name = basename(f_txt),
+      size = file.info(f_txt)$size,
+      type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      datapath = f_txt,
+      stringsAsFactors = FALSE
+    ))
+    chips <- out_html(output, "ventilation_zone_chips")
+    expect_match(chips, "chip-ko")
+    expect_match(chips, "configuration", fixed = TRUE)
+    expect_match(out_html(output, "statut_ventilation"), "✖")
+  })
 })
 
 # --- Onboarding (O2) : carte « Premiers pas » + modale ---------------
@@ -994,6 +1159,28 @@ test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros",
   expect_match(h0, "Ventilation budgétaire", fixed = TRUE)
   expect_match(h0, "etape-attente", fixed = TRUE)
   expect_false(grepl("✔", h0, fixed = TRUE))
+  # bouton de fermeture manuelle présent dans l'en-tête (onboarding)
+  expect_match(h0, "premiers_pas_fermer", fixed = TRUE)
+  expect_match(h0, "Fermer", fixed = TRUE)
+  # encart confidentialité INTEGRÉ à la tuile (D.5 — ex-bannière Synthèse)
+  expect_match(h0, "confid-app", fixed = TRUE)
+  expect_match(h0, "Aucune donnée n'est conservée sur le serveur",
+               fixed = TRUE)
+  # référence à l'onglet « Aide » : lien cliquable (navigation par clic sur
+  # l'onglet role="tab" — les ids bslib étant aléatoires, la clé est le titre)
+  expect_match(h0, "Consulter l'onglet « Aide »", fixed = TRUE)
+  expect_match(h0, "lien-onglet-aide", fixed = TRUE)
+  # le lien porte un gestionnaire JS de navigation (preventDefault). La
+  # chaîne JS elle-même n'est pas testée littéralement : htmltools échappe
+  # les apostrophes des attributs (' → &#39;), et la navigation par clic sur
+  # l'onglet « Aide » est vérifiée au navigateur.
+  expect_match(h0, "preventDefault", fixed = TRUE)
+  # l'ancienne mention du bouton « ? » (aide contextuelle) a été retirée
+  expect_false(grepl("Le bouton « ? »", h0, fixed = TRUE))
+  # item Métadonnées : la mention « mode partiel » a été retirée de la
+  # tuile (le mode partiel est expliqué par l'encadré dédié de la
+  # Synthèse, quand des dépenses MAP/SIFAC sont chargées sans métadonnées).
+  expect_false(grepl("Sans ce fichier", h0, fixed = TRUE))
 
   # métadonnées + MAP faites : deux ✔ (une par étape faite), deux en attente
   h1 <- to_html(c(metas = TRUE, map = TRUE, sifac = FALSE,
@@ -1003,7 +1190,22 @@ test_that("v2 onboarding : premiers_pas_carte — statuts vivants ✔/numéros",
   expect_match(h1, "etape-attente")
 })
 
-test_that("v2 serveur : carte « Premiers pas » — vivant puis masquée", {
+test_that("v2 sidebar : chip-texte — mono/multi-fichiers uniquement", {
+  env <- tbb_v2_charger()
+  h <- paste(as.character(env$sidebar_tbb), collapse = " ")
+  # Micro-texte de chaque puce d'import : uniquement le nombre de fichiers
+  # attendus — métadonnées et ventilation = fichier unique ; MAP et SIFAC
+  # = un ou plusieurs fichiers (le détail des formats vit dans l'infobulle
+  # « ? » et la page Aide).
+  expect_equal(lengths(regmatches(h, gregexpr("Un fichier unique.", h,
+                                              fixed = TRUE))), 2)
+  expect_equal(lengths(regmatches(h, gregexpr("Un ou plusieurs fichiers.", h,
+                                              fixed = TRUE))), 2)
+  # L'infobulle de la ventilation mentionne la génération dans l'onglet.
+  expect_match(h, "généré dans l'onglet", fixed = TRUE)
+})
+
+test_that("v2 serveur : « Premiers pas » — masquée si 4 sources, fermable, réouverte si vide", {
   env <- tbb_v2_charger()
   # lecture tolérante : un output rendu NULL (carte masquée) peut ne pas
   # exister comme clé dans le banc de test — on normalise en NULL.
@@ -1014,43 +1216,103 @@ test_that("v2 serveur : carte « Premiers pas » — vivant puis masquée", {
     on.exit(options(shiny.allowoutputreads = old), add = TRUE)
     tryCatch(output[[nom]]$html, error = function(e) NULL)
   }
+  # simulation d'un fileInput : data.frame d'une ligne (name, size, type,
+  # datapath) — le format attendu par chip_ajouter.
+  fil <- function(f) data.frame(
+    name = basename(f),
+    size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f,
+    stringsAsFactors = FALSE
+  )
+  # nombre d'étapes faites (✔ rendu par premiers_pas_carte). gregexpr
+  # renvoie -1 (longueur 1) quand aucune correspondance — garde explicite
+  # pour ne pas compter 1 à tort.
+  nb_ok <- function(html) {
+    m <- gregexpr("✔", html, fixed = TRUE)[[1]]
+    if (length(m) == 1 && m[1] == -1) 0L else length(m)
+  }
 
   shiny::testServer(env$server, {
     session$flushReact()   # échauffement (course « init » des observeEvent)
 
-    # état initial : carte présente, 4 étapes en attente, aucun ✔
-    carte <- out_html(output, "premiers_pas")
+    f_meta <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
+    f_map  <- file.path(d_exemples(),
+                        "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+    skip_if_not(file.exists(f_meta), "jeu d'exemple PRINCESSE absent")
+    skip_if_not(file.exists(f_map), "jeu d'exemple dotation_ceped absent")
+
+    # état initial : carte présente, 4 étapes en attente, aucun ✔,
+    # bouton « Fermer » présent
+    carte <- lit_output(output, "premiers_pas")
     expect_match(carte, "Premiers pas")
     expect_match(carte, "etape-attente")
-    expect_false(grepl("✔", carte, fixed = TRUE))
+    expect_equal(nb_ok(carte), 0)
+    expect_match(carte, "premiers_pas_fermer")
 
-    # métadonnées chargées (PRINCESSE) : étape « Métadonnées » faite (✔)
-    f <- file.path(d_exemples(), "metadonnees_PRINCESSE.xlsx")
-    skip_if_not(file.exists(f), "jeu d'exemple PRINCESSE absent")
-    fil_df <- data.frame(
-      name = basename(f),
-      size = file.info(f)$size,
-      type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      datapath = f,
-      stringsAsFactors = FALSE
-    )
-    session$setInputs(metas_ajouter = fil_df)
-    carte <- out_html(output, "premiers_pas")
+    # métadonnées chargées : carte TOUJOURS présente (non masquée),
+    # 1 étape faite
+    session$setInputs(metas_ajouter = fil(f_meta))
+    session$flushReact()
+    carte <- lit_output(output, "premiers_pas")
     expect_match(carte, "etape-faite")
-    expect_match(carte, "✔")
+    expect_equal(nb_ok(carte), 1)
 
-    # MAP chargée : des dépenses existent → carte MASQUÉE (renderUI NULL)
-    f_map <- file.path(d_exemples(),
-                       "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
-    skip_if_not(file.exists(f_map), "jeu d'exemple dotation_ceped absent")
-    fil_map <- data.frame(
-      name = basename(f_map),
-      size = file.info(f_map)$size,
-      type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      datapath = f_map,
-      stringsAsFactors = FALSE
-    )
-    session$setInputs(map_ajouter = fil_map)
+    # MAP chargée : carte TOUJOURS présente (métadonnées + MAP ≠ les
+    # 4 sources), 2 étapes faites. (L'ancien comportement masquait la
+    # carte dès l'existence de dépenses ; elle ne se masque plus que
+    # quand les 4 sources sont chargées.)
+    session$setInputs(map_ajouter = fil(f_map))
+    session$flushReact()
+    carte <- lit_output(output, "premiers_pas")
+    expect_match(carte, "etape-faite")
+    expect_equal(nb_ok(carte), 2)
+
+    # fermeture manuelle (« Fermer ») : carte masquée
+    session$setInputs(premiers_pas_fermer = 0.5)
+    session$flushReact()
+    expect_null(lit_output(output, "premiers_pas"))
+
+    # réouverture : suppression de TOUS les fichiers (ni dépenses ni
+    # métadonnées) → la fermeture manuelle est remise à zéro et la carte
+    # réapparaît. Les puces portent l'id « f1 » (1er fichier de chaque
+    # groupe — schéma chip_ajouter).
+    session$setInputs(metas_retirer = list(id = "f1", nonce = 0.5))
+    session$setInputs(map_retirer = list(id = "f1", nonce = 0.5))
+    session$flushReact()
+    carte <- lit_output(output, "premiers_pas")
+    expect_match(carte, "Premiers pas")
+  })
+})
+
+test_that("v2 serveur : « Fermer » en session neuve reste masqué (non réouvert)", {
+  # Régression : dans une session où AUCUN fichier n'a jamais été chargé,
+  # un clic sur « Fermer » ne doit PAS être annulé par la logique de
+  # réouverture (l'état est déjà « vide »). La réouverture ne se déclenche
+  # que sur suppression de fichiers après en avoir chargé.
+  env <- tbb_v2_charger()
+  lit_output <- function(output, nom) {
+    old <- getOption("shiny.allowoutputreads")
+    options(shiny.allowoutputreads = TRUE)
+    on.exit(options(shiny.allowoutputreads = old), add = TRUE)
+    tryCatch(output[[nom]]$html, error = function(e) NULL)
+  }
+
+  shiny::testServer(env$server, {
+    session$flushReact()   # échauffement
+
+    # session neuve : carte présente (aucun fichier chargé)
+    carte <- lit_output(output, "premiers_pas")
+    expect_match(carte, "Premiers pas")
+
+    # clic « Fermer » : la carte doit DISPARAÎTRE et RESTER masquée
+    # (le bug consistait à la rouvrir immédiatement car l'état était vide).
+    session$setInputs(premiers_pas_fermer = 0.5)
+    session$flushReact()
+    expect_null(lit_output(output, "premiers_pas"))
+
+    # un second flush ne doit rien changer (pas de réouverture fantôme)
+    session$flushReact()
     expect_null(lit_output(output, "premiers_pas"))
   })
 })
@@ -1060,11 +1322,13 @@ test_that("v2 onboarding : aide_contextuelle_page — aide par onglet", {
   to_html <- function(onglet)
     paste(as.character(env$aide_contextuelle_page(onglet)), collapse = " ")
 
-  # Accueil : vraie aide (Premiers pas, mode partiel, confidentialité)
-  h_accueil <- to_html("Accueil")
-  expect_match(h_accueil, "Premiers pas", fixed = TRUE)
-  expect_match(h_accueil, "Mode partiel", fixed = TRUE)
-  expect_match(h_accueil, "Confidentialité", fixed = TRUE)
+  # Synthèse : vraie aide (Premiers pas, mode partiel, confidentialité)
+  h_synthese <- to_html("Synthèse")
+  expect_match(h_synthese, "Premiers pas", fixed = TRUE)
+  expect_match(h_synthese, "Mode partiel", fixed = TRUE)
+  expect_match(h_synthese, "Confidentialité", fixed = TRUE)
+  # L'ancien libellé « Accueil » ne doit plus correspondre à une page réelle
+  expect_match(to_html("Accueil"), "L'aide de la page affichée", fixed = TRUE)
 
   # Page placeholder (Détails MAP, E2) : note brève + étape
   h_map <- to_html("Détails MAP")
@@ -1166,6 +1430,52 @@ test_that("v2 serveur : import MAP par chips — fusion (préfixe map_), statut 
     session$setInputs(map_retirer = list(id = "f1", nonce = 0.5))
     expect_null(depenses())
     expect_match(out_html(output, "statut_map"), "En attente")
+  }))
+})
+
+test_that("v2 serveur : MAP sans métadonnées — note « mode partiel » + sections visibles", {
+  env <- tbb_v2_charger()
+  f <- file.path(d_exemples(),
+                 "dotation_ceped/depenses_MAP_196R02_v2026-12-11.xlsx")
+  skip_if_not(file.exists(f), "jeu d'exemple dotation_ceped absent")
+  fil <- data.frame(
+    name = basename(f),
+    size = file.info(f)$size,
+    type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    datapath = f,
+    stringsAsFactors = FALSE
+  )
+
+  suppressWarnings(shiny::testServer(env$server, {
+    session$flushReact()   # échauffement : consume la course « init »
+    session$setInputs(
+      map_ajouter = fil,
+      simplification_ae = TRUE,      # défaut de l'UI v2
+      exclure_dep_nulles = FALSE
+    )
+
+    # Dépenses MAP chargées SANS métadonnées → note « mode partiel »
+    # affichée (condition : MAP ou SIFAC sans métadonnées).
+    note <- out_html(output, "accueil_note")
+    expect_match(note, "Aucune métadonnée chargée", fixed = TRUE)
+    expect_match(note, "mode partiel", fixed = TRUE)
+
+    # Budget / Composantes de la dépense affichés (des dépenses sont
+    # chargées) ; l'identité retombe sur l'application (pas de métadonnées).
+    expect_match(out_html(output, "vb_budget"), "Budget total", fixed = TRUE)
+    expect_match(out_html(output, "vb_composantes"),
+                 "Composantes de la dépense", fixed = TRUE)
+    expect_match(out_html(output, "titre_projet"),
+                 "Tableau de Bord Budgétaire", fixed = TRUE)
+    expect_match(out_html(output, "marque_nom"),
+                 "Tableau de Bord Budgétaire", fixed = TRUE)
+
+    # RETRAIT du fichier → plus aucune dépense ni métadonnée : note et
+    # sections Budget/Composantes masquées de nouveau.
+    session$setInputs(map_retirer = list(id = "f1", nonce = 0.5))
+    expect_null(out_html(output, "accueil_note"))
+    expect_null(out_html(output, "vb_budget"))
+    expect_null(out_html(output, "vb_composantes"))
   }))
 })
 

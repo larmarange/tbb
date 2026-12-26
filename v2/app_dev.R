@@ -129,6 +129,15 @@ cols_feuille_personnel       <- c("id", "annee", "description", "reserve", "paye
 cols_feuille_autres_depenses <- c("id", "nature", "annee", "description",
                                   "reserve", "engage", "paye", "bloque")
 
+# Colonnes requises des feuilles du fichier de ventilation budgétaire
+# (contrat figé, AGENTS.md « Ventilation budgétaire ») — SOURCE UNIQUE DE
+# VÉRITÉ : validation dans valider_ventilation ET attendus documentés sur
+# la page « Aide » de la v2. En-tête en ligne 1 (skip = 0), contrairement
+# aux feuilles du fichier de métadonnées.
+cols_feuille_configuration <- c("id_ventilation", "rubrique", "groupe",
+                                "previsionnel", "notes")
+cols_feuille_ventilation   <- c("id_ventilation", "id_depense", "notes")
+
 # Lecture d'une feuille — Excel (.xlsx) ou ODS (.ods), structure identique.
 # Détection par extension du nom de fichier ; readxl et readODS partagent
 # `sheet` et `skip`. Retourne NULL en cas d'échec (tryCatch) — la sidebar
@@ -468,6 +477,20 @@ couleurs_depenses <- list(
   inconnu      = "#BBBBBB"   # gris
 )
 
+# Feu tricolore de la tuile « Consommation du budget » (v2) : jauge de
+# SEVERITE de la consommation du budget, distincte des composantes de la
+# dépense (réservé / engagé / payé / bloqué — cf. couleurs_depenses).
+# Quatre niveaux en Paul Tol bright (hexagones partagés avec
+# couleurs_depenses — source unique des couleurs) : vert → moutarde →
+# rouge → violet. Couleur du texte : fg_lisible() (contraste WCAG).
+couleurs_conso <- list(
+  ok        = couleurs_depenses$disponible,  # vert     #228833
+  vigilance = couleurs_depenses$engage,      # moutarde #CCBB44
+  alerte    = couleurs_depenses$paye,        # rouge    #EE6677
+  critique  = couleurs_depenses$bloque,      # violet   #AA3377
+  inconnu   = couleurs_depenses$inconnu      # gris     #BBBBBB
+)
+
 # Échelle des graphiques de consommation : les 5 niveaux dans l'ordre des
 # factors de plot_conso_annuelle (prévisionnel, bloqué, réservé, engagé
 # (non payé), payé) — mêmes niveaux que la v1, en Paul Tol bright.
@@ -568,6 +591,22 @@ consommation_annuelle <- function(dep) {
 
 # --- Métadonnées : infos générales + répartition (E1.6b) ---------
 # Extraction PURE du panneau « Métadonnées » de l'Accueil v1.
+
+# champ_meta : valeur d'un champ des métadonnées (id de la feuille
+# « metadonnees », pivotée en large) — renvoie la valeur EN TIÈRE CHEVAINE
+# (trim) si elle est présente et non vide, sinon NULL. Sert à savoir si un
+# projet (nom) ou un porteur est renseigné, sans coder en dur.
+champ_meta <- function(metas, id) {
+  if (is.null(metas) || !(id %in% names(metas)))
+    return(NULL)
+  v <- metas[[id]]
+  if (length(v) == 0 || is.na(v))
+    return(NULL)
+  v <- trimws(as.character(v))
+  if (!nzchar(v))
+    return(NULL)
+  v
+}
 
 # Informations générales : liste de lignes {label, valeur} — valeur déjà
 # formatée (dates en français, montants en euros, parts en %). NULL si pas
@@ -1236,20 +1275,54 @@ valider_metas <- function(fichier) {
 }
 
 valider_ventilation <- function(fichier) {
-  # E4 : lecture/affectation pas encore câblées — contrôle minimal ici :
-  # fichier ouvrable (xlsx ou ods). La validation métier (feuilles
-  # configuration/ventilation) arrive en E4.
-  ok <- tryCatch({
-    if (grepl("\\.ods$", fichier$name %||% "", ignore.case = TRUE))
-      readODS::read_ods(fichier$datapath, sheet = 1)
-    else
-      readxl::read_excel(fichier$datapath)
-    TRUE
-  }, error = function(e) FALSE)
-  if (!ok)
-    return(list(ok = FALSE, raison = "illisible (corrompu ou non-Excel/ODS)",
-                donnees = NULL))
-  list(ok = TRUE, raison = NULL, donnees = NULL)
+  # Vérification de la structure (contrat figé — AGENTS.md « Ventilation
+  # budgétaire ») : feuille « configuration » (id_ventilation, rubrique,
+  # groupe, previsionnel, notes) et feuille « ventilation »
+  # (id_ventilation, id_depense, notes), en-tête en ligne 1. Lecture via
+  # lire_feuille_donnees (.xlsx et .ods). `donnees` = list(configuration,
+  # ventilation) — le pipeline d'affectation (E4) les consumera.
+  config <- lire_feuille_donnees(fichier, "configuration", skip = 0)
+  if (is.null(config))
+    return(list(
+      ok = FALSE,
+      raison = paste0(
+        "feuille « configuration » manquante ou illisible — voir la page Aide"
+      ),
+      donnees = NULL
+    ))
+  manquantes <- setdiff(cols_feuille_configuration, names(config))
+  if (length(manquantes) > 0)
+    return(list(
+      ok = FALSE,
+      raison = paste0(
+        "feuille « configuration » : colonne(s) manquante(s) : ",
+        paste(manquantes, collapse = ", "), " — voir la page Aide"
+      ),
+      donnees = NULL
+    ))
+
+  ventilation <- lire_feuille_donnees(fichier, "ventilation", skip = 0)
+  if (is.null(ventilation))
+    return(list(
+      ok = FALSE,
+      raison = paste0(
+        "feuille « ventilation » manquante ou illisible — voir la page Aide"
+      ),
+      donnees = NULL
+    ))
+  manquantes <- setdiff(cols_feuille_ventilation, names(ventilation))
+  if (length(manquantes) > 0)
+    return(list(
+      ok = FALSE,
+      raison = paste0(
+        "feuille « ventilation » : colonne(s) manquante(s) : ",
+        paste(manquantes, collapse = ", "), " — voir la page Aide"
+      ),
+      donnees = NULL
+    ))
+
+  list(ok = TRUE, raison = NULL,
+       donnees = list(configuration = config, ventilation = ventilation))
 }
 
 # --- Thème Ceped (chrome uniquement) --------------------------
@@ -1307,7 +1380,9 @@ body, .navbar, .btn, .form-control, .form-select {
 /* Marque (navbar) */
 .marque-tbb { display: flex; align-items: center; gap: 0.55rem; }
 .marque-logo { width: 2.1rem; height: 2.1rem; display: block; }
-.marque-nom { font-weight: 600; font-size: 1.02rem; color: inherit; }
+.marque-nom { font-weight: 600; font-size: 1.02rem; color: inherit;
+  /* Nom de projet potentiellement long : troncature + infobulle (title) */
+  max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 576px) { .marque-nom { display: none; } }
 /* Centrage vertical de la marque : bslib enveloppe .navbar-brand dans un
    .navbar-header en « block », alors que les menus vivent dans un
@@ -1317,7 +1392,7 @@ body, .navbar, .btn, .form-control, .form-select {
 .navbar-header { display: flex; align-items: center; }
 /* Badge confidentialité (sidebar) — règle absolue, visible (D.5).
    Bloc CLAIR (menthe pâle) + texte vert-teal foncé #2f5f5a : même identité
-   que le bandeau .confid-app de l'Accueil (cadenas et <strong> héritent de
+   que le bandeau .confid-app de la Synthèse (cadenas et <strong> héritent de
    la couleur du texte). Fond OPAQUE — la teinte semi-transparente d'origine
    resterait sombre sur le pétrole de la sidebar ; le bloc clair tranche au
    contraire fort avec le fond pétrole (contraste élevé, message lisible). */
@@ -1330,10 +1405,13 @@ body, .navbar, .btn, .form-control, .form-select {
   font-size: 0.8rem; line-height: 1.35; color: #2f5f5a;
 }
 .badge-confid .bi, .badge-confid svg { flex: 0 0 auto; margin-top: 0.1rem; }
-/* Bandeau confidentialité (page Accueil). Pas de max-width : le bandeau
-   doit s'aligner sur la carte en dessous (même conteneur, pleine largeur).
-   La limite de largeur de lisibilité ne concerne que la page d'accueil
-   racine (classe distincte .confid dans index.html). */
+/* Encart confidentialité — rappel (règle absolue D.5). Utilisé (1) INTÉGRÉ
+   à la tuile « Premiers pas » de la Synthèse (marges ajustées par la règle
+   scoped .premiers-pas-carte .confid-app ci-dessous) et (2) en bandeau
+   pleine largeur sur la page Aide. Pas de max-width : le bandeau Aide doit
+   s'aligner sur les cartes en dessous (même conteneur). La limite de
+   largeur de lisibilité ne concerne que la page d'accueil racine (classe
+   distincte .confid dans index.html). */
 .confid-app {
   display: flex; align-items: center; gap: 0.65rem;
   margin-bottom: 1.25rem; padding: 0.8rem 1.15rem;
@@ -1367,6 +1445,42 @@ body, .navbar, .btn, .form-control, .form-select {
    crème > inactifs crème ternis. Le filet de soulignement actif (border-
    bottom) vaut currentColor ⇒ il suit le texte et passe lui aussi au blanc. */
 .navbar-nav .nav-link.active { color: #ffffff; }
+/* Menus déroulants de la navbar (nav_menu) : THÈME CLAIR. Le contexte
+   « navbar-inverse » (navbar pétrole sombre) redéfinit --bs-body-bg en
+   gris foncé (#504C48) ; le dropdown, rendu DANS la navbar, en héritait
+   (fond gris foncé + texte gris clair — illisible, constat utilisateur).
+   On redéfinit les variables Bootstrap du dropdown en clair : fond blanc
+   (tuiles), texte charbon, survol menthe pâle, élément actif teal de la
+   marque (turquoise Ceped #3b9e95 — `primary` du thème) + blanc. Portée
+   .navbar pour ne pas toucher d'autres dropdowns éventuels. */
+.navbar .dropdown-menu {
+  --bs-dropdown-bg: #ffffff;
+  --bs-dropdown-color: #3d3935;
+  --bs-dropdown-border-color: rgba(0, 61, 76, 0.14);
+  --bs-dropdown-divider-bg: rgba(0, 61, 76, 0.12);
+  --bs-dropdown-header-color: #6b6560;
+  --bs-dropdown-link-color: #3d3935;
+  --bs-dropdown-link-hover-bg: #e6f2f1;
+  --bs-dropdown-link-hover-color: #003d4c;
+  /* Sélection : teal de la marque plutôt que pétrole — plus clair
+     (décision utilisateur du 26/12/2026). Texte blanc, comme les
+     boutons pleine couleur de l'app (btn-secondary sur gris-teal). */
+  --bs-dropdown-link-active-bg: #3b9e95;
+  --bs-dropdown-link-active-color: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 30, 40, 0.16);
+  /* Au-dessus du bouton de repli de la sidebar : le toggle bslib
+     (.collapse-toggle) porte z-index 1000 — identique au z-index par
+     défaut des .dropdown-menu Bootstrap ; à z-index égal l'ordre du DOM
+     décide et la sidebar (après la navbar) passait AU-DESSUS du menu
+     ouvert (constat utilisateur, 26/12/2026). 1002 suffit à passer
+     devant le toggle tout en restant sous le tiroir d'aide (offcanvas,
+     ~1045) et les info-bulles (~1080). */
+  z-index: 1002;
+}
+/* Items SANS coins arrondis — hover et sélection (décision utilisateur
+   du 26/12/2026) */
+.navbar .dropdown-item { border-radius: 0; }
 /* Sections à venir (placeholders E1–E5) */
 .section-avenir { max-width: 46rem; margin-top: 1rem; }
 /* Badges de statut d'import (sidebar) — statiques au socle, dynamiques en E1 */
@@ -1379,8 +1493,14 @@ body, .navbar, .btn, .form-control, .form-select {
    masqué (sinon une scrollbar secondaire parasite).
    NB : le pied de page a été SUPPRIMÉ (décision onboarding O3 — la
    mention logiciel/GitHub est reportée dans l'onglet « Aide ») ; ces
-   règles de défilement ne dépendent plus de lui. */
-.bslib-page-main > .tab-content { overflow-y: auto; }
+   règles de défilement ne dépendent plus de lui.
+   padding-right : détache le contenu de l'ascenseur vertical (celui-ci
+   colle au contenu — constat utilisateur) ; la barre reste à droite du
+   conteneur, le contenu gagne une marge à droite. */
+.bslib-page-main > .tab-content {
+  overflow-y: auto;
+  padding-right: 1.5rem;
+}
 .bslib-page-fill .main { overflow: hidden; }
 /* ── Sidebar gauche : fond pétrole, texte crème ──────────────────
    Objectif : trancher avec le contenu crème. Le crème sur pétrole donne
@@ -1389,6 +1509,22 @@ body, .navbar, .btn, .form-control, .form-select {
 .bslib-sidebar-layout aside.sidebar {
   background-color: #003d4c;
   color: #f2eee7; /* crème : couleur de texte par défaut */
+}
+/* Titres de section de la sidebar (onboarding) : INTERTITRES en capitales
+   avec icône (0.95 rem), TAN CLAIR sur
+   pétrole (~6:1 — même convention que .sidebar .aide-tip). Distinguent les
+   GROUPES (Fichiers de données, Options) des titres de section numérotés
+   (crème). */
+.sidebar-section-titre {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.1rem 0 0.7rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #c9b3a1;
 }
 /* Jonction navbar ↔ sidebar : la navbar (hauteur non entière, ~59,6px)
    laisse un fin liseré crème du body transparaître au-dessus de la
@@ -1427,6 +1563,20 @@ body, .navbar, .btn, .form-control, .form-select {
 }
 .sidebar .input-group .form-control::placeholder {
   color: rgba(242, 238, 231, 0.50);
+}
+/* Champs de fichier COMPACTS (sidebar) : padding + taille de police
+   réduits (équivalent Bootstrap « sm » : police 0.875rem, padding
+   0.25rem 0.5rem) pour densifier la colonne d'import. Le bouton
+   « Charger / + Ajouter » (span.btn-file, au padding par défaut très
+   large) et le champ de nom de fichier (input.form-control) partagent
+   la même hauteur compacte (l'input-group les aligne). Spécificité
+   relevée (.sidebar .input-group ...) pour primer le padding par défaut
+   du bouton. */
+.sidebar .input-group .btn-file,
+.sidebar .input-group .form-control {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 /* Boutons d'export (désactivés au socle) : fantômes clairs */
 .sidebar .btn-secondary {
@@ -1568,7 +1718,7 @@ body, .navbar, .btn, .form-control, .form-select {
 .sidebar .aide-tip:focus {
   color: #e6d9cb; /* éclaircit au survol (fond sombre) */
 }
-/* Value boxes de la page Accueil (E1.6) : grilles responsive — les tuiles
+/* Value boxes de la page Synthèse (E1.6) : grilles responsive — les tuiles
    se répartissent sur plusieurs colonnes selon la largeur disponible
    (auto-fit + minmax). Deux grilles : la ligne « Budget / Consommation »
    (2 grandes tuiles) puis les 5 composantes de la dépense. */
@@ -1606,12 +1756,6 @@ body, .navbar, .btn, .form-control, .form-select {
   font-size: 1.05rem;
   color: #3d3935;
 }
-/* Sous-titre « nom du projet » (métadonnées chargées) sous le h1. */
-.accueil-projet {
-  font-size: 1.25rem;
-  font-style: italic;
-  margin: 0.25rem 0 0.75rem;
-}
 /* Statuts d'import (sidebar) : neutre (attente), vert (OK). Le KO est
    illisible en cramoisi sur le pétrole de la sidebar — fond ROUGE CLAIR
    + texte rouge foncé (constaté : onboarding). */
@@ -1623,7 +1767,7 @@ body, .navbar, .btn, .form-control, .form-select {
   padding: 0.2rem 0.5rem;
   margin-top: 0.15rem;
 }
-/* Note « mode partiel » de l'Accueil (métadonnées absentes) : encart tan
+/* Note « mode partiel » de la Synthèse (métadonnées absentes) : encart tan
    clair, accord avec l'identité « aide = tan » du tiroir. */
 .note-import {
   display: flex;
@@ -1638,7 +1782,7 @@ body, .navbar, .btn, .form-control, .form-select {
   margin: 1rem 0;
 }
 .note-import .bi, .note-import svg { color: #a98d76; }
-/* Panneau « Métadonnées » de l'Accueil (E1.6b) : carte infos générales
+/* Panneau « Métadonnées » de la Synthèse (E1.6b) : carte infos générales
    (dl en paires label/valeur) + carte répartition budgétaire (tableau). */
 .meta-panel {
   display: grid;
@@ -1780,6 +1924,29 @@ body, .navbar, .btn, .form-control, .form-select {
   font-weight: 600;
   color: #003d4c;
 }
+/* En-tête de la carte « Premiers pas » : titre à gauche, bouton « Fermer »
+   à droite (flex). Bouton fantôme discret (onboarding — fermeture manuelle). */
+.premiers-pas-entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+.premiers-pas-fermer {
+  color: #6b6560;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 0.78rem;
+  padding: 0.1rem 0.5rem;
+  line-height: 1.4;
+}
+.premiers-pas-fermer:hover,
+.premiers-pas-fermer:focus {
+  color: #003d4c;
+  background: rgba(0, 61, 76, 0.08);
+  border-color: rgba(0, 61, 76, 0.15);
+}
 .premiers-pas-intro {
   font-size: 0.9rem;
   color: #5a544d;
@@ -1824,10 +1991,25 @@ body, .navbar, .btn, .form-control, .form-select {
   margin-top: 0.5rem;
   margin-bottom: 0;
 }
+/* Lien vers l'onglet « Aide » (référence dans la tuile Premiers pas) :
+   pétrole souligné, hover menthe — contraste AA sur fond carte clair. */
+.premiers-pas-aide a.lien-onglet-aide {
+  color: #003d4c;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.premiers-pas-aide a.lien-onglet-aide:hover { color: #2b9e95; }
+/* Encart confidentialité INTEGRÉ à la tuile Premiers pas (ex-bannière
+   pleine largeur de la Synthèse) : marges/taille/padding ajustés au
+   contexte carte (la règle .confid-app générique reste pour la page Aide). */
+.premiers-pas-carte .confid-app {
+  margin: 0.6rem 0;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.85rem;
+}
 /* Page « Aide » (référence globale — onboarding O3) : cartes empilées,
    listes de colonnes compactes, tableau des feuilles métadonnées. */
 .page-aide { max-width: 56rem; }
-.page-aide-intro { font-size: 1.05rem; margin-bottom: 0.75rem; }
 .aide-carte { margin-bottom: 1rem; border-left: 3px solid #a98d76; }
 .aide-carte .card-header {
   background: #ebe7e0;
@@ -1940,12 +2122,29 @@ section_import <- function(n, id, titre, tip, texte) {
   )
 }
 
+# Titre de section de la sidebar (onboarding) : sur-titre en petites
+# capitales avec icône, TAN CLAIR sur pétrole (#c9b3a1 — lisible sur fond
+# sombre, cf. .sidebar .aide-tip). Regroupe les quatre sources de données
+# et les options ; les icônes reprennent celles de la page Aide (`table`
+# pour les fichiers, `sliders` pour les options) — cohérence visuelle
+# entre la sidebar et la notice.
+titre_section_sidebar <- function(icone, label) {
+  tags$p(
+    class = "sidebar-section-titre",
+    icon(icone),
+    tags$span(" ", label)
+  )
+}
+
 sidebar_tbb <- sidebar(
   id = "sidebar",
   # Ouverte au chargement sur desktop, repliée sur mobile (sinon elle
   # couvre le contenu au démarrage — constat test navigateur, socle D.0).
   open = list(desktop = "open", mobile = "closed"),
-  width = 300,
+  width = 340,
+  # Titre de section : regroupe les quatre sources de données (icône
+  # reprise de la page Aide — `table`).
+  titre_section_sidebar("table", "Fichiers de données"),
   # Imports — en HAUT de la sidebar : les sélections de fichiers sont
   # immédiatement visibles. Quatre sources, un seul mécanisme (chips
   # harmonisés — onboarding) : bouton d'ajout, puces retirables avec
@@ -1962,7 +2161,7 @@ sidebar_tbb <- sidebar(
       "bord affichera les dépenses importées, mais pas le budget ni le ",
       "prévisionnel."
     ),
-    "Budget, personnel, autres dépenses — XLSX ou ODS."
+    "Un fichier unique."
   ),
   section_import(
     2, "map", "Dépenses MAP IRD",
@@ -1972,7 +2171,7 @@ sidebar_tbb <- sidebar(
       "individuellement). Un fichier invalide est ignoré : les autres ",
       "restent pris en compte."
     ),
-    "Exports de dépenses MAP — un ou plusieurs fichiers."
+    "Un ou plusieurs fichiers."
   ),
   section_import(
     3, "sifac", "Dépenses SIFAC",
@@ -1981,18 +2180,22 @@ sidebar_tbb <- sidebar(
       "chacun s'ajoute comme une puce, retirable individuellement). Un ",
       "fichier invalide est ignoré : les autres restent pris en compte."
     ),
-    "Exports de flux SIFAC — un ou plusieurs fichiers."
+    "Un ou plusieurs fichiers."
   ),
   section_import(
     4, "ventilation", "Ventilation budgétaire",
     paste0(
-      "Affectation des dépenses aux rubriques budgétaires (export). ",
-      "Fichier Excel ou ODS ; l'affectation et la consommation par ",
-      "rubrique arrivent à l'étape E4."
+      "Affectation des dépenses aux rubriques budgétaires. Fichier Excel ",
+      "ou ODS généré dans l'onglet « Ventilation budgétaire » ; ",
+      "l'affectation et la consommation par rubrique arrivent à ",
+      "l'étape E4."
     ),
-    "Affectation des dépenses aux rubriques budgétaires."
+    "Un fichier unique."
   ),
   tags$hr(),
+  # Titre de section : regroupe les options d'affichage (icône reprise
+  # de la page Aide — `sliders`).
+  titre_section_sidebar("sliders", "Options"),
   # Options (mêmes identifiants que la v1 — E1). « Simplification des
   # dépenses » est actif par défaut ; le jargon « AE » est retiré du
   # libellé, remplacé par une icône d'aide (tooltip). L'id reste
@@ -2011,7 +2214,18 @@ sidebar_tbb <- sidebar(
     ),
     value = TRUE
   ),
-  input_switch("exclure_dep_nulles", "Exclure les dépenses nulles"),
+  input_switch(
+    "exclure_dep_nulles",
+    tags$span(
+      "Exclure les dépenses nulles",
+      # Aide contextuelle (même mécanisme que « Simplification des
+      # dépenses ») ; définition alignée sur la page Aide.
+      aide_tip(paste0(
+        "Masque les lignes dont toutes les composantes (réservé, engagé, ",
+        "payé, bloqué) sont nulles."
+      ))
+    )
+  ),
   tags$hr(),
   # Exports (inertes au socle — handlers en E1/E4)
   tags$p(class = "statut-import", "Exports — activés aux étapes E1/E4"),
@@ -2020,8 +2234,10 @@ sidebar_tbb <- sidebar(
   tags$button(class = "btn btn-sm btn-secondary w-100", disabled = "",
               "Exporter en PDF"),
   # Confidentialité — règle absolue (D.5). Rappel placée EN BAS de la
-  # sidebar (les imports étant en haut) ; le rappel proéminent reste la
-  # bannière .confid-app de la page Accueil.
+  # sidebar (les imports étant en haut). C'est le rappel PERMANENT de la
+  # Synthèse : l'encart .confid-app y est désormais INTEGRÉ à la tuile
+  # « Premiers pas » (masquée une fois fermée / les 4 sources chargées),
+  # ce badge sidebar reste lui visible en toutes circonstances.
   tags$hr(),
   tags$div(
     class = "badge-confid",
@@ -2045,7 +2261,7 @@ sidebar_tbb <- sidebar(
 # --- Aide contextuelle par page (tiroir « ? » — onboarding O4) --------
 # Le tiroir affiche une aide RENDERISEE SELON L'ONGLET ACTIF (suivi par JS
 # dans input$onglet_actif — voir le script dans tags$head). Les pages
-# réelles (Accueil, Aide) ont une vraie aide ; les pages placeholders
+# réelles (Synthèse, Aide) ont une vraie aide ; les pages placeholders
 # (E1–E5) une note brève. Fonction PURE `aide_contextuelle_page(onglet)` —
 # testable hors session (stratégie E1).
 
@@ -2065,8 +2281,8 @@ aide_avenir <- function(titre, etape, description) {
 aide_contextuelle_page <- function(onglet) {
   contenu <- switch(
     onglet %||% "",
-    "Accueil" = tags$div(
-      tags$h6(icon("house"), " Page « Accueil »"),
+    "Synthèse" = tags$div(
+      tags$h6(icon("house"), " Page « Synthèse »"),
       tags$p(
         "Vue d'ensemble du budget du projet : value boxes (budget total, ",
         "consommation), les quatre composantes de la dépense (réservé, ",
@@ -2076,7 +2292,7 @@ aide_contextuelle_page <- function(onglet) {
       tags$ul(
         tags$li(
           tags$strong("Pour commencer : "),
-          "la carte « Premiers pas » liste les fichiers à charger, dans l'ordre."
+          "la carte « Premiers pas » liste les fichiers à charger."
         ),
         tags$li(
           tags$strong("Mode partiel : "),
@@ -2226,11 +2442,7 @@ premiers_pas_carte <- function(statuts) {
   etapes <- list(
     metas = list(
       titre = "Métadonnées",
-      texte = paste0(
-        "budget, personnel, autres dépenses — XLSX ou ODS. ",
-        "Sans ce fichier : mode partiel (seules les dépenses ",
-        "importées sont affichées)."
-      )
+      texte = "budget, personnel, autres dépenses — XLSX ou ODS."
     ),
     map = list(
       titre = "Dépenses MAP IRD",
@@ -2248,13 +2460,32 @@ premiers_pas_carte <- function(statuts) {
   bslib::card(
     class = "premiers-pas-carte",
     bslib::card_header(
-      tags$span(class = "accent-crimson", icon("list-check")),
-      " Premiers pas"
+      tags$div(
+        class = "premiers-pas-entete",
+        tags$span(
+          tags$span(class = "accent-crimson", icon("list-check")),
+          " Premiers pas"
+        ),
+        # Fermeture manuelle (onboarding) : tag$button + Shiny.setInputValue
+        # (PAS actionButton — la carte est recréée par renderUI, un
+        # actionButton se redéclencherait ; cf. pièges connus AGENTS.md).
+        tags$button(
+          class = "btn btn-sm premiers-pas-fermer",
+          type = "button",
+          title = "Masquer la carte « Premiers pas »",
+          onclick = paste0(
+            "Shiny.setInputValue('premiers_pas_fermer', ",
+            "Math.random(), {priority: 'event'});"
+          ),
+          icon("xmark"),
+          tags$span(" Fermer")
+        )
+      )
     ),
     bslib::card_body(
       tags$p(
         class = "premiers-pas-intro",
-        "Chargez vos fichiers dans la barre latérale, dans cet ordre — ",
+        "Chargez vos fichiers dans la barre latérale — ",
         "le tableau de bord se met à jour au fil de l'import."
       ),
       tags$ul(
@@ -2274,22 +2505,55 @@ premiers_pas_carte <- function(statuts) {
           )
         })
       ),
+      # Rappel confidentialité INTEGRÉ à la tuile (D.5) — ex-bannière
+      # pleine largeur de la page Synthèse. Le rappel PERMANENT reste le
+      # badge .badge-confid de la sidebar (visible même tuile masquée).
+      tags$div(
+        class = "confid-app",
+        icon("lock"),
+        tags$span(
+          tags$strong("Aucune donnée n'est conservée sur le serveur."),
+          paste0(
+            " Vos fichiers sont traités dans votre session, puis supprimés ",
+            "à la fermeture — rien n'est enregistré (ni base de données, ",
+            "ni cookie, ni journal)."
+          )
+        )
+      ),
+      # Référence à l'onglet « Aide » (lien cliquable). Navigation par clic
+      # sur l'onglet role="tab" correspondant — clé = TITRE (les ids bslib
+      # étant aléatoires par session ; même mécanisme que le script de suivi
+      # d'onglet dans tags$head). PAS d'actionButton (carte recréée par
+      # renderUI — cf. pièges connus AGENTS.md).
       tags$p(
         class = "premiers-pas-aide",
         icon("circle-info"),
-        " Besoin d'aide ? Le bouton « ? » (en haut à droite) ouvre ",
-        "l'aide contextuelle ; l'onglet « Aide » donne la notice ",
-        "complète (fichiers attendus, modèles)."
+        " Besoin d'aide ? ",
+        tags$a(
+          href = "#",
+          class = "lien-onglet-aide",
+          onclick = paste0(
+            "event.preventDefault();",
+            "var t=document.querySelectorAll(\".navbar [role='tab']\");",
+            "for(var i=0;i<t.length;i++){",
+            "if(t[i].textContent.replace(/\\s+/g,' ').trim()==='Aide')",
+            "{t[i].click();break;}",
+            "}",
+            "return false;"
+          ),
+          "Consulter l'onglet « Aide »"
+        )
       )
     )
   )
 }
 
-# --- Page Accueil (E1.6) ----------------------------------------
+# --- Page Synthèse (E1.6) ----------------------------------------
 # Tableau de bord budgétaire : value boxes réactives (budget, consommation,
-# 5 composantes) rendues par le serveur ; la bannière confidentialité (D.5)
-# reste en tête. Le graph de consommation annuelle et le panneau
-# métadonnées s'ajouteront à la suite de E1.6.
+# 5 composantes) rendues par le serveur. Le rappel confidentialité (D.5)
+# est INTEGRÉ à la tuile « Premiers pas » (plus de bannière pleine largeur
+# en tête). Le graph de consommation annuelle et le panneau métadonnées
+# s'ajouteront à la suite de E1.6.
 
 # Value box d'une composante de dépense : tuile bslib au fond de couleur
 # Paul Tol (couleurs_depenses) avec texte lisible (fg_lisible — noir ou
@@ -2305,16 +2569,18 @@ value_box_depense <- function(titre, valeur, icone, fond) {
 }
 
 # Couleur de la tuile « Consommation du budget » selon la proportion
-# consommée (logique de la v1) : < 50 % vert (disponible), < 85 % cyan
-# (réservé), < 100 % jaune (engagé), ≥ 100 % rouge (payé) ; proportion
-# inconnue (pas de budget) → gris (inconnu).
+# consommée — FEU TRICOLORI (jauge de severité, cf. couleurs_conso) :
+# vert (< 50 %), moutarde (50 – < 85 %), rouge (85 – < 100 %), violet
+# (>= 100 %) ; proportion inconnue (pas de budget) -> gris. Seuils
+# repris de la v1 ; la sémantique (composantes de la dépense) est
+# remplacée par la severité (décision utilisateur du 26/12/2026).
 couleur_conso <- function(prop) {
   if (is.null(prop))
-    return(couleurs_depenses$inconnu)
-  if (prop < 0.5)  return(couleurs_depenses$disponible)
-  if (prop < 0.85) return(couleurs_depenses$reserve)
-  if (prop < 1)    return(couleurs_depenses$engage)
-  couleurs_depenses$paye
+    return(couleurs_conso$inconnu)
+  if (prop < 0.5)  return(couleurs_conso$ok)
+  if (prop < 0.85) return(couleurs_conso$vigilance)
+  if (prop < 1)    return(couleurs_conso$alerte)
+  couleurs_conso$critique
 }
 
 # Valeur affichée de la tuile « Consommation du budget » : « — » si rien ;
@@ -2332,32 +2598,25 @@ valeur_box_conso <- function(consomme, prop) {
 page_accueil <- function() {
   tags$div(
     class = "accueil-tbb",
-    tags$h1("Tableau de Bord Budgétaire"),
-    tags$p(
-      class = "accent-crimson",
-      "Outil de suivi budgétaire des conventions de recherche et de la dotation de l'unité"
-    ),
-    # Confidentialité — rappel proéminent (D.5)
-    tags$div(
-      class = "confid-app",
-      icon("lock"),
-      tags$span(
-        tags$strong("Aucune donnée n'est conservée sur le serveur."),
-        paste0(
-          " Vos fichiers sont traités dans votre session, puis supprimés ",
-          "à la fermeture — rien n'est enregistré (ni base de données, ",
-          "ni cookie, ni journal)."
-        )
-      )
-    ),
+    # Titre / sous-titre REACTIFS : nom du projet et porteur (champs des
+    # métadonnées) dès qu'un fichier de métadonnées est chargé ; à défaut,
+    # identité de l'application (output$titre_projet / sous_titre_projet).
+    uiOutput("titre_projet"),
+    uiOutput("sous_titre_projet"),
     # Carte « Premiers pas » (onboarding) : checklist des 4 sources avec
-    # statut vivant — masquée une fois des dépenses importées (côté serveur).
+    # statut vivant + rappel confidentialité INTEGRÉ (D.5). Masquée une
+    # fois les 4 sources chargées ou fermée manuellement (côté serveur).
     uiOutput("premiers_pas"),
-    # Value boxes réactives (« — » tant qu'aucune métadonnée n'est chargée)
-    # + note d'aide à l'import (masquée une fois les métadonnées chargées).
+    # Note « mode partiel » — affichée UNIQUEMENT si des dépenses MAP ou
+    # SIFAC sont chargées SANS métadonnées (pas de budget à afficher) ;
+    # placée AVANT la section Budget/Composantes. Masquée dès que des
+    # métadonnées sont chargées (le nom du projet tient le titre).
+    uiOutput("accueil_note"),
+    # Value boxes Budget / Composantes de la dépense — affichées UNIQUEMENT
+    # si des métadonnées ou des dépenses sont chargées (rien à afficher
+    # sinon ; gardes côté serveur dans output$vb_budget / vb_composantes).
     uiOutput("vb_budget"),
     uiOutput("vb_composantes"),
-    uiOutput("accueil_note"),
     # Panneau « Métadonnées » (infos générales + répartition budgétaire) —
     # affiché uniquement quand des métadonnées sont chargées (E1.6b).
     uiOutput("meta_panel")
@@ -2394,12 +2653,6 @@ page_aide <- function() {
   tags$div(
     class = "page-aide",
     tags$h1("Aide"),
-    tags$p(
-      class = "accent-crimson page-aide-intro",
-      "Tableau de Bord Budgétaire — suivi des conventions de recherche. ",
-      "Cette page décrit les fichiers attendus et les options ; la carte ",
-      "« Premiers pas » de l'accueil guide l'import étape par étape."
-    ),
     # Confidentialité — rappel (règle absolue du projet)
     tags$div(
       class = "confid-app",
@@ -2414,7 +2667,7 @@ page_aide <- function() {
     # --- Fichier de métadonnées (facultatif) ------------------------
     card(
       class = "aide-carte",
-      card_header(tags$span(icon("table"), " Fichier de métadonnées (facultatif)")),
+      card_header(tags$span(icon("table"), " Fichier de métadonnées")),
       card_body(
         tags$p(
           "Fichier Excel ou ODS décrivant le projet : nom, porteur, budget, ",
@@ -2481,7 +2734,7 @@ page_aide <- function() {
     # --- Fichiers MAP IRD -------------------------------------------
     card(
       class = "aide-carte",
-      card_header(tags$span(icon("file-excel"), " Fichiers MAP IRD")),
+      card_header(tags$span(icon("table"), " Fichiers MAP IRD")),
       card_body(
         tags$p(
           "Exports de dépenses MAP (un ou plusieurs fichiers .xlsx). Chaque ",
@@ -2502,7 +2755,7 @@ page_aide <- function() {
     # --- Fichiers SIFAC ---------------------------------------------
     card(
       class = "aide-carte",
-      card_header(tags$span(icon("file-invoice-dollar"), " Fichiers SIFAC")),
+      card_header(tags$span(icon("table"), " Fichiers SIFAC")),
       card_body(
         tags$p(
           "Exports de flux SIFAC (un ou plusieurs fichiers .xlsx ; plusieurs ",
@@ -2511,6 +2764,71 @@ page_aide <- function() {
         ),
         tags$h6("Colonnes requises"),
         liste_colonnes(cols_sifac_requises)
+      )
+    ),
+
+    # --- Fichier de ventilation budgétaire (facultatif) ----------------
+    # Structure vérifiée au chargement (valider_ventilation) : feuilles et
+    # colonnes requises documentées ici — sources : les constantes
+    # cols_feuille_configuration / cols_feuille_ventilation (source unique
+    # de vérité, AGENTS.md).
+    card(
+      class = "aide-carte",
+      card_header(
+        tags$span(icon("table"), " Fichier de ventilation budgétaire")
+      ),
+      card_body(
+        tags$p(
+          "Fichier Excel ou ODS généré dans l'onglet « Ventilation ",
+          "budgétaire », associant les dépenses aux rubriques de ",
+          "ventilation du budget. La structure est vérifiée au chargement : ",
+          "deux feuilles, en-têtes en ligne 1, colonnes requises ci-dessous. ",
+          "L'affectation et la consommation par rubrique arrivent à ",
+          "l'étape E4."
+        ),
+        tags$table(
+          class = "table table-sm aide-tableau",
+          tags$thead(tags$tr(
+            tags$th("Feuille"),
+            tags$th("Colonnes requises")
+          )),
+          tags$tbody(
+            tags$tr(
+              tags$td(tags$code("configuration")),
+              tags$td(paste(cols_feuille_configuration, collapse = ", "))
+            ),
+            tags$tr(
+              tags$td(tags$code("ventilation")),
+              tags$td(paste(cols_feuille_ventilation, collapse = ", "))
+            )
+          )
+        )
+      )
+    ),
+
+    # --- Quel(s) exercice(s) prendre en compte ? (guidage v1) ---------
+    # Recommandations de périmètre (toute la convention vs un seul
+    # exercice pour une dotation non fongible) — repris de l'aide v1.
+    card(
+      class = "aide-carte",
+      card_header(tags$span(icon("calendar-days"),
+                            " Quel(s) exercice(s) prendre en compte ?")),
+      card_body(
+        tags$p(
+          "Pour suivre les dépenses d'une convention de recherche, il est ",
+          "préférable de considérer l'ensemble de la convention depuis le ",
+          "début — donc tous les exercices (années) qui la concernent. Le ",
+          "fichier de métadonnées décrit alors tout le prévisionnel (du ",
+          "début à la fin de la convention), tandis que les exports de ",
+          "dépenses couvrent tous les exercices comptables : les informations ",
+          "d'une mission ou d'une commande sur plusieurs exercices sont ",
+          "ainsi fusionnées."
+        ),
+        tags$p(
+          "Pour le suivi d'une dotation non fongible (non reportable d'une ",
+          "année sur l'autre), il est préférable de limiter le suivi à un ",
+          "seul exercice à la fois."
+        )
       )
     ),
 
@@ -2523,8 +2841,9 @@ page_aide <- function() {
           tags$li(
             tags$strong("Simplification des dépenses"), " (actif par défaut) — ",
             "évite les engagements négatifs liés aux exercices précédents : ",
-            "simplifie la répartition engagé / payé / bloqué, sans modifier ",
-            "le montant total de chaque dépense."
+            "elle peut modifier la décomposition entre « engagé », « payé » ",
+            "et « bloqué », sans effet sur le montant consommé (le total ",
+            "de chaque dépense reste inchangé)."
           ),
           tags$li(
             tags$strong("Exclure les dépenses nulles"), " — masque les lignes ",
@@ -2550,6 +2869,27 @@ page_aide <- function() {
   )
 }
 
+# --- Navbar : disponibilité des onglets selon les fichiers chargés ----
+# (décision utilisateur du 26/12/2026) : au démarrage, seuls « Synthèse »
+# et « Aide » sont accessibles ; les autres entrées dépendent des sources
+# chargées. Critère « au moins un fichier valide » par source — celui de
+# la checklist « Premiers pas ». Le calcul est une FONCTION PURE
+# (testable hors session) ; le reactive `nav_dispo` l'applique aux puces
+# d'import et l'état est envoyé au client par message personnalisé
+# « nav_visibilite » (gestionnaire JS dans le <head>, cf. UI). Les
+# identifiants de panneaux bslib étant aléatoires, le JS cible les onglets
+# par leur TITRE (convention déjà employée pour le suivi d'onglet actif).
+nav_dispo_calc <- function(metas_ok, map_ok, sifac_ok, vent_ok) {
+  sources_depenses <- metas_ok || map_ok || sifac_ok
+  c(
+    conso       = sources_depenses,   # Consommation annuelle
+    detail      = sources_depenses,   # Détail des dépenses
+    map         = map_ok,             # Détails MAP
+    sifac       = sifac_ok,           # Détails SIFAC
+    ventilation = vent_ok || sources_depenses  # Ventilation budgétaire
+  )
+}
+
 # --- UI ------------------------------------------------------------
 ui <- tagList(
   tags$head(
@@ -2568,7 +2908,7 @@ ui <- tagList(
     #   - détection INITIALE sur « shiny:connected » ET window « load » :
     #     Bootstrap pose la classe .active après le connexion Shiny, donc un
     #     seul hook peut manquer le premier affichage (le serveur prend alors
-    #     le défaut « Accueil » — cf. output$aide_contextuelle).
+    #     le défaut « Synthèse » — cf. output$aide_contextuelle).
     tags$script(HTML("
       (function() {
         function envoyer(onglet) {
@@ -2590,6 +2930,71 @@ ui <- tagList(
         document.addEventListener('shiny:connected', initial);
         window.addEventListener('load', initial);
       })();
+    ")),
+    # Visibilité des entrées de la navbar selon les fichiers chargés
+    # (serveur : nav_dispo / nav_dispo_calc — message personnalisé
+    # « nav_visibilite »). Clé = TITRE de l'onglet (ids bslib aléatoires,
+    # convention déjà employée pour l'onglet actif). « Synthèse » et
+    # « Aide » ne sont jamais masquées ; un menu déroulant dont toutes
+    # les entrées sont masquées est également masqué ; si l'onglet actif
+    # vient d'être masqué, retour automatique sur « Synthèse ».
+    # Défaut (avant le premier message du serveur) : navbar minimale —
+    # état initial correct quand aucune source n'est chargée.
+    tags$script(HTML("
+      (function() {
+        var CLES = {
+          'Consommation annuelle': 'conso',
+          'Détail des dépenses': 'detail',
+          'Détails MAP': 'map',
+          'Détails SIFAC': 'sifac',
+          'Ventilation budgétaire': 'ventilation'
+        };
+        function titre(el) {
+          return ((el && el.textContent) || '').replace(/\\s+/g, ' ').trim();
+        }
+        function appliquer(etat) {
+          etat = etat || {};
+          document.querySelectorAll(\".navbar a[role='tab']\").forEach(function(a) {
+            var cle = CLES[titre(a)];
+            if (!cle) return;   /* Synthèse, Aide : jamais masquées */
+            var li = a.closest('li');
+            if (li) li.style.display = etat[cle] ? '' : 'none';
+          });
+          /* Menus déroulants sans entrée visible : masquer le menu */
+          document.querySelectorAll('.navbar li.dropdown').forEach(function(dd) {
+            var items = dd.querySelectorAll('ul.dropdown-menu li');
+            var visible = false;
+            items.forEach(function(li) {
+              if (li.style.display !== 'none') visible = true;
+            });
+            dd.style.display = visible ? '' : 'none';
+          });
+          /* Onglet actif masqué -> retour sur « Synthèse » */
+          var actif = document.querySelector(\".navbar a[role='tab'].active\");
+          var liActif = actif && actif.closest('li');
+          if (liActif && liActif.style.display === 'none') {
+            var synthese = null;
+            document.querySelectorAll(\".navbar a[role='tab']\").forEach(function(a) {
+              if (!synthese && titre(a) === 'Synthèse') synthese = a;
+            });
+            if (synthese) synthese.click();
+          }
+        }
+        function enregistrer() {
+          if (typeof Shiny !== 'undefined' && Shiny.addCustomMessageHandler) {
+            Shiny.addCustomMessageHandler('nav_visibilite', function(etat) {
+              appliquer(etat);
+            });
+            return true;
+          }
+          return false;
+        }
+        if (!enregistrer())
+          document.addEventListener('DOMContentLoaded', enregistrer);
+        document.addEventListener('DOMContentLoaded', function() {
+          appliquer({});   /* défaut : navbar minimale */
+        });
+      })();
     "))
   ),
   page_navbar(
@@ -2600,7 +3005,9 @@ ui <- tagList(
       # pétrole du monogramme canonique se fondrait dans la navbar pétrole.
       # Canonique (carré pétrole) : v2/www/brand/logo.svg + favicon.svg.
       tags$img(src = "brand/logo-navbar.svg", class = "marque-logo", alt = "TBB"),
-      tags$span(class = "marque-nom", "Tableau de Bord Budgétaire")
+      # Nom REACTIF : nom du projet (métadonnées chargées) à défaut «
+      # Tableau de Bord Budgétaire » (output$marque_nom).
+      uiOutput("marque_nom")
     ),
     window_title   = "TBB — Tableau de Bord Budgétaire",
     lang           = "fr",
@@ -2615,7 +3022,7 @@ ui <- tagList(
     navbar_options = navbar_options(bg = "#003d4c"), # pétrole
     # Menus (gauche) — pages placeholders jusqu'à E1–E5
     nav_menu("Vue d'ensemble", icon = icon("compass"),
-             nav_panel("Accueil", page_accueil()),
+             nav_panel("Synthèse", page_accueil()),
              nav_panel("Consommation annuelle",
                        section_a_venir("E1", "Consommation annuelle",
                          "Graphique et tableau de la consommation par exercice."))),
@@ -2648,7 +3055,7 @@ ui <- tagList(
 
 # --- Server ------------------------------------------------------
 # Pipeline réactif (E1.6) : imports, fusion des dépenses, totaux, value
-# boxes de l'Accueil. Rappel : aucune donnée n'est conservée sur le
+# boxes de la Synthèse. Rappel : aucune donnée n'est conservée sur le
 # serveur (règle absolue — AGENTS.md) ; les fichiers uploadés vivent dans
 # tempdir() et disparaissent à la fermeture de session.
 server <- function(input, output, session) {
@@ -2857,6 +3264,38 @@ server <- function(input, output, session) {
   disponible <- reactive(total_disponible(depenses(), repartition()))
   proportion <- reactive(proportion_consomme(depenses(), repartition()))
 
+  # --- Identité du projet (navbar + titre/sous-titre Synthèse) ----------
+  # Dès qu'un fichier de métadonnées est chargé, le NOM du projet (champ
+  # « nom ») remplace l'identité de l'application dans la navbar, et le
+  # TITRE de la page Synthèse ; le champ « porteur » remplace le
+  # sous-titre. À défaut (ou champ absent/vide), repli sur l'identité de
+  # l'application. Logique factorisée via champ_meta() (pure).
+  output$marque_nom <- renderUI({
+    nom <- champ_meta(metas(), "nom")
+    tags$span(
+      class = "marque-nom",
+      # Infobulle : le nom complet (tronqué visuellement si trop long).
+      title = nom %||% "Tableau de Bord Budgétaire",
+      nom %||% "Tableau de Bord Budgétaire"
+    )
+  })
+
+  output$titre_projet <- renderUI({
+    nom <- champ_meta(metas(), "nom")
+    tags$h1(nom %||% "Tableau de Bord Budgétaire")
+  })
+
+  output$sous_titre_projet <- renderUI({
+    porteur <- champ_meta(metas(), "porteur")
+    tags$p(
+      class = "accent-crimson",
+      porteur %||% paste0(
+        "Outil de suivi budgétaire des conventions de recherche et de la ",
+        "dotation de l'unité"
+      )
+    )
+  })
+
   # --- Statuts d'import (sidebar) ------------------------------------
   # Un badge par source : en attente / erreur (la raison détaillée par
   # fichier est portée par la liste d'erreurs sous les puces) / succès.
@@ -2941,10 +3380,17 @@ server <- function(input, output, session) {
         paste0("✖ ", v$raison, ".")
       ))
 
+    # Comptages sur les ids non NA (les feuilles peuvent contenir des
+    # lignes vides — en-têtes de modèle conservés).
+    d <- v$donnees
+    n_rub <- sum(!is.na(d$configuration$id_ventilation))
+    n_aff <- sum(!is.na(d$ventilation$id_depense))
+
     tagList(
       tags$div(
         class = "statut-import statut-ok",
-        "✔ Fichier de ventilation chargé."
+        paste0("✔ Fichier de ventilation chargé — ",
+               n_rub, " rubrique(s), ", n_aff, " affectation(s).")
       ),
       tags$div(
         class = "statut-import",
@@ -2953,8 +3399,15 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Page Accueil : value boxes ----------------------------------
+  # --- Page Synthèse : value boxes ----------------------------------
+  # La section Budget/Composantes de la dépense ne s'affiche QUE si des
+  # métadonnées OU des dépenses sont chargées (sinon rien à montrer — les
+  # tuiles seraient toutes à « — »). Gardes identiques sur vb_budget et
+  # vb_composantes.
   output$vb_budget <- renderUI({
+    if (is.null(metas()) && is.null(depenses()))
+      return(NULL)
+
     budget <- budget_total()
     prop <- proportion()
     csw <- consomme()
@@ -2970,7 +3423,8 @@ server <- function(input, output, session) {
           "euro-sign",
           "#003d4c"
         ),
-        # Consommation du budget — couleur selon la proportion (v1).
+        # Consommation du budget — couleur selon la proportion (feu
+        # tricolore, cf. couleur_conso).
         value_box_depense(
           "Consommation du budget",
           valeur_box_conso(csw, prop),
@@ -2982,6 +3436,9 @@ server <- function(input, output, session) {
   })
 
   output$vb_composantes <- renderUI({
+    if (is.null(metas()) && is.null(depenses()))
+      return(NULL)
+
     tags$div(
       tags$h5(class = "titre-section-vb", "Composantes de la dépense"),
       tags$div(
@@ -3013,37 +3470,116 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Accueil : sous-titre projet ou note « mode partiel » ---------
+  # --- Synthèse : sous-titre projet ou note « mode partiel » ---------
   # --- Carte « Premiers pas » (onboarding, décision PLAN.md O2) -------
-  # Checklist des 4 sources avec statut vivant ; MASQUÉE une fois des
-  # dépenses importées (depenses() non NULL — assembler_depenses retourne
-  # NULL à 0 ligne). Les statuts viennent de la validation mémoïsée des
-  # puces (chips_*$verifs(), partagée entre puces et pipelines).
+  # Checklist des 4 sources avec statut vivant. Règles d'affichage
+  # (affinage onboarding) :
+  #   - MASQUÉE automatiquement seulement quand les 4 sources sont
+  #     chargées (métadonnées, MAP, SIFAC, ventilation) ;
+  #   - fermable manuellement (bouton « Fermer » de la carte) ;
+  #   - RÉOUVERTE si ni dépenses ni métadonnées ne sont chargées APRÈS
+  #     en avoir eu (suppression de tous les fichiers — la fermeture
+  #     manuelle est alors remise à zéro) ; dans une session neuve, un
+  #     clic sur « Fermer » reste fermé.
+  # Les statuts viennent de la validation mémoïsée des puces
+  # (chips_*$verifs(), partagée entre puces et pipelines).
+  premiers_pas_rv <- reactiveValues(ferme = FALSE)
+
+  # Fermeture manuelle (« Fermer » — tag$button + Shiny.setInputValue en
+  # priorité événement ; PAS actionButton, cf. pièges connus AGENTS.md).
+  observeEvent(input$premiers_pas_fermer, {
+    premiers_pas_rv$ferme <- TRUE
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  # Mémorise qu'il y a eu des données chargées (dépenses ou métadonnées
+  # valides) au cours de la session — sert à la réouverture après
+  # suppression de tous les fichiers (voir ci-dessous).
+  donnees_vues_rv <- reactiveValues(deja = FALSE)
+  observe({
+    metas_chargees <- any(
+      vapply(chips_metas$verifs(), function(v) v$ok, logical(1))
+    )
+    if (!is.null(depenses()) || metas_chargees)
+      donnees_vues_rv$deja <- TRUE
+  })
+
+  # Réouverture : passage à « vide » (ni dépenses ni métadonnées) APRÈS
+  # avoir eu des données (suppression de tous les fichiers) → la fermeture
+  # manuelle est remise à zéro et la carte réapparaît. Dans une session
+  # neuve (aucun fichier jamais chargé), le clic sur « Fermer » doit RESTER
+  # fermé : la réouverture ne se déclenche que sur suppression, jamais sur
+  # un simple clic dans un état déjà vide. Garde (deja) pour consommer la
+  # mémorisation et éviter toute réécriture en boucle.
+  observe({
+    metas_chargees <- any(
+      vapply(chips_metas$verifs(), function(v) v$ok, logical(1))
+    )
+    vide <- is.null(depenses()) && !metas_chargees
+    if (vide && donnees_vues_rv$deja) {
+      donnees_vues_rv$deja <- FALSE   # consomme la mémorisation
+      if (isTRUE(premiers_pas_rv$ferme))
+        premiers_pas_rv$ferme <- FALSE
+    }
+  })
+
   output$premiers_pas <- renderUI({
-    if (!is.null(depenses()))
-      return(NULL)
     statuts <- lapply(
       list(chips_metas, chips_map, chips_sifac, chips_vent),
       function(ch) any(vapply(ch$verifs(), function(v) v$ok, logical(1)))
     )
     names(statuts) <- c("metas", "map", "sifac", "ventilation")
+    # MASQUÉE si les 4 sources sont chargées (automatique) ou si la carte
+    # a été fermée manuellement.
+    if (all(unlist(statuts)) || isTRUE(premiers_pas_rv$ferme))
+      return(NULL)
     premiers_pas_carte(statuts)
+  })
+
+  # --- Navbar : disponibilité des onglets (cf. nav_dispo_calc) ---------
+  # « Au moins un fichier valide » par source — même critère que la
+  # checklist « Premiers pas » (chips_*$verifs()).
+  nav_dispo <- reactive(
+    nav_dispo_calc(
+      metas_ok = any(vapply(chips_metas$verifs(), function(v) v$ok, logical(1))),
+      map_ok   = any(vapply(chips_map$verifs(), function(v) v$ok, logical(1))),
+      sifac_ok = any(vapply(chips_sifac$verifs(), function(v) v$ok, logical(1))),
+      vent_ok  = any(vapply(chips_vent$verifs(), function(v) v$ok, logical(1)))
+    )
+  )
+
+  # Envoi de l'état au client (message personnalisé « nav_visibilite »,
+  # gestionnaire JS dans le <head>). L'état initial (aucune source
+  # chargée) correspondant au défaut JS (navbar minimale), une éventuelle
+  # perte du premier message (client pas encore prêt) est sans effet
+  # visible ; le suivant (au premier chargement) recadre l'affichage.
+  observe({
+    session$sendCustomMessage("nav_visibilite", as.list(nav_dispo()))
   })
 
   # --- Tiroir : aide contextuelle par page (onboarding O4) -------------
   # Rendue selon l'onglet actif (input$onglet_actif, alimenté par le script
-  # JS du <head>). Défaut « Accueil » : l'app démarre toujours sur cet
+  # JS du <head>). Défaut « Synthèse » : l'app démarre toujours sur cet
   # onglet, et la détection JS du DOM (.active) peut manquer le tout premier
   # affichage (Bootstrap ne l'a pas encore posé quand shiny:connected se
   # déclenche) — le défaut garantit la bonne aide dès le chargement.
   output$aide_contextuelle <- renderUI({
-    aide_contextuelle_page(input$onglet_actif %||% "Accueil")
+    aide_contextuelle_page(input$onglet_actif %||% "Synthèse")
   })
 
   output$accueil_note <- renderUI({
-    m <- metas()
-    if (!is.null(m) && !is.null(m$nom))
-      return(tags$p(class = "accueil-projet accent-crimson", m$nom))
+    # Note « mode partiel » — affichée UNIQUEMENT si des dépenses MAP ou
+    # SIFAC sont chargées SANS métadonnées (pas de budget à afficher).
+    # Métadonnées chargées → le nom du projet tient le titre (titre_projet),
+    # plus de note. Rien chargé → rien (la section Budget/Composantes est
+    # également masquée : cf. gardes vb_budget / vb_composantes).
+    if (!is.null(metas()))
+      return(NULL)
+
+    a_des_depenses <-
+      any(vapply(chips_map$verifs(), function(v) v$ok, logical(1))) ||
+      any(vapply(chips_sifac$verifs(), function(v) v$ok, logical(1)))
+    if (!a_des_depenses)
+      return(NULL)
 
     tags$div(
       class = "note-import",
@@ -3059,7 +3595,7 @@ server <- function(input, output, session) {
     )
   })
 
-  # --- Page Accueil : panneau métadonnées (E1.6b) ------------------
+  # --- Page Synthèse : panneau métadonnées (E1.6b) ------------------
   output$meta_panel <- renderUI({
     m <- metas()
     if (is.null(m))

@@ -212,23 +212,87 @@ consignées dans `PLAN.md`, chantier D).
   `valider_*` → `list(ok, raison, donnees)` (chip ✔/✖ + pipelines
   partagent la même validation mémoïsée). La lecture/vérification SIFAC
   (`cols_sifac_requises`, `lire_sifac`, `verifier_sifac`) est portée de
-  la v1 (pipeline E3 à venir).
-  **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur
-  l'Accueil — checklist ordonnée des 4 sources avec statut vivant
-  (✔ fichier valide chargé), masquée une fois des dépenses importées ;
-  sections d'import numérotées (1→4) dans la sidebar ; pas de modale
-  de bienvenue (préférence utilisateur du 26/12/2026).
+  la v1 (pipeline E3 à venir). **Validation de la ventilation** :
+  `valider_ventilation` vérifie la structure du fichier au chargement
+  (feuilles `configuration` et `ventilation`, en-tête en ligne 1,
+  colonnes `cols_feuille_configuration` / `cols_feuille_ventilation` —
+  contrat figé ci-dessous) ; `donnees` (les deux feuilles brutes) est
+  déjà versée pour le pipeline E4, et le statut sidebar annonce le
+  nombre de rubriques / affectations (comptes sur les ids non NA).
+  **Identité du projet (navbar + Synthèse)** : dès qu'un fichier de
+  métadonnées est chargé, le champ `nom` remplace l'identité de
+  l'application dans la **marque de la navbar** (`output$marque_nom`,
+  troncature + infobulle si nom long) et le **titre** de la page
+  Synthèse (`output$titre_projet`) ; le champ `porteur` remplace le
+  **sous-titre** (`output$sous_titre_projet`) — helper pur
+  `champ_meta()` (trim ; NULL si colonne absente / vide / NA).
+  L'encadré « Aucune métadonnée chargée — mode partiel »
+  (`accueil_note`) ne s'affiche que si des dépenses MAP ou SIFAC sont
+  chargées **sans** métadonnées (placé avant la section Budget) ; la
+  section **Budget / Composantes de la dépense** (`vb_budget` /
+  `vb_composantes`) ne s'affiche que si des métadonnées OU des dépenses
+  sont chargées.
+  **Onboarding (décision PLAN.md O1–O2)** : carte « Premiers pas » sur la
+  page **Synthèse** (ex-« Accueil », renommée) — checklist des 4 sources
+  avec statut vivant (✔ fichier valide chargé) ; **l'ordre de chargement
+  n'est pas imposé**. Masquée automatiquement **seulement quand les 4
+  sources sont chargées**, ou via un bouton « Fermer » manuel
+  (`tag$button` + `Shiny.setInputValue`, pas `actionButton`) ; **réouverte
+  si ni dépenses ni métadonnées ne sont chargées APRÈS en avoir eu**
+  (suppression de tous les fichiers — la fermeture manuelle est alors
+  remise à zéro ; en session neuve, un clic sur « Fermer » reste fermé).
+  **L'encart confidentialité (`.confid-app`) est intégré à cette tuile**
+  (plus de bannière pleine largeur en tête de Synthèse) ; le rappel
+  permanent reste le badge `.badge-confid` de la sidebar. La tuile contient
+  aussi un **lien vers l'onglet « Aide »** (« Consulter l'onglet « Aide » »,
+  navigation par clic sur l'onglet `role="tab"` — clé = titre, ids bslib
+  aléatoires). Sections d'import numérotées (1→4) dans la sidebar sous
+  l'intertitre « Fichiers de données » ; options sous « Options » —
+  **intertitres de section** avec icônes **reprises de la page Aide**
+  (`table` / `sliders`) ; pas de modale de bienvenue (préférence
+  utilisateur du 26/12/2026).
+  **Menus déroulants de la navbar (`nav_menu`) en thème CLAIR** : le
+  contexte `navbar-inverse` (navbar pétrole) rendait les dropdowns gris
+  foncé ; les variables Bootstrap du dropdown sont redéfinies en clair
+  (fond blanc, texte charbon, survol menthe pâle, **sélection teal de la
+  marque** `#3b9e95` + blanc — décision du 26/12/2026, plus clair que le
+  pétrole initial ; items **sans coins arrondis**, hover et sélection ;
+  menu **au-dessus du bouton de repli de la sidebar** — `z-index: 1002`,
+  le toggle bslib `.collapse-toggle` étant à 1000 et l'ordre du DOM
+  laissant sinon la sidebar passer devant — CSS scoped
+  `.navbar .dropdown-menu`).
+  **Visibilité des onglets selon les fichiers chargés (décision
+  utilisateur du 26/12/2026)** : au démarrage, seuls « Synthèse » et
+  « Aide » sont accessibles ; les autres entrées dépendent des sources
+  chargées (critère « au moins un fichier valide », celui de la
+  checklist « Premiers pas ») — « Consommation annuelle » et « Détail
+  des dépenses » : métadonnées OU MAP OU SIFAC ; « Détails MAP » /
+  « Détails SIFAC » : le fichier correspondant ; « Ventilation
+  budgétaire » : au moins une source chargée (dépenses à affecter, ou
+  fichier de ventilation — la configuration peut se construire dans
+  l'app sans fichier importé, E4). Un menu déroulant dont toutes les
+  entrées sont masquées est masqué ; si l'onglet actif est masqué,
+  retour automatique sur « Synthèse ». Calcul en **fonction pure
+  testable** (`nav_dispo_calc`) + reactive `nav_dispo` ; envoi au client
+  par **message personnalisé** `nav_visibilite` ; le JS (dans le
+  `<head>`, clé = TITRE de l'onglet — ids bslib aléatoires) masque les
+  `<li>` et menus, avec un **défaut navbar minimale** avant le premier
+  message (état initial correct sans fichier chargé).
   **Aide globale (décision PLAN.md O3)** : l'onglet « Aide » de la navbar
   est la référence utilisateur — modèle de métadonnées **embarqué**
   (`www/modele/`, liens relatifs), attendus des fichiers MAP/SIFAC
   **générés depuis les constantes de colonnes** (`cols_map_requises`,
   `cols_map_optionnelles_toutes`, `cols_sifac_requises`,
   `cols_feuille_*` — source unique de vérité), options et mention
-  logiciel. Le **pied de page a été supprimé** (mention logiciel/GitHub
+  logiciel. Les cartes de fichiers (métadonnées, MAP, SIFAC,
+  **ventilation**) partagent l'icône `table` (cohérence visuelle) ; la carte « Quel(s)
+  exercice(s) prendre en compte ? » reprend le guidage de périmètre de la
+  v1 (toute la convention vs un seul exercice pour une dotation non
+  fongible). Le **pied de page a été supprimé** (mention logiciel/GitHub
   reportée dans cet onglet). Le tiroir « ? » (**onboarding O4**) affiche
   une **aide contextuelle par page** — l'onglet actif est suivi par un
   petit script JS (`shown.bs.tab` + détection initiale → `input$onglet_actif`,
-  défaut serveur « Accueil » ; les ids de panneaux bslib étant aléatoires,
+  défaut serveur « Synthèse » ; les ids de panneaux bslib étant aléatoires,
   la clé est le titre de l'onglet) — et un **glossaire global enrichi**
   structuré par groupes (composantes de la dépense — définitions fidèles à
   la page « Explications » de la v1 ; sources/fichiers ; options).
@@ -298,6 +362,9 @@ par fichier, mémoire de session).
 - Feuille `configuration` : `id_ventilation`, `rubrique`, `groupe`, `previsionnel`,
   `notes`.
 - Feuille `ventilation` : `id_ventilation`, `id_depense`, `notes`.
+- En **v2**, la structure est vérifiée au chargement (`valider_ventilation` :
+  les deux feuilles + colonnes requises, en-tête en ligne 1) ; un fichier
+  invalide est signalé (puce ✖ + raison lisible).
 - L'export (`export_ventilation`, via `writexl`) regénère ce fichier.
 - La saisie de la configuration se fait dans le dashboard avec **DataEditR**.
 
